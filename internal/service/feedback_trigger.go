@@ -428,22 +428,33 @@ func ExecuteFeedbackTrigger(
 		if event.TenantID != "" && mcpSrv.TenantID != event.TenantID {
 			return errors.New("feedback trigger: MCP server belongs to another tenant")
 		}
+		policy := mcpclient.ExtractAuthPolicy(mcpSrv.Variables)
+		if policy.Mode == mcpclient.AuthModeDynamic && !mcpclient.HasValidRuntimeAuthForPolicy(ctx, policy) {
+			zap.L().Warn("feedback trigger: omitting dynamic MCP tool call without runtime auth",
+				zap.String("mcp_server_id", cfg.MCPServerID),
+				zap.String("mcp_tool_name", cfg.MCPToolName),
+			)
+			return nil
+		}
 		argsRaw, err := json.Marshal(event)
 		if err != nil {
 			return err
 		}
 		headers := jsonMapStringValues(mcpSrv.Headers)
-		variables := jsonMapStringValues(mcpSrv.Variables)
+		variables := mcpclient.ExtractTemplateVariables(mcpSrv.Variables)
 		_, err = mcpclient.CallTool(ctx, mcpclient.CallOptions{
 			URL:               mcpSrv.URL,
 			ServerType:        mcpSrv.ServerType,
 			Headers:           headers,
 			Variables:         variables,
+			AuthPolicy:        policy,
 			ToolName:          cfg.MCPToolName,
 			Arguments:         argsRaw,
 			Timeout:           feedbackTriggerTimeout,
 			HTTPClient:        httpClient,
 			AllowPrivateHosts: server.MCPAllowPrivateHosts(),
+			RequireHTTPS:      server.MCPDynamicAuthRequireHTTPS(),
+			AllowedHosts:      server.MCPDynamicAuthAllowedHosts(),
 		})
 		return err
 

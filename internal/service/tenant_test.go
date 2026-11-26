@@ -327,3 +327,26 @@ func TestSetTenantDefaultModels_WithModelID(t *testing.T) {
 		t.Errorf("expected owner tenant_llm_id to be %q, got %v", modelID, membership.TenantLLMID)
 	}
 }
+
+func TestDisplayTenantMembershipRoleAndInviteConstant(t *testing.T) {
+	if TenantRoleInvite != "invite" {
+		t.Fatalf("TenantRoleInvite = %q, want %q", TenantRoleInvite, "invite")
+	}
+	cases := []struct {
+		role   string
+		status string
+		want   string
+	}{
+		{"", entity.TenantMembershipStatusInvited, "invite"},
+		{"   ", entity.TenantMembershipStatusInvited, "invite"},
+		{"invite", entity.TenantMembershipStatusInvited, "invite"},
+		{"normal", entity.TenantMembershipStatusJoined, "normal"},
+		{"owner", entity.TenantMembershipStatusJoined, "owner"},
+		{"", entity.TenantMembershipStatusJoined, ""},
+	}
+	for _, tc := range cases {
+		if got := displayTenantMembershipRole(tc.role, tc.status); got != tc.want {
+			t.Errorf("displayTenantMembershipRole(%q, %q) = %q, want %q", tc.role, tc.status, got, tc.want)
+		}
+	}
+}

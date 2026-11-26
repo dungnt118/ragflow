@@ -153,16 +153,23 @@ const UserTable = ({ searchUser }: { searchUser: string }) => {
                   <SearchHighlight text={record.email} query={searchUser} />
                 </TableCell>
                 <TableCell className="p-4">
-                  {record.role === TenantRole.Normal && (
-                    <Badge className={ColorMap[record.role]}>
-                      {upperFirst('Member')}
-                    </Badge>
-                  )}
-                  {record.role !== TenantRole.Normal && (
-                    <Badge className={ColorMap[record.role]}>
-                      {upperFirst(record.role)}
-                    </Badge>
-                  )}
+                  {(() => {
+                    const effectiveRole =
+                      !record.role && record.status === '2'
+                        ? TenantRole.Invite
+                        : record.role;
+                    const badgeClass =
+                      ColorMap[effectiveRole] ?? ColorMap[TenantRole.Normal];
+                    return effectiveRole === TenantRole.Normal ? (
+                      <Badge className={badgeClass}>
+                        {upperFirst('Member')}
+                      </Badge>
+                    ) : (
+                      <Badge className={badgeClass}>
+                        {upperFirst(effectiveRole || 'Invite')}
+                      </Badge>
+                    );
+                  })()}
                 </TableCell>
                 <TableCell className="p-4">
                   <ConfirmDeleteDialog

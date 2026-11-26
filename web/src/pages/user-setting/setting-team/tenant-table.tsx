@@ -138,35 +138,52 @@ const TenantTable = ({ searchTerm }: { searchTerm: string }) => {
                   <SearchHighlight text={tenant.email} query={searchTerm} />
                 </TableCell>
                 <TableCell className="p-4">
-                  {tenant.role === TenantRole.Invite ? (
-                    <div className="flex gap-2">
-                      <Button
-                        variant="link"
-                        className="p-0 h-auto"
-                        onClick={handleAgree(tenant.tenant_id, true)}
-                      >
-                        {t(`setting.agree`)}
-                      </Button>
-                      <Button
-                        variant="link"
-                        className="p-0 h-auto"
-                        onClick={handleAgree(tenant.tenant_id, false)}
-                      >
-                        {t(`setting.refuse`)}
-                      </Button>
-                    </div>
-                  ) : tenant.role === TenantRole.Normal &&
-                    user.id !== tenant.tenant_id ? (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 p-0"
-                      onClick={handleQuitTenantUser(user.id, tenant.tenant_id)}
-                    >
-                      {/* {t('setting.quit')} */}
-                      <LogOut />
-                    </Button>
-                  ) : null}
+                  {(() => {
+                    const isInvited =
+                      tenant.role === TenantRole.Invite ||
+                      tenant.status === '2';
+                    const canQuit =
+                      !isInvited &&
+                      tenant.role !== TenantRole.Owner &&
+                      user.id !== tenant.tenant_id;
+                    if (isInvited) {
+                      return (
+                        <div className="flex gap-2">
+                          <Button
+                            variant="link"
+                            className="p-0 h-auto"
+                            onClick={handleAgree(tenant.tenant_id, true)}
+                          >
+                            {t(`setting.agree`)}
+                          </Button>
+                          <Button
+                            variant="link"
+                            className="p-0 h-auto"
+                            onClick={handleAgree(tenant.tenant_id, false)}
+                          >
+                            {t(`setting.refuse`)}
+                          </Button>
+                        </div>
+                      );
+                    }
+                    if (canQuit) {
+                      return (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 p-0"
+                          onClick={handleQuitTenantUser(
+                            user.id,
+                            tenant.tenant_id,
+                          )}
+                        >
+                          {/* {t('setting.quit')} */}
+                          <LogOut />
+                        </Button>
+                      );
+                    }
+                    return null;
+                  })()}
                 </TableCell>
               </TableRow>
             ))

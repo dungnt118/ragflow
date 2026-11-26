@@ -1,6 +1,7 @@
 import { SharedFrom } from '@/constants/chat';
 import { useSetModalState } from '@/hooks/common-hooks';
 import { useFetchExternalAgentInputs } from '@/hooks/use-agent-request';
+import { useDynamicMcpAuthBridge } from '@/hooks/use-dynamic-mcp-auth-bridge';
 import { IEventList } from '@/hooks/use-send-message';
 import {
   buildRequestBody,
@@ -18,6 +19,7 @@ export const useSendButtonDisabled = (value: string) => {
 };
 
 const DATA_PREFIX = 'data_';
+const TASK_MODE_AUTH_GRACE_MS = 500;
 
 interface SharedChatSearchParams {
   from: SharedFrom;
@@ -25,6 +27,7 @@ interface SharedChatSearchParams {
   release: string | null;
   locale: string | null;
   theme: string | null;
+  manualAuth: boolean;
   data: Record<string, string>;
   visibleAvatar: boolean;
 }
@@ -36,12 +39,14 @@ export const useGetSharedChatSearchParams = () => {
       .filter(([key]) => key.startsWith(DATA_PREFIX))
       .map(([key, value]) => [key.replace(DATA_PREFIX, ''), value]),
   );
+  const manualAuthParam = searchParams.get('manual_auth');
   return {
     from: searchParams.get('from') as SharedFrom,
     sharedId: searchParams.get('shared_id'),
     release: searchParams.get('release'),
     locale: searchParams.get('locale'),
     theme: searchParams.get('theme'),
+    manualAuth: manualAuthParam === '1' || manualAuthParam === 'true',
     data,
     visibleAvatar: searchParams.get('visible_avatar')
       ? searchParams.get('visible_avatar') !== '1'
@@ -51,17 +56,53 @@ export const useGetSharedChatSearchParams = () => {
 
 export const useSendNextSharedMessage = (
   addEventList: (data: IEventList, messageId: string) => void,
+  onClearAuth?: () => void,
 ) => {
   const {
     from,
     sharedId: conversationId,
     release,
+    manualAuth,
   } = useGetSharedChatSearchParams();
   const botType = from === SharedFrom.Agent ? 'agentbots' : 'chatbots';
   const releaseEnabled = release === 'true';
   const releaseQuery = releaseEnabled ? '?release=true' : '';
   const url = `/api/v1/${botType}/${conversationId}/completions${releaseQuery}`;
-  const { data: inputsData } = useFetchExternalAgentInputs();
+  const { data: inputsData, loading: inputsLoading } =
+    useFetchExternalAgentInputs({
+      release: releaseEnabled,
+    });
+
+  const configLoaded =
+    Boolean(inputsData?.title !== undefined) && !inputsLoading;
+  const dynamicAuthEnabled = Boolean(
+    from === SharedFrom.Agent &&
+    inputsData?.widget_auth_config?.dynamic_mcp_auth_enabled,
+  );
+  const isInIframe =
+    typeof window !== 'undefined' &&
+    Boolean(window.parent) &&
+    window.parent !== window;
+  const showManualAuthControl =
+    dynamicAuthEnabled && (!isInIframe || manualAuth);
+
+  const hardResetRef = useRef<(() => void) | undefined>(undefined);
+  const onClearAuthRef = useRef(onClearAuth);
+  onClearAuthRef.current = onClearAuth;
+  const handleBridgeClear = useCallback(() => {
+    hardResetRef.current?.();
+    onClearAuthRef.current?.();
+  }, []);
+
+  const { getExtraHeaders, hasAuth, setManualAuth, clearManualAuth } =
+    useDynamicMcpAuthBridge({
+      enabled: dynamicAuthEnabled,
+      agentId: conversationId,
+      allowedParentOrigins:
+        inputsData?.widget_auth_config?.allowed_parent_origins,
+      configLoaded,
+      onClearAuth: handleBridgeClear,
+    });
 
   const [params, setParams] = useState<BeginQuery[]>([]);
   const sendedTaskMessage = useRef(false);
@@ -74,14 +115,18 @@ export const useSendNextSharedMessage = (
     showModal: showParameterDialog,
   } = useSetModalState();
 
-  const { handlePressEnter, ...ret } = useSendAgentMessage({
+  const { handlePressEnter, hardResetForLogout, ...ret } = useSendAgentMessage({
     url,
     addEventList,
     beginParams: params,
     isShared: true,
     isTaskMode,
     releaseMode: releaseEnabled,
+    getExtraHeaders,
   });
+
+  hardResetRef.current = hardResetForLogout;
+
   const ok = useCallback(
     (params: BeginQuery[]) => {
       if (isTaskMode) {
@@ -104,23 +149,51 @@ export const useSendNextSharedMessage = (
     handlePressEnter();
   }, [handlePressEnter]);
 
-  const runTask = useCallback(() => {
-    if (
-      isTaskMode &&
-      isEmpty(inputsData?.inputs) &&
-      !sendedTaskMessage.current
-    ) {
-      ok([]);
-      sendedTaskMessage.current = true;
-    }
-  }, [inputsData?.inputs, isTaskMode, ok]);
-
   useEffect(() => {
-    runTask();
-  }, [runTask]);
+    if (
+      !configLoaded ||
+      !isTaskMode ||
+      !isEmpty(inputsData?.inputs) ||
+      sendedTaskMessage.current
+    ) {
+      return;
+    }
+
+    const isInIframe =
+      typeof window !== 'undefined' &&
+      Boolean(window.parent) &&
+      window.parent !== window;
+
+    if (!isInIframe || !dynamicAuthEnabled || hasAuth) {
+      sendedTaskMessage.current = true;
+      ok([]);
+      return;
+    }
+
+    // In task mode with dynamic auth enabled inside an iframe, allow up to 500ms
+    // for parent SET_AUTH before auto-starting; StrictMode cleanup cancels cleanly.
+    const timer = window.setTimeout(() => {
+      if (!sendedTaskMessage.current) {
+        sendedTaskMessage.current = true;
+        ok([]);
+      }
+    }, TASK_MODE_AUTH_GRACE_MS);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    configLoaded,
+    dynamicAuthEnabled,
+    hasAuth,
+    inputsData?.inputs,
+    isTaskMode,
+    ok,
+  ]);
 
   return {
     ...ret,
+    hardResetForLogout,
     hasError: false,
     parameterDialogVisible,
     inputsData,
@@ -129,5 +202,10 @@ export const useSendNextSharedMessage = (
     showParameterDialog,
     ok,
     handlePressEnter: onPressEnter,
+    dynamicAuthEnabled,
+    hasDynamicAuth: hasAuth,
+    setManualAuth,
+    clearManualAuth,
+    showManualAuthControl,
   };
 };

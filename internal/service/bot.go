@@ -46,6 +46,7 @@ import (
 type BotService struct {
 	chatDAO             *dao.ChatSessionDAO
 	canvasDAO           *dao.UserCanvasDAO
+	versionDAO          *dao.UserCanvasVersionDAO
 	api4ConversationDAO *dao.API4ConversationDAO
 	agentService        *AgentService
 	pipeline            *ChatPipelineService
@@ -57,6 +58,7 @@ func NewBotService(agentSvc *AgentService) *BotService {
 	return &BotService{
 		chatDAO:             dao.NewChatSessionDAO(),
 		canvasDAO:           dao.NewUserCanvasDAO(),
+		versionDAO:          dao.NewUserCanvasVersionDAO(),
 		api4ConversationDAO: dao.NewAPI4ConversationDAO(),
 		agentService:        agentSvc,
 		pipeline:            NewChatPipelineService(),
@@ -211,15 +213,58 @@ func (s *BotService) AgentbotFeedback(
 // Mirrors the python `bot_api.py::agentbot_inputs` handler. The
 // authorisation check is the same IDOR guard the production
 // AgentService uses (canvas must be visible to the requesting user).
+// AgentbotInputsPayload bundles public inputs metadata for GET /agentbots/:agent_id/inputs.
+type AgentbotInputsPayload struct {
+	Title            string                   `json:"title"`
+	Avatar           string                   `json:"avatar"`
+	Prologue         string                   `json:"prologue"`
+	Mode             string                   `json:"mode"`
+	Inputs           map[string]any           `json:"inputs"`
+	FeedbackConfig   *entity.FeedbackConfig   `json:"feedback_config"`
+	WidgetAuthConfig *entity.WidgetAuthConfig `json:"widget_auth_config"`
+}
+
 func (s *BotService) AgentbotInputs(ctx context.Context, userID, agentID string) (
 	title, avatar, prologue, mode string, inputs map[string]any,
 	ec common.ErrorCode, err error,
 ) {
+	payload, code, err := s.AgentbotInputsForRelease(ctx, userID, agentID, false)
+	if err != nil {
+		return "", "", "", "", nil, code, err
+	}
+	return payload.Title, payload.Avatar, payload.Prologue, payload.Mode, payload.Inputs, common.CodeSuccess, nil
+}
+
+// AgentbotInputsForRelease resolves inputs, feedback_config, and widget_auth_config
+// from either the draft canvas or the latest released version (fail-closed if release=true
+// and no released version exists).
+func (s *BotService) AgentbotInputsForRelease(ctx context.Context, userID, agentID string, release bool) (
+	*AgentbotInputsPayload, common.ErrorCode, error,
+) {
 	cv, err := s.loadCanvas(ctx, userID, agentID, permission.OperationRead)
 	if err != nil {
-		return "", "", "", "", nil, common.CodeDataError, err
+		return nil, common.CodeDataError, err
 	}
+	title := botDerefStr(cv.Title)
+	avatar := botDerefStr(cv.Avatar)
 	dslMap := canvasDSLMap(cv)
+	if release {
+		if s.versionDAO == nil || dao.DB == nil {
+			return nil, common.CodeDataError, errors.New("released agent version not found")
+		}
+		ver, verErr := s.versionDAO.GetLatestReleased(ctx, dao.DB, agentID)
+		if verErr != nil || ver == nil {
+			return nil, common.CodeDataError, errors.New("released agent version not found")
+		}
+		if ver.Title != nil && *ver.Title != "" {
+			title = *ver.Title
+		}
+		dslMap = map[string]any(ver.DSL)
+	}
+
+	feedbackCfg := entity.SanitizePublicFeedbackConfig(entity.ExtractFeedbackConfig(dslMap))
+	widgetAuthCfg := entity.SanitizePublicWidgetAuthConfig(entity.ExtractWidgetAuthConfig(dslMap))
+
 	// Resolve the begin component ID first, then pass that ID to
 	// ExtractComponentInputForm. ExtractComponentInputForm is keyed
 	// by component ID, NOT component name — passing the literal
@@ -231,12 +276,25 @@ func (s *BotService) AgentbotInputs(ctx context.Context, userID, agentID string)
 		// empty prologue / mode / inputs, matching the Python
 		// behaviour when Canvas.get_component_input_form returns an
 		// empty dict.
-		return botDerefStr(cv.Title), botDerefStr(cv.Avatar), "", "", nil, common.CodeSuccess, nil
+		return &AgentbotInputsPayload{
+			Title:            title,
+			Avatar:           avatar,
+			FeedbackConfig:   feedbackCfg,
+			WidgetAuthConfig: widgetAuthCfg,
+		}, common.CodeSuccess, nil
 	}
-	inputs, _ = dsl.ExtractComponentInputForm(dslMap, beginID)
-	prologue, _ = dsl.ExtractPrologue(dslMap)
-	mode, _ = dsl.ExtractMode(dslMap)
-	return botDerefStr(cv.Title), botDerefStr(cv.Avatar), prologue, mode, inputs, common.CodeSuccess, nil
+	inputs, _ := dsl.ExtractComponentInputForm(dslMap, beginID)
+	prologue, _ := dsl.ExtractPrologue(dslMap)
+	mode, _ := dsl.ExtractMode(dslMap)
+	return &AgentbotInputsPayload{
+		Title:            title,
+		Avatar:           avatar,
+		Prologue:         prologue,
+		Mode:             mode,
+		Inputs:           inputs,
+		FeedbackConfig:   feedbackCfg,
+		WidgetAuthConfig: widgetAuthCfg,
+	}, common.CodeSuccess, nil
 }
 
 // AgentbotCompletion is a thin wrapper around AgentService.RunAgent

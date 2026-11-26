@@ -160,6 +160,7 @@ func (s *TenantService) GetTenantInfo(ctx context.Context, userID string) (*Tena
 type TenantListItem struct {
 	TenantID     string  `json:"tenant_id"`
 	Role         string  `json:"role"`
+	Status       string  `json:"status,omitempty"`
 	Nickname     string  `json:"nickname"`
 	Email        string  `json:"email"`
 	Avatar       string  `json:"avatar"`
@@ -248,7 +249,8 @@ func (s *TenantService) GetTenantList(ctx context.Context, userID string) ([]*Te
 
 		result[i] = &TenantListItem{
 			TenantID:     t.TenantID,
-			Role:         t.Role,
+			Role:         displayTenantMembershipRole(t.Role, t.Status),
+			Status:       t.Status,
 			Nickname:     t.Nickname,
 			Email:        t.Email,
 			Avatar:       t.Avatar,
@@ -776,7 +778,15 @@ const (
 	TenantRoleOwner  = "owner"
 	TenantRoleNormal = "normal"
 	TenantRoleAdmin  = "admin"
+	TenantRoleInvite = "invite"
 )
+
+func displayTenantMembershipRole(role, status string) string {
+	if strings.TrimSpace(role) == "" && status == entity.TenantMembershipStatusInvited {
+		return TenantRoleInvite
+	}
+	return role
+}
 
 // TenantMemberResponse is one entry in the member list response.
 type TenantMemberResponse struct {
@@ -810,7 +820,7 @@ func (s *TenantService) ListMembers(ctx context.Context, userID, tenantID string
 		result = append(result, &TenantMemberResponse{
 			ID:              r.ID,
 			UserID:          r.UserID,
-			Role:            r.Role,
+			Role:            displayTenantMembershipRole(r.Role, r.Status),
 			Status:          r.Status,
 			Nickname:        r.Nickname,
 			Email:           r.Email,

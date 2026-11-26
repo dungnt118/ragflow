@@ -10,6 +10,7 @@ import (
 	"time"
 
 	einotool "github.com/cloudwego/eino/components/tool"
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 	"ragflow/internal/agent/runtime"
 	agenttool "ragflow/internal/agent/tool"
@@ -71,6 +72,15 @@ func buildAgentMCPTools(ctx context.Context, db *gorm.DB, raw any, timeout time.
 		if server == nil {
 			return nil, fmt.Errorf("load MCP server %q: %w", selection.ID, permission.ErrResourceNotFound)
 		}
+		policy := mcpclient.ExtractAuthPolicy(server.Variables)
+		if policy.Mode == mcpclient.AuthModeDynamic && (!servercfg.MCPDynamicAuthEnabled() || !mcpclient.HasValidRuntimeAuthForPolicy(ctx, policy)) {
+			zap.L().Debug("agent_mcp: omitting dynamic MCP server tools at runtime due to missing runtime auth or disabled feature",
+				zap.String("mcp_id", selection.ID),
+				zap.Bool("feature_enabled", servercfg.MCPDynamicAuthEnabled()),
+				zap.Bool("has_runtime_auth", mcpclient.HasValidRuntimeAuthForPolicy(ctx, policy)),
+			)
+			continue
+		}
 		headers := make(map[string]string, len(server.Headers))
 		for key, value := range server.Headers {
 			s, ok := value.(string)
@@ -79,17 +89,23 @@ func buildAgentMCPTools(ctx context.Context, db *gorm.DB, raw any, timeout time.
 			}
 			headers[key] = s
 		}
-		variables := make(map[string]string, len(server.Variables))
-		for key, value := range server.Variables {
-			variables[key] = fmt.Sprint(value)
-		}
+		variables := mcpclient.ExtractTemplateVariables(server.Variables)
 		allowPrivateHosts := servercfg.MCPAllowPrivateHosts()
+		requireHTTPS := servercfg.MCPDynamicAuthRequireHTTPS()
+		allowedHosts := servercfg.MCPDynamicAuthAllowedHosts()
 		for _, name := range slices.Sorted(maps.Keys(selection.Tools)) {
 			descriptor := selection.Tools[name]
 			descriptor.Name = name
 			adapter := agenttool.NewMCPToolAdapterWithOptions(descriptor, mcpclient.CallOptions{
-				URL: server.URL, ServerType: server.ServerType, Headers: headers, Variables: variables, Timeout: timeout,
+				URL:               server.URL,
+				ServerType:        server.ServerType,
+				Headers:           headers,
+				Variables:         variables,
+				AuthPolicy:        policy,
+				Timeout:           timeout,
 				AllowPrivateHosts: allowPrivateHosts,
+				RequireHTTPS:      requireHTTPS,
+				AllowedHosts:      allowedHosts,
 			})
 			adapter.SetVisibleName(fmt.Sprintf("%s_%d", name, toolIndex))
 			toolIndex++

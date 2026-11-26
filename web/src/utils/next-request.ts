@@ -92,6 +92,18 @@ const errorHandler = (error: {
 // avoid duplicate 401 redirects
 let isRedirecting = false;
 
+const NON_SESSION_AUTH_SCOPES = new Set(['mcp_upstream', 'public_bot_scope']);
+
+function isNonSessionAuthError(headers: any): boolean {
+  const raw =
+    typeof headers?.get === 'function'
+      ? headers.get('x-ragflow-error-scope')
+      : headers?.['x-ragflow-error-scope'];
+  return (
+    typeof raw === 'string' && NON_SESSION_AUTH_SCOPES.has(raw.toLowerCase())
+  );
+}
+
 const request = axios.create({
   //   errorHandler,
   timeout: 300000,
@@ -145,7 +157,10 @@ request.interceptors.response.use(
       ?.skipGlobalErrorNotification;
     if (data?.code === 100 && !skipErrorNotification) {
       message.error(data?.message);
-    } else if (data?.code === 401) {
+    } else if (
+      data?.code === 401 &&
+      !isNonSessionAuthError(response?.headers)
+    ) {
       if (!isRedirecting) {
         isRedirecting = true;
         notification.error({
@@ -156,6 +171,8 @@ request.interceptors.response.use(
         authorizationUtil.removeAll();
         redirectToLogin();
       }
+    } else if (data?.code === 401 && !skipErrorNotification) {
+      message.error(data?.message);
     } else if (data?.code !== 0 && !skipErrorNotification) {
       notification.error({
         message: `${i18n.t('message.hint')} : ${data?.code}`,
@@ -168,7 +185,7 @@ request.interceptors.response.use(
   function (error) {
     // Handle HTTP 401 (token expired / invalid)
     const status = error?.response?.status;
-    if (status === 401) {
+    if (status === 401 && !isNonSessionAuthError(error?.response?.headers)) {
       if (!isRedirecting) {
         isRedirecting = true;
         const messageText =

@@ -19,6 +19,7 @@ package server
 import (
 	"errors"
 	"fmt"
+	"os"
 	"ragflow/internal/common"
 	"ragflow/internal/server/config"
 	"strings"
@@ -178,6 +179,59 @@ func MCPAllowPrivateHosts() bool {
 		return false
 	}
 	return globalConfig.GetMCPAllowPrivateHosts()
+}
+
+// MCPDynamicAuthEnabled controls whether outbound dynamic MCP authorization is
+// active. Defaults to true (every MCP server & widget remains opt-in), and acts
+// as an instant kill-switch when set to "false", "0", "no", or "off".
+func MCPDynamicAuthEnabled() bool {
+	raw, exists := os.LookupEnv("RAGFLOW_MCP_DYNAMIC_AUTH_ENABLED")
+	if !exists {
+		return true
+	}
+	trimmed := strings.TrimSpace(strings.ToLower(raw))
+	if trimmed == "" {
+		return true
+	}
+	switch trimmed {
+	case "false", "0", "no", "off":
+		return false
+	default:
+		return true
+	}
+}
+
+// MCPDynamicAuthRequireHTTPS reports whether dynamic MCP server URLs must use
+// https:// (RAGFLOW_MCP_DYNAMIC_AUTH_REQUIRE_HTTPS). Defaults to false to keep
+// local/staging testing frictionless and can be enabled strictly in production.
+func MCPDynamicAuthRequireHTTPS() bool {
+	raw, exists := os.LookupEnv("RAGFLOW_MCP_DYNAMIC_AUTH_REQUIRE_HTTPS")
+	if !exists {
+		return false
+	}
+	switch strings.TrimSpace(strings.ToLower(raw)) {
+	case "true", "1", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
+// MCPDynamicAuthAllowedHosts returns an optional comma-separated host allowlist
+// (RAGFLOW_MCP_DYNAMIC_AUTH_ALLOWED_HOSTS) for dynamic MCP servers.
+func MCPDynamicAuthAllowedHosts() []string {
+	raw := strings.TrimSpace(os.Getenv("RAGFLOW_MCP_DYNAMIC_AUTH_ALLOWED_HOSTS"))
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if trimmed := strings.ToLower(strings.TrimSpace(p)); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 // GetAllConfigs collects backend connection settings for administrator inspection.

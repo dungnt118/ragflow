@@ -99,7 +99,7 @@ export default function McpServer() {
   return (
     <ProfileSettingWrapperCard
       header={
-        <header className="flex flex-row gap-1.5 justify-between items-end">
+        <header className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-end">
           <div>
             <h2 className="text-text-primary text-2xl font-medium">
               {t('mcp.mcpServers')}
@@ -110,9 +110,12 @@ export default function McpServer() {
             </p>
           </div>
 
-          <div className="flex gap-4" role="toolbar">
+          <div
+            className="flex flex-wrap gap-2 sm:gap-4 w-full sm:w-auto"
+            role="toolbar"
+          >
             <SearchInput
-              className="w-40"
+              className="w-full sm:w-40"
               value={searchString}
               onChange={handleInputChange}
               placeholder={t('common.search')}
@@ -140,7 +143,7 @@ export default function McpServer() {
         {data.mcp_servers?.length ? (
           <>
             {isSelectionMode && (
-              <section className="pb-5 flex items-center">
+              <section className="pb-5 flex flex-wrap gap-3 items-center">
                 <Checkbox
                   id="all"
                   checked={
@@ -159,10 +162,10 @@ export default function McpServer() {
                 >
                   {t('common.selectAll')}
                 </Label>
-                <span className="text-text-secondary pr-10 pl-5">
+                <span className="text-text-secondary pr-4 sm:pr-10 pl-2 sm:pl-5">
                   {t('mcp.selected')} {selectedList.length}
                 </span>
-                <div className="flex gap-10 items-center">
+                <div className="flex flex-wrap gap-4 sm:gap-10 items-center">
                   <Button variant={'secondary'} onClick={handleExportMcp}>
                     <Upload className="size-3.5"></Upload>
                     {t('mcp.export')}
@@ -209,7 +212,7 @@ export default function McpServer() {
           </>
         ) : (
           <div
-            className="flex items-center justify-between border border-dashed border-border-button rounded-md p-10 cursor-pointer w-[590px]"
+            className="flex flex-wrap gap-4 items-center justify-between border border-dashed border-border-button rounded-md p-6 sm:p-10 cursor-pointer w-full max-w-[590px]"
             onClick={showEditModal('')}
           >
             <div className="text-text-secondary text-sm">

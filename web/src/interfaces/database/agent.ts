@@ -39,6 +39,11 @@ import { IDataset } from './dataset';
 
 export type DSLComponents = Record<string, IOperator>;
 
+export interface IWidgetAuthConfig {
+  dynamic_mcp_auth_enabled: boolean;
+  allowed_parent_origins: string[];
+}
+
 export interface DSL {
   components: DSLComponents;
   history: any[];
@@ -51,6 +56,7 @@ export interface DSL {
   variables: Record<string, GlobalVariableType>;
   retrieval: IReference[];
   feedback_config?: IFeedbackConfig;
+  widget_auth_config?: IWidgetAuthConfig;
 }
 
 export interface IOperator {

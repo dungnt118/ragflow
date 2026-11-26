@@ -1,5 +1,6 @@
 import EmbedDialog, {
   defaultWidgetSettings,
+  parseAllowedParentOrigins,
   type WidgetSettings,
 } from '@/components/embed-dialog';
 import { useShowEmbedModal } from '@/components/embed-dialog/use-show-embed-dialog';
@@ -24,7 +25,9 @@ import message from '@/components/ui/message';
 import { SharedFrom } from '@/constants/chat';
 import { useSetModalState } from '@/hooks/common-hooks';
 import { useNavigatePage } from '@/hooks/logic-hooks/navigate-hooks';
-import { useSetAgent } from '@/hooks/use-agent-request';
+import { AgentKeys, useSetAgent } from '@/hooks/use-agent-request';
+import { IFlow } from '@/interfaces/database/agent';
+import { useQueryClient } from '@tanstack/react-query';
 import { ReactFlowProvider } from '@xyflow/react';
 import {
   ChevronDown,
@@ -124,6 +127,7 @@ export default function Agent() {
     ownerTenantId: agentDetail?.tenant_id,
     canvasID: id,
   });
+  const queryClient = useQueryClient();
   const { buildDslData } = useBuildDslData();
   const { setAgent, loading: savingWidgetSettings } = useSetAgent(false);
   const { handleRun } = useSaveGraphBeforeOpeningDebugDrawer(showChatDrawer);
@@ -142,7 +146,7 @@ export default function Agent() {
   const { showEmbedModal, hideEmbedModal, embedVisible, beta } =
     useShowEmbedModal();
   const { navigateToAgentLogs, navigateToAgentExplore } = useNavigatePage();
-  const time = useWatchAgentChange(chatDrawerVisible);
+  const time = useWatchAgentChange(chatDrawerVisible, embedVisible);
   const isWebhookMode = useIsWebhookMode();
 
   const isConversationMode = useIsConversationMode();
@@ -260,32 +264,72 @@ export default function Agent() {
   const initialWidgetSettings = useMemo<WidgetSettings>(() => {
     const widgetSettings =
       agentDetail?.dsl?.globals?.[AgentWidgetSettingsGlobalKey];
+    const widgetAuthConfig = agentDetail?.dsl?.widget_auth_config;
 
     return {
       ...defaultWidgetSettings,
       ...(widgetSettings && typeof widgetSettings === 'object'
         ? widgetSettings
         : {}),
+      dynamicMcpAuthEnabled: Boolean(
+        widgetAuthConfig?.dynamic_mcp_auth_enabled,
+      ),
+      allowedParentOriginsText: Array.isArray(
+        widgetAuthConfig?.allowed_parent_origins,
+      )
+        ? widgetAuthConfig.allowed_parent_origins.join('\n')
+        : '',
     };
   }, [agentDetail]);
 
   const handleSaveWidgetSettings = useCallback(
     async (widgetSettings: WidgetSettings) => {
       const dsl = buildDslData();
+      const { dynamicMcpAuthEnabled, allowedParentOriginsText, ...uiSettings } =
+        widgetSettings;
+      const { origins } = parseAllowedParentOrigins(allowedParentOriginsText);
+      const nextWidgetAuthConfig = {
+        dynamic_mcp_auth_enabled: Boolean(dynamicMcpAuthEnabled),
+        allowed_parent_origins: origins,
+      };
 
-      return setAgent({
+      const ret = await setAgent({
         id: id!,
         title: agentDetail.title,
         dsl: {
           ...dsl,
           globals: {
             ...dsl.globals,
-            [AgentWidgetSettingsGlobalKey]: widgetSettings,
+            [AgentWidgetSettingsGlobalKey]: uiSettings,
           },
+          widget_auth_config: nextWidgetAuthConfig,
         },
       });
+      if (ret?.code === 0) {
+        if (id) {
+          queryClient.setQueryData<IFlow | undefined>(
+            AgentKeys.detail(id),
+            (prev) =>
+              prev
+                ? {
+                    ...prev,
+                    dsl: {
+                      ...prev.dsl,
+                      globals: {
+                        ...prev.dsl?.globals,
+                        [AgentWidgetSettingsGlobalKey]: uiSettings,
+                      },
+                      widget_auth_config: nextWidgetAuthConfig,
+                    },
+                  }
+                : prev,
+          );
+        }
+        message.success(t('message.modified'));
+      }
+      return ret;
     },
-    [agentDetail.title, buildDslData, id, setAgent],
+    [agentDetail.title, buildDslData, id, queryClient, setAgent, t],
   );
 
   return (

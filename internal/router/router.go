@@ -140,6 +140,7 @@ func NewRouter(
 // Setup setup routes
 func (r *Router) Setup(engine *gin.Engine) {
 	SetupEERouter(engine)
+	engine.Use(CORSMiddleware())
 
 	// Mark all responses from Go with a header for debugging.
 	engine.Use(func(c *gin.Context) {
@@ -214,7 +215,7 @@ func (r *Router) Setup(engine *gin.Engine) {
 		chatBotGroup.PUT("/:dialog_id/sessions/:session_id/messages/:msg_id/feedback", r.botHandler.ChatbotFeedback)
 
 		agentBotGroup := apiBetaAuth.Group("/agentbots")
-		agentBotGroup.POST("/:agent_id/completions", r.botHandler.AgentbotCompletion)
+		agentBotGroup.POST("/:agent_id/completions", handler.MCPDynamicAuthMiddleware(), r.botHandler.AgentbotCompletion)
 		agentBotGroup.GET("/:agent_id/inputs", r.botHandler.AgentbotInputs)
 		agentBotGroup.GET("/:agent_id/logs/:message_id", r.botHandler.GetAgentbotLogs)
 		agentBotGroup.PUT("/:agent_id/sessions/:session_id/messages/:msg_id/feedback", r.botHandler.AgentbotFeedback)
@@ -650,13 +651,13 @@ func (r *Router) Setup(engine *gin.Engine) {
 			// MCP server routes.
 			mcp := v1.Group("/mcp")
 			{
-				mcp.POST("/servers", r.mcpHandler.CreateMCPServer)
+				mcp.POST("/servers", handler.MCPDynamicAuthMiddleware(), r.mcpHandler.CreateMCPServer)
 				mcp.GET("/servers", r.mcpHandler.ListMCPServers)
 				mcp.GET("/servers/:mcp_id", r.mcpHandler.GetMCPServer)
-				mcp.PUT("/servers/:mcp_id", r.mcpHandler.UpdateMCPServer)
+				mcp.PUT("/servers/:mcp_id", handler.MCPDynamicAuthMiddleware(), r.mcpHandler.UpdateMCPServer)
 				mcp.DELETE("/servers/:mcp_id", r.mcpHandler.DeleteMCPServer)
-				mcp.POST("/servers/import", r.mcpHandler.ImportMCPServers)
-				mcp.POST("/servers/:mcp_id/test", r.mcpHandler.TestMCPServer)
+				mcp.POST("/servers/import", handler.MCPDynamicAuthMiddleware(), r.mcpHandler.ImportMCPServers)
+				mcp.POST("/servers/:mcp_id/test", handler.MCPDynamicAuthMiddleware(), r.mcpHandler.TestMCPServer)
 			}
 
 			system := v1.Group("/system")

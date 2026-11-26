@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAGFlow Dynamic MCP Auth — Host Embed Test Harness</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #2563eb;
+      --danger: #dc2626;
+      --ok: #059669;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); }
+    .layout { max-width: 1280px; margin: 0 auto; display: grid; grid-template-columns: 380px 1fr; gap: 16px; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    h1 { font-size: 16px; margin: 0 0 8px; }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 16px 0 8px; }
+    label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: var(--muted); }
+    input[type="text"], input[type="password"], select {
+      width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border);
+      border-radius: 8px; font-size: 13px; margin-bottom: 10px; background: #fff;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .chk { display: flex; align-items: center; gap: 6px; font-size: 13px; min-height: 44px; cursor: pointer; }
+    button {
+      min-height: 44px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
+      background: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+    button:hover { opacity: 0.92; }
+    .stage { min-height: 620px; display: flex; flex-direction: column; gap: 12px; }
+    .frame-wrap {
+      border: 1px dashed var(--border); border-radius: 12px; background: #e2e8f0;
+      padding: 12px; min-height: 540px; position: relative; overflow: auto;
+    }
+    .frame-wrap.mobile iframe.share-frame { width: 390px; height: 760px; margin: 0 auto; display: block; border-radius: 16px; }
+    iframe.share-frame { width: 100%; height: 560px; border: 0; border-radius: 12px; background: #fff; }
+    #log {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+      background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 10px;
+      height: 170px; overflow: auto; white-space: pre-wrap;
+    }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #e2e8f0; }
+    .pill.ok { background: #d1fae5; color: #065f46; }
+    .field-hint { font-size: 11px; color: var(--muted); margin: -6px 0 10px; line-height: 1.4; }
+    .warn-box {
+      display: none; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
+      border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.45; margin: -4px 0 10px;
+    }
+    .warn-box.visible { display: block; }
+    .warn-box button {
+      margin-top: 6px; width: 100%; min-height: 36px; padding: 6px 10px;
+      background: #dc2626; color: #fff; border-color: #dc2626; font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <section class="panel">
+      <h1>RAGFlow Dynamic MCP Host Harness</h1>
+      <p style="font-size:12px;color:var(--muted);margin:0 0 12px;">
+        Zero-secret local test harness for <code>postMessage</code> v1 (<code>RAGFLOW_WIDGET_AUTH_READY</code>, <code>SET_AUTH</code>, <code>CLEAR_AUTH</code>) and Dual-Iframe Widget / Agent Share embeds.
+      </p>
+
+      <label for="ragflowOrigin">RAGFlow Origin</label>
+      <input id="ragflowOrigin" type="text" value="http://localhost:3060" />
+
+      <label for="sharedId">Agent Shared ID (<code>shared_id</code>)</label>
+      <input id="sharedId" type="text" placeholder="agent canvas id" />
+
+      <label for="betaToken">Public Beta Token (<code>auth</code>)</label>
+      <input id="betaToken" type="password" placeholder="ragflow-..." autocomplete="new-password" data-lpignore="true" />
+      <div id="betaTokenHint" class="field-hint">
+        RAGFlow Beta Token (32 chars / <code>ragflow-...</code>, prefilled from URL — <strong>DO NOT paste QLTN/MCP JWT here</strong>). Paste QLTN/MCP JWT into <code>X-MCP-Authorization</code> below.
+      </div>
+      <div id="betaTokenWarning" class="warn-box" role="alert">
+        <div>
+          <strong>Wrong token field:</strong> You pasted a JWT/Bearer token into <strong>Public Beta Token (auth)</strong> instead of <code>X-MCP-Authorization</code>. RAGFlow will reject <code>/inputs</code> with <code>102 Authorization is not valid!</code> until restored.
+        </div>
+        <button id="btnFixTokenMixup" type="button">Move JWT to X-MCP-Authorization &amp; Restore RAGFlow Beta Token</button>
+      </div>
+
+      <div class="row">
+        <div style="flex:1;min-width:140px;">
+          <label for="embedMode">Embed Mode</label>
+          <select id="embedMode">
+            <option value="widget">Floating Widget (master + window)</option>
+            <option value="share">Agent Share (/agent/share)</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:120px;">
+          <label for="viewportPreset">Viewport</label>
+          <select id="viewportPreset">
+            <option value="desktop">Desktop</option>
+            <option value="mobile">Mobile 390px</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <label class="chk"><input id="releaseFlag" type="checkbox" /> <code>release=true</code></label>
+        <label class="chk"><input id="manualAuthFlag" type="checkbox" checked /> <code>manual_auth=1</code></label>
+        <label class="chk"><input id="legacyMode" type="checkbox" /> Legacy Host (ignore READY)</label>
+        <label class="chk"><input id="raceOnload" type="checkbox" /> Simulate Onload Race</label>
+      </div>
+
+      <div class="row">
+        <button id="btnMount" class="primary" type="button">Mount / Reload Embed</button>
+        <button id="btnUnmount" type="button">Unmount</button>
+      </div>
+
+      <h2>Runtime User Credential (RAM Only — Never Logged)</h2>
+      <label for="mcpToken"><code>X-MCP-Authorization</code> Header / JWT</label>
+      <input id="mcpToken" type="password" placeholder="Bearer <jwt> or raw JWT" autocomplete="new-password" data-lpignore="true" />
+      <div class="field-hint">
+        Paste your real MCP / QLTN Sandbox JWT here (raw <code>eyJ...</code> or <code>Bearer eyJ...</code>). Sent only inside <code>X-MCP-Authorization</code> via RAM-only <code>postMessage</code>.
+      </div>
+
+      <div class="row">
+        <button id="btnPushAuth" class="primary" type="button">Push SET_AUTH</button>
+        <button id="btnClearAuth" class="danger" type="button">Send CLEAR_AUTH</button>
+      </div>
+      <div class="row">
+        <span style="font-size:12px;color:var(--muted);">Status:</span>
+        <span id="bridgeStatus" class="pill">Idle</span>
+      </div>
+    </section>
+
+    <section class="panel stage">
+      <div class="row" style="justify-content:space-between;margin:0;">
+        <strong>Embedded Stage (<span id="stageLabel">Not mounted</span>)</strong>
+        <button id="btnClearLog" type="button">Clear Event Log</button>
+      </div>
+      <div id="frameWrap" class="frame-wrap"></div>
+      <div>
+        <label for="log">Redacted postMessage Event Log</label>
+        <div id="log" aria-live="polite"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const qs = new URLSearchParams(window.location.search);
+      const el = (id) => document.getElementById(id);
+      const initialUrlAuth = (qs.get('auth') || '').trim();
+      const initialWidgetTitle = (qs.get('title') || '').trim();
+
+      if (qs.get('origin')) el('ragflowOrigin').value = qs.get('origin');
+      if (qs.get('shared_id')) el('sharedId').value = qs.get('shared_id');
+      if (initialUrlAuth) el('betaToken').value = initialUrlAuth;
+      if (qs.get('mode') === 'share') el('embedMode').value = 'share';
+      if (qs.get('release') === 'true') el('releaseFlag').checked = true;
+      if (qs.get('manual_auth') === '0') el('manualAuthFlag').checked = false;
+
+      let activeOrigin = '';
+
+      function looksLikeExternalMcpToken(val) {
+        return /^Bearer\s+/i.test(val) || /^eyJ[A-Za-z0-9_-]+\./.test(val) || val.length > 80;
+      }
+
+      function validateBetaTokenField() {
+        const val = el('betaToken').value.trim();
+        const isMixup = looksLikeExternalMcpToken(val);
+        const warnBox = el('betaTokenWarning');
+        const fixBtn = el('btnFixTokenMixup');
+        const hintEl = el('betaTokenHint');
+        if (warnBox) {
+          warnBox.className = isMixup ? 'warn-box visible' : 'warn-box';
+        }
+        if (fixBtn) {
+          fixBtn.textContent = initialUrlAuth
+            ? 'Move JWT to X-MCP-Authorization & Restore RAGFlow Beta Token'
+            : 'Move JWT to X-MCP-Authorization & Clear Beta Field';
+        }
+        if (hintEl) {
+          let stateText = 'empty';
+          if (val) {
+            const matchText = initialUrlAuth
+              ? (val === initialUrlAuth ? 'matches URL auth' : 'modified from URL auth')
+              : 'manual';
+            stateText = `length ${val.length} chars, ${matchText}`;
+          }
+          hintEl.innerHTML =
+            `RAGFlow Beta Token (32 chars / <code>ragflow-...</code>, prefilled from URL — <strong>DO NOT paste QLTN/MCP JWT here</strong>; ${stateText}). Paste QLTN/MCP JWT into <code>X-MCP-Authorization</code> below.`;
+        }
+        return !isMixup;
+      }
+
+      function appendLog(msg, detail) {
+        const ts = new Date().toISOString().split('T')[1].slice(0, 12);
+        const line = detail ? `[${ts}] ${msg} ${JSON.stringify(detail)}` : `[${ts}] ${msg}`;
+        const box = el('log');
+        box.textContent += (box.textContent ? '\n' : '') + line;
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function setStatus(label, ok) {
+        const pill = el('bridgeStatus');
+        pill.textContent = label;
+        pill.className = ok ? 'pill ok' : 'pill';
+      }
+
+      function targetFrame() {
+        return el('chat-win') || el('share-frame');
+      }
+
+      function pushAuthToFrame(frame, sourceLabel) {
+        const token = el('mcpToken').value.trim();
+        if (!frame || !frame.contentWindow) {
+          appendLog('WARN: target iframe not ready for SET_AUTH');
+          return;
+        }
+        if (!token) {
+          appendLog('WARN: X-MCP-Authorization input is empty');
+          return;
+        }
+        frame.contentWindow.postMessage(
+          { type: 'RAGFLOW_WIDGET_SET_AUTH', authorization: token },
+          activeOrigin,
+        );
+        appendLog(`HOST -> IFRAME SET_AUTH (${sourceLabel})`, { redactedBytes: token.length, origin: activeOrigin });
+      }
+
+      function clearAuthInFrame() {
+        const frame = targetFrame();
+        if (!frame || !frame.contentWindow) {
+          appendLog('WARN: target iframe not mounted');
+          return;
+        }
+        frame.contentWindow.postMessage({ type: 'RAGFLOW_WIDGET_CLEAR_AUTH' }, activeOrigin);
+        appendLog('HOST -> IFRAME CLEAR_AUTH', { origin: activeOrigin });
+      }
+
+      function unmount() {
+        const wrap = el('frameWrap');
+        wrap.innerHTML = '';
+        const floatingWin = document.getElementById('chat-win');
+        if (floatingWin && floatingWin.parentNode) floatingWin.parentNode.removeChild(floatingWin);
+        el('stageLabel').textContent = 'Not mounted';
+        setStatus('Idle', false);
+      }
+
+      function buildSrc(pathMode) {
+        const origin = el('ragflowOrigin').value.trim().replace(/\/+$/, '');
+        activeOrigin = new URL(origin).origin;
+        const sharedId = el('sharedId').value.trim();
+        const beta = el('betaToken').value.trim();
+        const url = new URL(
+          activeOrigin + (pathMode === 'share' ? '/agent/share' : '/chats/widget'),
+        );
+        url.searchParams.set('shared_id', sharedId);
+        url.searchParams.set('from', 'agent');
+        if (beta) url.searchParams.set('auth', beta);
+        if (initialWidgetTitle) url.searchParams.set('widget_title', initialWidgetTitle);
+        if (el('releaseFlag').checked) url.searchParams.set('release', 'true');
+        if (el('manualAuthFlag').checked) url.searchParams.set('manual_auth', '1');
+        if (pathMode !== 'share') {
+          url.searchParams.set('mode', 'master');
+          url.searchParams.set('streaming', 'true');
+        }
+        return url.toString();
+      }
+
+      function mount() {
+        const betaValid = validateBetaTokenField();
+        if (!betaValid) {
+          appendLog('WARN: Public Beta Token (auth) looks like an external MCP JWT/Bearer token! Paste QLTN JWT into X-MCP-Authorization below or click Fix.');
+        }
+        unmount();
+        const mode = el('embedMode').value;
+        const wrap = el('frameWrap');
+        wrap.className = el('viewportPreset').value === 'mobile' ? 'frame-wrap mobile' : 'frame-wrap';
+        const src = buildSrc(mode);
+
+        if (mode === 'share') {
+          const iframe = document.createElement('iframe');
+          iframe.id = 'share-frame';
+          iframe.className = 'share-frame';
+          iframe.src = src;
+          iframe.addEventListener('load', () => {
+            appendLog('IFRAME onload (/agent/share)');
+            if (!el('legacyMode').checked && el('raceOnload').checked && el('mcpToken').value.trim()) {
+              pushAuthToFrame(iframe, 'onload-race');
+            }
+          });
+          wrap.appendChild(iframe);
+          el('stageLabel').textContent = '/agent/share';
+          setStatus('Share Mounted', false);
+        } else {
+          const launcher = document.createElement('iframe');
+          launcher.id = 'ragflow-widget-launcher';
+          launcher.src = src;
+          launcher.style.cssText = 'position:fixed;bottom:20px;right:20px;width:96px;height:96px;border:none;background:transparent;z-index:9999;display:none';
+          wrap.appendChild(launcher);
+          el('stageLabel').textContent = 'Floating Widget (master + #chat-win)';
+          setStatus('Launcher Mounted', false);
+        }
+        appendLog('Mounted embed', { mode, activeOrigin });
+      }
+
+      window.addEventListener('message', (e) => {
+        if (!activeOrigin || e.origin !== activeOrigin || !e.data || typeof e.data !== 'object') {
+          return;
+        }
+        const d = e.data;
+        if (d.type === 'WIDGET_READY') {
+          const launcher = el('ragflow-widget-launcher');
+          if (launcher) launcher.style.display = 'block';
+          appendLog('IFRAME -> HOST WIDGET_READY');
+        } else if (d.type === 'CREATE_CHAT_WINDOW' && typeof d.src === 'string') {
+          const existing = el('chat-win');
+          if (existing) existing.remove();
+          const win = document.createElement('iframe');
+          win.id = 'chat-win';
+          win.src = d.src;
+          const isMobile = el('viewportPreset').value === 'mobile';
+          win.style.cssText = isMobile
+            ? 'position:fixed;bottom:100px;right:12px;width:390px;max-width:calc(100vw - 24px);height:500px;border:none;background:transparent;z-index:9998;display:block'
+            : 'position:fixed;bottom:100px;right:20px;width:min(380px,calc(100vw - 24px));height:min(500px,calc(100vh - 120px));border:none;background:transparent;z-index:9998;display:block';
+          win.addEventListener('load', () => {
+            appendLog('IFRAME onload (#chat-win)');
+            if (!el('legacyMode').checked && el('raceOnload').checked && el('mcpToken').value.trim()) {
+              pushAuthToFrame(win, 'onload-race');
+            }
+          });
+          document.body.appendChild(win);
+          appendLog('HOST created #chat-win', { isMobile });
+        } else if (d.type === 'TOGGLE_CHAT') {
+          const win = el('chat-win');
+          if (win) win.style.display = d.isOpen ? 'block' : 'none';
+          appendLog('IFRAME -> HOST TOGGLE_CHAT', { isOpen: Boolean(d.isOpen) });
+        } else if (d.type === 'RAGFLOW_WIDGET_AUTH_READY') {
+          appendLog('IFRAME -> HOST RAGFLOW_WIDGET_AUTH_READY', {
+            protocolVersion: d.protocolVersion,
+            agentId: d.agentId,
+          });
+          setStatus('AUTH_READY v' + (d.protocolVersion || '?'), true);
+          if (!el('legacyMode').checked && el('mcpToken').value.trim()) {
+            pushAuthToFrame(targetFrame(), 'on-ready');
+          }
+        } else if (d.type === 'RAGFLOW_WIDGET_AUTH_ACK') {
+          appendLog('IFRAME -> HOST RAGFLOW_WIDGET_AUTH_ACK', {
+            ok: Boolean(d.ok),
+            reason: d.reason || null,
+          });
+          setStatus(d.ok ? (d.reason === 'cleared' ? 'Cleared' : 'Auth Active') : 'Rejected: ' + d.reason, Boolean(d.ok));
+        } else if (d.type === 'WIDGET_UNREAD_COUNT') {
+          const launcher = el('ragflow-widget-launcher');
+          if (launcher && launcher.contentWindow) {
+            launcher.contentWindow.postMessage({ type: 'WIDGET_UNREAD_COUNT', count: d.count }, activeOrigin);
+          }
+        }
+      });
+
+      el('betaToken').addEventListener('input', validateBetaTokenField);
+      el('btnFixTokenMixup').addEventListener('click', () => {
+        const pasted = el('betaToken').value.trim();
+        if (pasted) {
+          el('mcpToken').value = pasted;
+        }
+        el('betaToken').value = initialUrlAuth || '';
+        validateBetaTokenField();
+        appendLog('Fixed token mixup (moved credential to X-MCP-Authorization and restored Beta Token)', {
+          movedBytes: pasted.length,
+          restoredBetaBytes: (el('betaToken').value || '').length,
+        });
+      });
+      validateBetaTokenField();
+
+      el('btnMount').addEventListener('click', mount);
+      el('btnUnmount').addEventListener('click', unmount);
+      el('btnPushAuth').addEventListener('click', () => pushAuthToFrame(targetFrame(), 'manual'));
+      el('btnClearAuth').addEventListener('click', clearAuthInFrame);
+      el('btnClearLog').addEventListener('click', () => { el('log').textContent = ''; });
+      el('viewportPreset').addEventListener('change', () => {
+        if (targetFrame()) mount();
+      });
+    })();
+  </script>
+</body>
+</html>

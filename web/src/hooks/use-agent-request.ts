@@ -126,6 +126,12 @@ export const AgentKeys = {
     [AgentApiAction.FetchVersionList, agentId] as const,
   version: (agentId?: string, versionId?: string) =>
     [AgentApiAction.FetchVersion, agentId, versionId] as const,
+  externalInputs: (sharedId?: string | null, release?: boolean) =>
+    [
+      AgentApiAction.FetchExternalAgentInputs,
+      sharedId ?? '',
+      Boolean(release),
+    ] as const,
 };
 
 export const useFetchAgentTemplates = () => {
@@ -749,7 +755,9 @@ export const useDebugSingle = () => {
     mutateAsync,
   } = useMutation({
     mutationKey: [AgentApiAction.DebugSingle],
-    mutationFn: async (params: IDebugSingleRequestBody) => {
+    mutationFn: async (
+      params: IDebugSingleRequestBody & { headers?: Record<string, string> },
+    ) => {
       const ret = await agentService.debugSingle(
         {
           agentId: id as string,
@@ -757,6 +765,7 @@ export const useDebugSingle = () => {
           data: {
             params: params.params,
           },
+          ...(params.headers ? { headers: params.headers } : {}),
         },
         true,
       );
@@ -906,15 +915,19 @@ export const useFetchSessionsByCanvasId = () => {
   };
 };
 
-export const useFetchExternalAgentInputs = () => {
-  const { sharedId } = useGetSharedChatSearchParams();
+export const useFetchExternalAgentInputs = (options?: {
+  release?: boolean;
+}) => {
+  const { sharedId, release: releaseParam } = useGetSharedChatSearchParams();
+  const effectiveRelease =
+    options?.release !== undefined ? options.release : releaseParam === 'true';
 
   const {
     data,
     isFetching: loading,
     refetch,
   } = useQuery<IInputs>({
-    queryKey: [AgentApiAction.FetchExternalAgentInputs, sharedId],
+    queryKey: AgentKeys.externalInputs(sharedId, effectiveRelease),
     initialData: {} as IInputs,
     refetchOnReconnect: false,
     // refetchOnMount: false,
@@ -922,7 +935,13 @@ export const useFetchExternalAgentInputs = () => {
     gcTime: 0,
     enabled: !!sharedId,
     queryFn: async () => {
-      const { data } = await agentService.fetchExternalAgentInputs(sharedId!);
+      const { data } = await agentService.fetchExternalAgentInputs(
+        {
+          canvasId: sharedId!,
+          release: effectiveRelease,
+        },
+        true,
+      );
 
       return data?.data ?? {};
     },

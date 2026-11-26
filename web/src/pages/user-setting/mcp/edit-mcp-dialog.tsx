@@ -18,6 +18,7 @@ import { Collapse } from '@/components/collapse';
 import { Button, ButtonLoading } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { DialogFooter } from '@/components/ui/dialog';
+import message from '@/components/ui/message';
 import { Modal } from '@/components/ui/modal/modal';
 import { useGetMcpServer, useTestMcpServer } from '@/hooks/use-mcp-request';
 import { IModalProps } from '@/interfaces/common';
@@ -42,8 +43,8 @@ import {
   ServerType,
   useBuildFormSchema,
 } from './edit-mcp-form';
-import { McpToolCard } from './tool-card';
 import { connectionFields, TokenMask } from './mcp-connection';
+import { McpToolCard } from './tool-card';
 
 function transferToolToArray(tools: IMCPToolObject) {
   return Object.entries(tools).reduce<IMCPTool[]>((pre, [name, tool]) => {
@@ -57,6 +58,10 @@ const DefaultValues = {
   server_type: ServerType.SSE,
   url: '',
   authorization_token: '',
+  auth_mode: 'static' as const,
+  target_header: 'Authorization',
+  scheme: 'passthrough' as const,
+  temporary_test_token: '',
 };
 
 export function EditMcpDialog({
@@ -70,6 +75,7 @@ export function EditMcpDialog({
     testMcpServer,
     data: testData,
     loading: testLoading,
+    reset: resetTestMcp,
   } = useTestMcpServer();
   const [isTriggeredBySaving, setIsTriggeredBySaving] = useState(false);
   const FormSchema = useBuildFormSchema();
@@ -90,6 +96,27 @@ export function EditMcpDialog({
     defaultValues: DefaultValues,
   });
 
+  const onConfigFieldChange = useCallback(
+    (kind: 'endpoint' | 'policy' | 'secret') => {
+      if (kind === 'endpoint' || kind === 'secret') {
+        setFieldChanged(true);
+        return;
+      }
+      // Switching to dynamic on an existing server with cached tools preserves tool schemas
+      // cleanly without requiring a live token; require re-test only if no tools exist yet.
+      if (!tools?.length) {
+        setFieldChanged(true);
+      }
+    },
+    [tools?.length],
+  );
+
+  const handleClose = useCallback(() => {
+    form.setValue('temporary_test_token', '');
+    resetTestMcp();
+    hideModal?.();
+  }, [form, hideModal, resetTestMcp]);
+
   const handleTest: MouseEventHandler<HTMLButtonElement> = useCallback((e) => {
     e.stopPropagation();
     setIsTriggeredBySaving(false);
@@ -99,46 +126,75 @@ export function EditMcpDialog({
     setIsTriggeredBySaving(true);
   }, []);
 
-  const handleOk = async (values: z.infer<typeof FormSchema>) => {
-    // A masked token is preserved by the backend when editing a saved server.
-    const nextValues = {
-      ...omit(values, 'authorization_token'),
-      ...connectionFields(values.authorization_token, data),
-    };
-    if (isTriggeredBySaving) {
-      onOk?.(nextValues);
-    } else {
-      const ret = await testMcpServer({ ...nextValues, mcp_id: id });
-      if (ret.code === 0) {
-        setFieldChanged(false);
+  const handleOk = useCallback(
+    async (values: z.infer<typeof FormSchema>) => {
+      const runtimeToken = values.temporary_test_token?.trim();
+      const nextValues = {
+        ...omit(values, [
+          'authorization_token',
+          'auth_mode',
+          'target_header',
+          'scheme',
+          'temporary_test_token',
+        ]),
+        ...connectionFields(values.authorization_token, data, {
+          mode: values.auth_mode,
+          target_header: values.target_header,
+          scheme: values.scheme,
+        }),
+        ...(runtimeToken ? { _runtimeAuthorization: runtimeToken } : {}),
+      };
+      if (isTriggeredBySaving) {
+        await onOk?.(nextValues);
+        form.setValue('temporary_test_token', '');
+      } else {
+        const ret = await testMcpServer({ ...nextValues, mcp_id: id });
+        if (ret.code === 0) {
+          setFieldChanged(false);
+        } else if (values.auth_mode === 'dynamic' && !runtimeToken) {
+          message.warning(
+            'Enter a Temporary Test Token to discover tools from a dynamic MCP server.',
+          );
+        }
       }
-    }
-  };
+    },
+    [data, form, id, isTriggeredBySaving, onOk, testMcpServer],
+  );
+
+  useEffect(() => {
+    resetTestMcp();
+  }, [id, resetTestMcp]);
 
   useEffect(() => {
     if (!isEmpty(data)) {
+      const policy = data.variables?.auth_policy;
       form.reset({
         ...pick(data, ['name', 'server_type', 'url']),
         authorization_token: data.variables?.authorization_token
           ? TokenMask
           : '',
+        auth_mode: policy?.mode === 'dynamic' ? 'dynamic' : 'static',
+        target_header: policy?.target_header || 'Authorization',
+        scheme: policy?.scheme === 'bearer' ? 'bearer' : 'passthrough',
+        temporary_test_token: '',
       });
+      setFieldChanged(false);
     }
   }, [data, form]);
 
-  const disabled = !tools?.length || testLoading || fieldChanged;
+  const disabled = testLoading || !tools?.length || fieldChanged;
 
   return (
     <Modal
       title={id ? t('mcp.editMCP') : t('mcp.addMCP')}
       open={true}
-      onCancel={hideModal}
+      onCancel={handleClose}
       cancelText={t('common.cancel')}
       okText={t('common.save')}
       maskClosable={false}
       footer={
-        <DialogFooter>
-          <Button variant="outline" type="button" onClick={hideModal}>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" type="button" onClick={handleClose}>
             {t('common.cancel')}
           </Button>
           <ButtonLoading
@@ -156,7 +212,7 @@ export function EditMcpDialog({
       <EditMcpForm
         onOk={handleOk}
         form={form}
-        setFieldChanged={setFieldChanged}
+        onConfigFieldChange={onConfigFieldChange}
       ></EditMcpForm>
       <Card className="bg-transparent mt-4">
         <CardContent className="p-3">

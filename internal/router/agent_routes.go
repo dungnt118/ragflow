@@ -51,7 +51,7 @@ func RegisterAgentRoutes(g *gin.RouterGroup, h *handler.AgentHandler) {
 	g.GET("/:canvas_id", h.GetAgent)
 	g.PUT("/:canvas_id", h.UpdateAgent)
 	g.DELETE("/:canvas_id", h.DeleteAgent)
-	g.POST("/:canvas_id/run", h.RunAgent)
+	g.POST("/:canvas_id/run", handler.MCPDynamicAuthMiddleware(), h.RunAgent)
 	g.POST("/:canvas_id/publish", h.PublishAgent)
 	g.PUT("/:canvas_id/tags", h.UpdateAgentTags)
 	g.POST("/:canvas_id/reset", h.ResetAgent)
@@ -62,7 +62,7 @@ func RegisterAgentRoutes(g *gin.RouterGroup, h *handler.AgentHandler) {
 
 	// Component introspection + debug.
 	g.GET("/:canvas_id/components/:component_id/input-form", h.GetComponentInputForm)
-	g.POST("/:canvas_id/components/:component_id/debug", h.DebugComponent)
+	g.POST("/:canvas_id/components/:component_id/debug", handler.MCPDynamicAuthMiddleware(), h.DebugComponent)
 
 	// Versions.
 	g.GET("/:canvas_id/versions", h.ListVersions)
@@ -97,7 +97,7 @@ func RegisterAgentRoutes(g *gin.RouterGroup, h *handler.AgentHandler) {
 	// no client, SDK, or doc ever called it, and the Python side
 	// (api/apps/restful_apis/agent_api.py) has since removed the route.
 	// See plan: .claude/plans/agent-api-gaps-go-port.md §Gap E.
-	g.POST("/chat/completions", h.AgentChatCompletions)
+	g.POST("/chat/completions", handler.MCPDynamicAuthMiddleware(), h.AgentChatCompletions)
 	g.POST("/test_db_connection", h.TestDBConnection)
 }
 

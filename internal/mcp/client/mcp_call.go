@@ -35,6 +35,7 @@ type CallOptions struct {
 	ServerType string
 	Headers    map[string]string
 	Variables  map[string]string
+	AuthPolicy AuthPolicy
 	ToolName   string
 	Arguments  json.RawMessage // JSON-encoded argument object
 	Timeout    time.Duration
@@ -44,6 +45,8 @@ type CallOptions struct {
 	// it from the deployment flag (RAGFLOW_MCP_ALLOW_PRIVATE_HOSTS); scheme
 	// validation, DNS resolution, and IP pinning still apply.
 	AllowPrivateHosts bool
+	RequireHTTPS      bool
+	AllowedHosts      []string
 }
 
 // CallResult is the parsed tools/call response. The MCP spec
@@ -78,6 +81,11 @@ func CallTool(ctx context.Context, opts CallOptions) (*CallResult, error) {
 	if opts.Timeout <= 0 {
 		opts.Timeout = 10 * time.Second
 	}
+	if opts.AuthPolicy.Mode == AuthModeDynamic {
+		if err := ValidateDynamicServerURL(opts.URL, opts.AllowedHosts, opts.RequireHTTPS); err != nil {
+			return nil, err
+		}
+	}
 	hostname, resolvedIP, err := AssertMCPURLSafe(opts.URL, opts.AllowPrivateHosts)
 	if err != nil {
 		return nil, err
@@ -85,7 +93,8 @@ func CallTool(ctx context.Context, opts CallOptions) (*CallResult, error) {
 	if opts.HTTPClient == nil {
 		opts.HTTPClient = utility.PinnedHTTPClient(hostname, resolvedIP, opts.Timeout)
 	}
-	headers, headerErr := renderHeaders(opts.Headers, opts.Variables)
+	opts.HTTPClient = applyMCPClientSecurityGuards(opts.HTTPClient)
+	headers, headerErr := ResolveOutboundHeaders(ctx, opts.Headers, opts.Variables, opts.AuthPolicy)
 	if headerErr != nil {
 		return nil, headerErr
 	}

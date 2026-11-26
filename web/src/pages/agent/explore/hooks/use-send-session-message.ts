@@ -24,7 +24,9 @@ export const useGetBeginNodePrologue = () => {
   }, [nodes]);
 };
 
-export const useSendSessionMessage = () => {
+export const useSendSessionMessage = (
+  getExtraHeaders?: () => Record<string, string> | undefined,
+) => {
   const { setSessionId, sessionId, isNew } = useExploreUrlParams();
 
   const { data: canvasInfo } = useFetchAgent();
@@ -65,6 +67,7 @@ export const useSendSessionMessage = () => {
     // Gate streamed output so a stream started in another session never
     // renders into the session the user switched to.
     activeSessionId: sessionId ?? '',
+    getExtraHeaders,
   });
 
   const handleParametersOk = useCallback(

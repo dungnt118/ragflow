@@ -269,6 +269,9 @@ func mapAgentError(err error) (common.ErrorCode, string) {
 	if err == nil {
 		return common.CodeSuccess, ""
 	}
+	if errors.Is(err, entity.ErrInvalidWidgetAuthConfig) {
+		return common.CodeArgumentError, err.Error()
+	}
 	if errors.Is(err, service.ErrAgentNotOwner) {
 		return common.CodeOperatingError, "Only the owner of the agent is authorized for this operation."
 	}

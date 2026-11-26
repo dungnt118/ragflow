@@ -13,8 +13,12 @@ import DebugContent from '@/pages/agent/debug-content';
 import { useAwaitComponentData } from '@/pages/agent/hooks/use-chat-logic';
 import { BeginQuery } from '@/pages/agent/interface';
 import { ParameterDialog } from '@/pages/agent/share/parameter-dialog';
+import {
+  buildExtraHeadersForTestToken,
+  McpTestAuthPopover,
+} from '@/pages/agent/components/mcp-test-auth-popover';
 import { buildMessageUuidWithRole } from '@/utils/chat';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useExploreUrlParams } from '../hooks/use-explore-url-params';
 import { useSendSessionMessage } from '../hooks/use-send-session-message';
@@ -28,6 +32,14 @@ export function SessionChat({ session }: SessionChatProps) {
   const { data: userInfo } = useFetchUserInfo();
   const { sessionId, isNew } = useExploreUrlParams();
   const hasLocalMessageRef = useRef(false);
+  const [mcpTestAuthToken, setMcpTestAuthToken] = useState('');
+  const mcpTestAuthTokenRef = useRef('');
+  mcpTestAuthTokenRef.current = mcpTestAuthToken;
+
+  const getExtraHeaders = useCallback(
+    () => buildExtraHeadersForTestToken(mcpTestAuthTokenRef.current),
+    [],
+  );
 
   const sessionLoading = false;
 
@@ -53,7 +65,7 @@ export function SessionChat({ session }: SessionChatProps) {
     streamSessionId,
     requestedSessionId,
     reapplyStreamedAnswer,
-  } = useSendSessionMessage();
+  } = useSendSessionMessage(getExtraHeaders);
 
   const { buildInputList, handleOk, isWaiting } = useAwaitComponentData({
     derivedMessages,
@@ -252,7 +264,13 @@ export function SessionChat({ session }: SessionChatProps) {
             <div ref={scrollRef} />
           </div>
         )}
-        <section className="p-4">
+        <section className="p-4 space-y-2">
+          <div className="flex justify-end">
+            <McpTestAuthPopover
+              token={mcpTestAuthToken}
+              onTokenChange={setMcpTestAuthToken}
+            />
+          </div>
           {/* The SSE stream and its message state are shared by every
               session of this canvas, so the input stays disabled while any
               session is streaming: a second concurrent stream would

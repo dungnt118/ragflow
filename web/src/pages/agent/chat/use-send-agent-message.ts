@@ -250,6 +250,7 @@ export const useSendAgentMessage = ({
   isTaskMode: isTask,
   releaseMode,
   activeSessionId,
+  getExtraHeaders,
 }: {
   url?: string;
   addEventList?: (data: IEventList, messageId: string) => void;
@@ -265,13 +266,20 @@ export const useSendAgentMessage = ({
    * while an answer is still streaming).
    */
   activeSessionId?: string;
+  getExtraHeaders?: () => Record<string, string> | undefined;
 }) => {
   const { id: agentId } = useParams();
   const { handleInputChange, value, setValue } = useHandleMessageInputChange();
   const inputs = useSelectBeginNodeDataInputs();
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const { send, answerList, done, stopOutputMessage, resetAnswerList } =
-    useSendMessageBySSE(url || api.agentChatCompletion);
+  const {
+    send,
+    answerList,
+    done,
+    stopOutputMessage,
+    resetAnswerList,
+    clearAnswerListImmediately,
+  } = useSendMessageBySSE(url || api.agentChatCompletion, { getExtraHeaders });
   const firstAnswer = answerList[0];
   // Session that owns the in-flight stream; every SSE frame carries the
   // session_id it belongs to.
@@ -471,6 +479,24 @@ export const useSendAgentMessage = ({
     removeAllMessagesExceptFirst,
   ]);
 
+  // Used by WIDGET_CLEAR_AUTH on user logout: immediately cancels stream, wipes answer list,
+  // resets upload attachments & draft input, and clears ALL messages without calling REST APIs.
+  const hardResetForLogout = useCallback(() => {
+    stopConversation();
+    clearAnswerListImmediately();
+    setSessionId(null);
+    setRequestedSessionId(null);
+    removeAllMessages();
+    clearUploadResponseList();
+    setValue('');
+  }, [
+    clearAnswerListImmediately,
+    clearUploadResponseList,
+    removeAllMessages,
+    setValue,
+    stopConversation,
+  ]);
+
   const handlePressEnter = useCallback(
     ({ exploreSessionId }: { exploreSessionId?: string } = {}) => {
       if (trim(value) === '' || !done) return;
@@ -620,6 +646,7 @@ export const useSendAgentMessage = ({
     send,
     sendFormMessage,
     resetSession,
+    hardResetForLogout,
     findReferenceByMessageId,
     appendUploadResponseList,
     addNewestOneAnswer,

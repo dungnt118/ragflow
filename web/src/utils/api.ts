@@ -388,8 +388,8 @@ export default {
     `${restAPIv1}/chats/${chatId}/feedback-sessions`,
   agentFeedbackSessions: (canvasId: string) =>
     `${restAPIv1}/agents/${canvasId}/feedback-sessions`,
-  fetchExternalAgentInputs: (canvasId: string) =>
-    `${restAPIv1}/agentbots/${canvasId}/inputs`,
+  fetchExternalAgentInputs: (canvasId: string, release?: boolean) =>
+    `${restAPIv1}/agentbots/${canvasId}/inputs${release ? '?release=true' : ''}`,
   prompt: `${restAPIv1}/agents/prompts`,
   cancelDataflow: (id: string) => `${restAPIv1}/tasks/${id}/cancel`,
   getAttachmentFileDownload: (docId: string) =>

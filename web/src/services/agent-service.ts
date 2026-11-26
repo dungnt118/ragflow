@@ -126,7 +126,10 @@ const methods = {
     method: 'get',
   },
   fetchExternalAgentInputs: {
-    url: fetchExternalAgentInputs,
+    url: (config: string | { canvasId: string; release?: boolean }) =>
+      typeof config === 'string'
+        ? fetchExternalAgentInputs(config)
+        : fetchExternalAgentInputs(config.canvasId, config.release),
     method: 'get',
   },
   fetchPrompt: {

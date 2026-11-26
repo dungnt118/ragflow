@@ -128,6 +128,9 @@ export const importDsl = (
     ...(rawParsed.feedback_config
       ? { feedback_config: rawParsed.feedback_config }
       : {}),
+    ...(rawParsed.widget_auth_config
+      ? { widget_auth_config: rawParsed.widget_auth_config }
+      : {}),
   } as unknown as DSL;
 };
 

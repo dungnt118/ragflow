@@ -5,6 +5,7 @@ import MessageItem from '@/components/next-message-item';
 import PdfSheet from '@/components/pdf-drawer';
 import { useClickDrawer } from '@/components/pdf-drawer/hooks';
 import { useSyncThemeFromParams } from '@/components/theme-provider';
+import { WidgetManualMcpAuthButton } from '@/components/widget-manual-mcp-auth-button';
 import { MessageType } from '@/constants/chat';
 import { useUploadAgentFileWithProgress } from '@/hooks/use-agent-request';
 import { cn } from '@/lib/utils';
@@ -65,12 +66,17 @@ const ChatContainer = () => {
     requestedSessionId,
     ok,
     resetSession,
-  } = useSendNextSharedMessage(addEventList);
+    hasDynamicAuth,
+    setManualAuth,
+    clearManualAuth,
+    showManualAuthControl,
+  } = useSendNextSharedMessage(addEventList, clearEventList);
 
   const sharedSessionId =
     streamSessionId ||
     requestedSessionId ||
-    derivedMessages?.find((m) => m.session_id || m.conversationId)?.session_id ||
+    derivedMessages?.find((m) => m.session_id || m.conversationId)
+      ?.session_id ||
     derivedMessages?.find((m) => m.session_id || m.conversationId)
       ?.conversationId ||
     '';
@@ -149,6 +155,16 @@ const ChatContainer = () => {
         avatar={inputsData.avatar}
         handleReset={handleReset}
         hideReset={sendLoading}
+        headerExtra={
+          showManualAuthControl ? (
+            <WidgetManualMcpAuthButton
+              variant="embed-bar"
+              hasAuth={Boolean(hasDynamicAuth)}
+              onApplyAuth={setManualAuth}
+              onClearAuth={clearManualAuth}
+            />
+          ) : undefined
+        }
       >
         <div className="flex flex-1 flex-col p-2.5  h-[90vh] m-3">
           <div

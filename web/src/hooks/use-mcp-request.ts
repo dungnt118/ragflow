@@ -52,6 +52,13 @@ export const enum McpApiAction {
   TestMcpServer = 'testMcpServer',
 }
 
+export const McpKeys = {
+  all: [McpApiAction.ListMcpServer] as const,
+  list: (params: Record<string, any>) =>
+    [McpApiAction.ListMcpServer, params] as const,
+  detail: (id: string) => [McpApiAction.GetMcpServer, id] as const,
+};
+
 export const useListMcpServer = (tenantId?: string, enabled = true) => {
   const { searchString, setSearchString, handleInputChange } =
     useHandleSearchChange();
@@ -59,14 +66,11 @@ export const useListMcpServer = (tenantId?: string, enabled = true) => {
   const debouncedSearchString = useDebounce(searchString, { wait: 500 });
 
   const { data, isFetching: loading } = useQuery<IMcpServerListResponse>({
-    queryKey: [
-      McpApiAction.ListMcpServer,
-      {
-        debouncedSearchString,
-        tenantId,
-        ...pagination,
-      },
-    ],
+    queryKey: McpKeys.list({
+      debouncedSearchString,
+      tenantId,
+      ...pagination,
+    }),
     initialData: { total: 0, mcp_servers: [] },
     gcTime: 0,
     enabled,
@@ -94,7 +98,7 @@ export const useListMcpServer = (tenantId?: string, enabled = true) => {
 
 export const useGetMcpServer = (id: string) => {
   const { data, isFetching: loading } = useQuery<IMcpServer>({
-    queryKey: [McpApiAction.GetMcpServer, id],
+    queryKey: McpKeys.detail(id),
     initialData: {} as IMcpServer,
     gcTime: 0,
     enabled: !!id,
@@ -121,7 +125,7 @@ export const useCreateMcpServer = () => {
         message.success(i18n.t(`message.created`));
 
         queryClient.invalidateQueries({
-          queryKey: [McpApiAction.ListMcpServer],
+          queryKey: McpKeys.all,
         });
       }
       return data.code;
@@ -145,7 +149,7 @@ export const useUpdateMcpServer = () => {
         message.success(i18n.t(`message.updated`));
 
         queryClient.invalidateQueries({
-          queryKey: [McpApiAction.ListMcpServer],
+          queryKey: McpKeys.all,
         });
       }
       return data.code;
@@ -173,7 +177,7 @@ export const useDeleteMcpServer = () => {
         message.success(i18n.t(`message.deleted`));
 
         queryClient.invalidateQueries({
-          queryKey: [McpApiAction.ListMcpServer],
+          queryKey: McpKeys.all,
         });
         markListItemsDeleted(ListDeletionKey.McpServerList);
       }
@@ -192,13 +196,17 @@ export const useImportMcpServer = () => {
     mutateAsync,
   } = useMutation({
     mutationKey: [McpApiAction.ImportMcpServer],
-    mutationFn: async (params: IImportMcpServersRequestBody) => {
+    mutationFn: async (
+      params: IImportMcpServersRequestBody & {
+        _runtimeAuthorization?: string;
+      },
+    ) => {
       const { data = {} } = await mcpServerService.import(params);
       if (data.code === 0) {
         message.success(i18n.t(`message.operated`));
 
         queryClient.invalidateQueries({
-          queryKey: [McpApiAction.ListMcpServer],
+          queryKey: McpKeys.all,
         });
       }
       return data;
@@ -247,14 +255,17 @@ export const useTestMcpServer = () => {
     data,
     isPending: loading,
     mutateAsync,
+    reset,
   } = useMutation<ResponseType<IMCPTool[]>, Error, ITestMcpRequestBody>({
     mutationKey: [McpApiAction.TestMcpServer],
-    mutationFn: async (params) => {
+    mutationFn: async (
+      params: ITestMcpRequestBody & { _runtimeAuthorization?: string },
+    ) => {
       const { data } = await mcpServerService.test(params);
 
       return data;
     },
   });
 
-  return { data, loading, testMcpServer: mutateAsync };
+  return { data, loading, testMcpServer: mutateAsync, reset };
 };

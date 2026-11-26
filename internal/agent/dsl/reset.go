@@ -82,6 +82,15 @@ func ResetForNewSession(dsl map[string]any) map[string]any {
 // Anything else in the DSL (graph, components, messages, ...)
 // is left untouched, matching the Python implementation which
 // only mutates history/retrieval/memory + globals.
+// IsNonRuntimeSysKey reports whether a DSL global key under sys. stores
+// static canvas/widget configuration rather than per-session runtime state.
+func IsNonRuntimeSysKey(key string) bool {
+	return key == "sys.widget_settings"
+}
+
+// ResetForCanvas returns a deep copy of the canvas DSL whose per-session
+// runtime globals ("sys.*" except non-runtime config keys and "env.*") have
+// been re-initialized without mutating the caller's map in place.
 func ResetForCanvas(dsl map[string]any) map[string]any {
 	if dsl == nil {
 		return map[string]any{}
@@ -132,6 +141,9 @@ func ResetForCanvas(dsl map[string]any) map[string]any {
 	for k := range globals {
 		switch {
 		case len(k) > 4 && k[:4] == "sys.":
+			if IsNonRuntimeSysKey(k) {
+				continue
+			}
 			sysKeys = append(sysKeys, k)
 		case len(k) > 4 && k[:4] == "env.":
 			envKeys = append(envKeys, k)

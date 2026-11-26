@@ -116,18 +116,20 @@ export const useSaveGraphBeforeOpeningDebugDrawer = (show: () => void) => {
 
 export function shouldAutosaveCanvas({
   chatDrawerVisible,
+  embedVisible,
   agentId,
   agentLoaded,
   nodeCount,
   edgeCount,
 }: {
   chatDrawerVisible: boolean;
+  embedVisible?: boolean;
   agentId?: string;
   agentLoaded: boolean;
   nodeCount: number;
   edgeCount: number;
 }): boolean {
-  if (chatDrawerVisible) {
+  if (chatDrawerVisible || embedVisible) {
     return false;
   }
   if (!agentId || !agentLoaded) {
@@ -142,7 +144,10 @@ export function shouldAutosaveCanvas({
   return true;
 }
 
-export const useWatchAgentChange = (chatDrawerVisible: boolean) => {
+export const useWatchAgentChange = (
+  chatDrawerVisible: boolean,
+  embedVisible: boolean = false,
+) => {
   const [time, setTime] = useState<string>();
   const { id } = useParams();
   const nodes = useGraphStore((state) => state.nodes);
@@ -162,6 +167,7 @@ export const useWatchAgentChange = (chatDrawerVisible: boolean) => {
     if (
       !shouldAutosaveCanvas({
         chatDrawerVisible,
+        embedVisible,
         agentId: id,
         agentLoaded: Boolean(flowDetail?.id),
         nodeCount: nodes.length,
@@ -176,6 +182,7 @@ export const useWatchAgentChange = (chatDrawerVisible: boolean) => {
     }
   }, [
     chatDrawerVisible,
+    embedVisible,
     edges.length,
     flowDetail?.id,
     id,

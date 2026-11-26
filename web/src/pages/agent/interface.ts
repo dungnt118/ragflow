@@ -1,5 +1,8 @@
 import { FormInstance } from '@/interfaces/antd-compat';
-import { RAGFlowNodeType } from '@/interfaces/database/agent';
+import {
+  IWidgetAuthConfig,
+  RAGFlowNodeType,
+} from '@/interfaces/database/agent';
 import { IFeedbackConfig } from '@/interfaces/request/chat';
 import { FieldErrors } from 'react-hook-form';
 
@@ -48,6 +51,7 @@ export type IInputs = {
   prologue: string;
   mode: string;
   feedback_config?: IFeedbackConfig;
+  widget_auth_config?: IWidgetAuthConfig;
 };
 
 export type IOutputs = Record<

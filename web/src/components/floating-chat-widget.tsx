@@ -49,6 +49,7 @@ import {
   useSendSharedMessage,
 } from '../pages/next-chats/hooks/use-send-shared-message';
 import FloatingChatWidgetMarkdown from './floating-chat-widget-markdown';
+import { WidgetManualMcpAuthButton } from './widget-manual-mcp-auth-button';
 
 /**
  * Normalizes a hex color input and falls back to a safe default when invalid.
@@ -123,10 +124,235 @@ const normalizeWidgetFooterLink = (value: string | null) => {
  */
 const PROLOGUE_MESSAGE_ID = 'prologue';
 
+interface SharedWidgetStyleProps {
+  conversationId: string;
+  locale: string | null;
+  mode: string;
+  isMuted: boolean;
+  widgetAccentColor: string;
+}
+
+const useWidgetNotificationSounds = (isMuted: boolean) => {
+  const playNotificationSound = useCallback(() => {
+    if (isMuted) {
+      return;
+    }
+    try {
+      const audioContext = new (
+        window.AudioContext || (window as any).webkitAudioContext
+      )();
+      const oscillator = audioContext.createOscillator();
+      const gainNode = audioContext.createGain();
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+      oscillator.frequency.value = 800;
+      oscillator.type = 'sine';
+      gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+      gainNode.gain.exponentialRampToValueAtTime(
+        0.01,
+        audioContext.currentTime + 0.3,
+      );
+      oscillator.start(audioContext.currentTime);
+      oscillator.stop(audioContext.currentTime + 0.3);
+    } catch (error) {
+      console.warn(error);
+    }
+  }, [isMuted]);
+
+  const playResponseSound = useCallback(() => {
+    if (isMuted) {
+      return;
+    }
+    try {
+      const audioContext = new (
+        window.AudioContext || (window as any).webkitAudioContext
+      )();
+      const oscillator = audioContext.createOscillator();
+      const gainNode = audioContext.createGain();
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+      oscillator.frequency.value = 600;
+      oscillator.type = 'sine';
+      gainNode.gain.setValueAtTime(0.2, audioContext.currentTime);
+      gainNode.gain.exponentialRampToValueAtTime(
+        0.01,
+        audioContext.currentTime + 0.2,
+      );
+      oscillator.start(audioContext.currentTime);
+      oscillator.stop(audioContext.currentTime + 0.2);
+    } catch (error) {
+      console.warn(error);
+    }
+  }, [isMuted]);
+
+  return { playNotificationSound, playResponseSound };
+};
+
 /**
- * Renders the embeddable floating chat widget and applies URL-driven widget settings.
+ * Isolated launcher iframe (mode=master / mode=button). Never mounts chat
+ * hooks, /inputs queries, or the postMessage auth bridge so it cannot race
+ * with the chat window iframe (#chat-win).
  */
-const FloatingChatWidget = () => {
+const FloatingWidgetLauncher = ({
+  conversationId,
+  locale,
+  mode,
+  isMuted,
+  widgetAccentColor,
+}: SharedWidgetStyleProps) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const { playNotificationSound } = useWidgetNotificationSounds(isMuted);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setIsLoaded(true);
+      window.parent.postMessage({ type: 'WIDGET_READY' }, '*');
+    }, 50);
+
+    if (locale && i18n.language !== locale) {
+      changeLanguageAsync(locale, { persist: false });
+    }
+
+    return () => clearTimeout(timer);
+  }, [locale]);
+
+  useEffect(() => {
+    if (mode === 'master') {
+      const isInIframe = window.self !== window.top;
+
+      if (isInIframe) {
+        window.parent.postMessage(
+          {
+            type: 'CREATE_CHAT_WINDOW',
+            src: window.location.href.replace('mode=master', 'mode=window'),
+          },
+          '*',
+        );
+      } else if (!document.getElementById('chat-win')) {
+        const i = document.createElement('iframe');
+        i.id = 'chat-win';
+        i.src = window.location.href.replace('mode=master', 'mode=window');
+        i.style.cssText =
+          'position:fixed;bottom:104px;right:12px;width:min(380px,calc(100vw - 24px));max-width:380px;height:min(500px,calc(100vh - 120px));border:none;background:transparent;z-index:9998;display:none';
+        i.frameBorder = '0';
+        i.allow = 'microphone;camera';
+        document.body.appendChild(i);
+      }
+    }
+
+    const handleMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'TOGGLE_CHAT' && mode === 'master') {
+        const chatWindow = document.getElementById(
+          'chat-win',
+        ) as HTMLIFrameElement;
+        if (chatWindow) {
+          chatWindow.style.display = e.data.isOpen ? 'block' : 'none';
+        }
+      } else if (
+        e.data?.type === 'WIDGET_UNREAD_COUNT' &&
+        typeof e.data.count === 'number'
+      ) {
+        setUnreadCount(Math.max(0, e.data.count));
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [mode]);
+
+  const handleLauncherToggle = useCallback(() => {
+    const newIsOpen = !isOpen;
+    setIsOpen(newIsOpen);
+    if (newIsOpen) {
+      playNotificationSound();
+    }
+    if (mode === 'master') {
+      const target = window.self !== window.top ? window.parent : window;
+      target.postMessage({ type: 'TOGGLE_CHAT', isOpen: newIsOpen }, '*');
+    } else {
+      window.parent.postMessage(
+        { type: 'TOGGLE_CHAT', isOpen: newIsOpen },
+        '*',
+      );
+    }
+  }, [isOpen, mode, playNotificationSound]);
+
+  if (!conversationId) {
+    return (
+      <div className="fixed bottom-5 right-5 z-50">
+        <div className="bg-red-500 text-white p-4 rounded-lg shadow-lg">
+          Error: No conversation ID provided
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`fixed bottom-6 right-6 z-50 transition-opacity duration-300 ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
+    >
+      <button
+        type="button"
+        onClick={handleLauncherToggle}
+        className={`w-14 h-14 text-white rounded-full transition-all duration-300 flex items-center justify-center group ${
+          isOpen ? 'scale-95' : 'scale-100 hover:scale-105'
+        }`}
+        style={{ backgroundColor: widgetAccentColor }}
+      >
+        <div
+          className={`transition-transform duration-300 ${isOpen ? 'rotate-45' : 'rotate-0'}`}
+        >
+          {isOpen ? <X size={24} /> : <MessageCircle size={24} />}
+        </div>
+      </button>
+
+      {!isOpen && unreadCount > 0 && (
+        <div className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center animate-pulse">
+          {unreadCount > 9 ? '9+' : unreadCount}
+        </div>
+      )}
+    </div>
+  );
+};
+
+interface ChatWindowProps extends SharedWidgetStyleProps {
+  from: SharedFrom;
+  enableStreaming: boolean;
+  widgetTitle?: string;
+  widgetSubtitle?: string;
+  widgetFooter?: string;
+  widgetFooterLink?: string;
+  widgetAccentColorStrong: string;
+  widgetBackgroundColor: string;
+  widgetTextColor: string;
+  widgetHeaderTextColor: string;
+  widgetFooterTextColor: string;
+}
+
+/**
+ * Renders the active chat window (mode=window / mode=full) with optional RAM-only
+ * dynamic MCP postMessage auth bridge when embedded for an Agent.
+ */
+const FloatingWidgetChatWindow = ({
+  conversationId,
+  locale,
+  from,
+  mode,
+  enableStreaming,
+  isMuted,
+  widgetTitle,
+  widgetSubtitle,
+  widgetFooter,
+  widgetFooterLink,
+  widgetAccentColor,
+  widgetAccentColorStrong,
+  widgetBackgroundColor,
+  widgetTextColor,
+  widgetHeaderTextColor,
+  widgetFooterTextColor,
+}: ChatWindowProps) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
@@ -136,50 +362,19 @@ const FloatingChatWidget = () => {
   const [isLoaded, setIsLoaded] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const {
-    sharedId: conversationId,
-    locale,
-    from,
-  } = useGetSharedChatSearchParams();
-
   const isFromAgent = from === SharedFrom.Agent;
+  const { playNotificationSound, playResponseSound } =
+    useWidgetNotificationSounds(isMuted);
 
-  // Check if we're in button-only mode or window-only mode
-  const urlParams = new URLSearchParams(window.location.search);
-  const mode = urlParams.get('mode') || 'full'; // 'button', 'window', or 'full'
-  const enableStreaming = urlParams.get('streaming') === 'true'; // Only enable if explicitly set to true
-  const isMuted = urlParams.get('muted') === 'true';
-  const widgetTitle = urlParams.get('widget_title')?.trim();
-  const widgetSubtitle = urlParams.get('widget_subtitle')?.trim();
-  const widgetFooter = urlParams.get('widget_footer')?.trim();
-  const widgetFooterLink = normalizeWidgetFooterLink(
-    urlParams.get('widget_footer_link'),
-  );
-  const widgetAccentColor = normalizeHexColor(
-    urlParams.get('widget_accent_color'),
-    '#2563eb',
-  );
-  const widgetAccentColorStrong = darkenHexColor(widgetAccentColor);
-  const widgetBackgroundColor = normalizeHexColor(
-    urlParams.get('widget_background_color'),
-    '#ffffff',
-  );
-  const widgetTextColor = normalizeHexColor(
-    urlParams.get('widget_text_color'),
-    '#111827',
-  );
-  const widgetHeaderTextColor = normalizeHexColor(
-    urlParams.get('widget_header_text_color'),
-    '#ffffff',
-  );
-  const widgetFooterTextColor = normalizeHexColor(
-    urlParams.get('widget_footer_text_color'),
-    '#111827',
-  );
+  const handleBridgeClearAuth = useCallback(() => {
+    setDisplayMessages([]);
+    setInputValue('');
+    setLastResponseId(null);
+  }, []);
 
-  const hookResult = (
-    isFromAgent ? useSendNextSharedMessage : useSendSharedMessage
-  )(() => {});
+  const hookResult = isFromAgent
+    ? useSendNextSharedMessage(() => {}, handleBridgeClearAuth)
+    : useSendSharedMessage();
   const {
     handlePressEnter,
     handleInputChange,
@@ -191,10 +386,22 @@ const FloatingChatWidget = () => {
   const findReferenceByMessageId = (hookResult as any).findReferenceByMessageId;
   // Only the agent flow exposes these. The chat flow receives its prologue
   // through the completions handshake instead, so both stay optional here.
-  const { addNewestOneAnswer, isTaskMode } = hookResult as Partial<
+  const {
+    addNewestOneAnswer,
+    isTaskMode,
+    hasDynamicAuth,
+    setManualAuth,
+    clearManualAuth,
+    showManualAuthControl,
+  } = hookResult as Partial<
     Pick<
       ReturnType<typeof useSendNextSharedMessage>,
-      'addNewestOneAnswer' | 'isTaskMode'
+      | 'addNewestOneAnswer'
+      | 'isTaskMode'
+      | 'hasDynamicAuth'
+      | 'setManualAuth'
+      | 'clearManualAuth'
+      | 'showManualAuthControl'
     >
   >;
 
@@ -211,7 +418,9 @@ const FloatingChatWidget = () => {
 
   const feedbackConfig = data?.feedback_config;
   const isFeedbackEnabled =
-    feedbackConfig?.enabled !== undefined ? Boolean(feedbackConfig.enabled) : true;
+    feedbackConfig?.enabled !== undefined
+      ? Boolean(feedbackConfig.enabled)
+      : true;
   const isMultiCriteria =
     feedbackConfig?.mode === 'multi_criteria' &&
     Array.isArray(feedbackConfig?.criteria) &&
@@ -485,73 +694,6 @@ const FloatingChatWidget = () => {
     // Drawer state management
   }, [visible, documentId, selectedChunk]);
 
-  // Play sound when opening
-  const playNotificationSound = useCallback(() => {
-    if (isMuted) {
-      return;
-    }
-
-    try {
-      const audioContext = new (
-        window.AudioContext || (window as any).webkitAudioContext
-      )();
-      const oscillator = audioContext.createOscillator();
-      const gainNode = audioContext.createGain();
-
-      oscillator.connect(gainNode);
-      gainNode.connect(audioContext.destination);
-
-      oscillator.frequency.value = 800;
-      oscillator.type = 'sine';
-
-      gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
-      gainNode.gain.exponentialRampToValueAtTime(
-        0.01,
-        audioContext.currentTime + 0.3,
-      );
-
-      oscillator.start(audioContext.currentTime);
-      oscillator.stop(audioContext.currentTime + 0.3);
-    } catch (error) {
-      console.warn(error);
-      // Silent fail if audio not supported
-    }
-  }, [isMuted]);
-
-  // Play sound for AI responses (Intercom-style)
-  const playResponseSound = useCallback(() => {
-    if (isMuted) {
-      return;
-    }
-
-    try {
-      const audioContext = new (
-        window.AudioContext || (window as any).webkitAudioContext
-      )();
-      const oscillator = audioContext.createOscillator();
-      const gainNode = audioContext.createGain();
-
-      oscillator.connect(gainNode);
-      gainNode.connect(audioContext.destination);
-
-      oscillator.frequency.value = 600;
-      oscillator.type = 'sine';
-
-      gainNode.gain.setValueAtTime(0.2, audioContext.currentTime);
-      gainNode.gain.exponentialRampToValueAtTime(
-        0.01,
-        audioContext.currentTime + 0.2,
-      );
-
-      oscillator.start(audioContext.currentTime);
-      oscillator.stop(audioContext.currentTime + 0.2);
-    } catch (error) {
-      console.warn(error);
-
-      // Silent fail if audio not supported
-    }
-  }, [isMuted]);
-
   // Set loaded state and locale
   useEffect(() => {
     // Set component as loaded after a brief moment to prevent flash
@@ -605,51 +747,23 @@ const FloatingChatWidget = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [displayMessages]);
 
-  // Render different content based on mode
-  // Master mode - handles everything and creates second iframe dynamically
+  // Emit unread count from the window iframe so the isolated launcher can update its badge.
   useEffect(() => {
-    if (mode !== 'master') return;
-
-    const isInIframe = window.self !== window.top;
-
-    if (isInIframe) {
-      // Embedded: tell parent to create chat window iframe
+    if (mode !== 'window' || !window.parent || window.parent === window) {
+      return;
+    }
+    try {
       window.parent.postMessage(
         {
-          type: 'CREATE_CHAT_WINDOW',
-          src: window.location.href.replace('mode=master', 'mode=window'),
+          type: 'WIDGET_UNREAD_COUNT',
+          count: displayMessages.length,
         },
         '*',
       );
-    } else {
-      // Standalone: create chat window iframe ourselves
-      if (!document.getElementById('chat-win')) {
-        const i = document.createElement('iframe');
-        i.id = 'chat-win';
-        i.src = window.location.href.replace('mode=master', 'mode=window');
-        i.style.cssText =
-          'position:fixed;bottom:104px;right:24px;width:380px;height:500px;border:none;background:transparent;z-index:9998;display:none';
-        i.frameBorder = '0';
-        i.allow = 'microphone;camera';
-        document.body.appendChild(i);
-      }
+    } catch {
+      // Ignore postMessage failure in detached frames.
     }
-
-    // Listen for toggle messages to show/hide the chat window iframe
-    const handleToggle = (e: MessageEvent) => {
-      if (e.data.type === 'TOGGLE_CHAT') {
-        const chatWindow = document.getElementById(
-          'chat-win',
-        ) as HTMLIFrameElement;
-        if (chatWindow) {
-          chatWindow.style.display = e.data.isOpen ? 'block' : 'none';
-        }
-      }
-    };
-
-    window.addEventListener('message', handleToggle);
-    return () => window.removeEventListener('message', handleToggle);
-  }, [mode]);
+  }, [displayMessages.length, mode]);
 
   // Play sound only when AI response is complete (not streaming chunks)
   useEffect(() => {
@@ -667,31 +781,15 @@ const FloatingChatWidget = () => {
   }, [derivedMessages, sendLoading, lastResponseId, playResponseSound]);
 
   const toggleChat = useCallback(() => {
-    if (mode === 'button') {
-      // In button mode, communicate with parent window to show/hide chat window
-      window.parent.postMessage(
-        {
-          type: 'TOGGLE_CHAT',
-          isOpen: !isOpen,
-        },
-        '*',
-      );
-      setIsOpen(!isOpen);
-      if (!isOpen) {
-        playNotificationSound();
-      }
+    if (!isOpen) {
+      setIsOpen(true);
+      setIsMinimized(false);
+      playNotificationSound();
     } else {
-      // In full mode, handle locally
-      if (!isOpen) {
-        setIsOpen(true);
-        setIsMinimized(false);
-        playNotificationSound();
-      } else {
-        setIsOpen(false);
-        setIsMinimized(false);
-      }
+      setIsOpen(false);
+      setIsMinimized(false);
     }
-  }, [isOpen, mode, playNotificationSound]);
+  }, [isOpen, playNotificationSound]);
 
   const minimizeChat = useCallback(() => {
     setIsMinimized(true);
@@ -741,88 +839,12 @@ const FloatingChatWidget = () => {
 
   const messageCount = displayMessages?.length || 0;
 
-  // Show just the button in master mode
-  if (mode === 'master') {
-    return (
-      <div
-        className={`fixed bottom-6 right-6 z-50 transition-opacity duration-300 ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
-      >
-        <button
-          type="button"
-          onClick={() => {
-            const newIsOpen = !isOpen;
-            setIsOpen(newIsOpen);
-            if (newIsOpen) playNotificationSound();
-
-            // Send toggle message to parent (if embedded) or self (if standalone)
-            const target = window.self !== window.top ? window.parent : window;
-            target.postMessage(
-              {
-                type: 'TOGGLE_CHAT',
-                isOpen: newIsOpen,
-              },
-              '*',
-            );
-          }}
-          className={`w-14 h-14 text-white rounded-full transition-all duration-300 flex items-center justify-center group ${
-            isOpen ? 'scale-95' : 'scale-100 hover:scale-105'
-          }`}
-          style={{ backgroundColor: widgetAccentColor }}
-        >
-          <div
-            className={`transition-transform duration-300 ${isOpen ? 'rotate-45' : 'rotate-0'}`}
-          >
-            {isOpen ? <X size={24} /> : <MessageCircle size={24} />}
-          </div>
-        </button>
-
-        {/* Unread Badge */}
-        {!isOpen && messageCount > 0 && (
-          <div className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center animate-pulse">
-            {messageCount > 9 ? '9+' : messageCount}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  if (mode === 'button') {
-    // Only render the floating button
-    return (
-      <div
-        className={`fixed bottom-6 right-6 z-50 transition-opacity duration-300 ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
-      >
-        <button
-          type="button"
-          onClick={toggleChat}
-          className={`w-14 h-14 text-white rounded-full transition-all duration-300 flex items-center justify-center group ${
-            isOpen ? 'scale-95' : 'scale-100 hover:scale-105'
-          }`}
-          style={{ backgroundColor: widgetAccentColor }}
-        >
-          <div
-            className={`transition-transform duration-300 ${isOpen ? 'rotate-45' : 'rotate-0'}`}
-          >
-            {isOpen ? <X size={24} /> : <MessageCircle size={24} />}
-          </div>
-        </button>
-
-        {/* Unread Badge */}
-        {!isOpen && messageCount > 0 && (
-          <div className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center animate-pulse">
-            {messageCount > 9 ? '9+' : messageCount}
-          </div>
-        )}
-      </div>
-    );
-  }
-
   if (mode === 'window') {
     // Only render the chat window (always open)
     return (
       <>
         <div
-          className={`fixed top-0 left-0 z-50 rounded-2xl transition-all duration-300 ease-out h-[500px] w-[380px] overflow-hidden ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
+          className={`fixed top-0 left-0 z-50 rounded-2xl transition-all duration-300 ease-out h-[min(500px,100vh)] w-full max-w-[380px] overflow-hidden ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
           style={{ backgroundColor: widgetAccentColor }}
         >
           {/* Header */}
@@ -848,6 +870,19 @@ const FloatingChatWidget = () => {
                 </p>
               </div>
             </div>
+            {isFromAgent &&
+              showManualAuthControl &&
+              setManualAuth &&
+              clearManualAuth && (
+                <div className="flex items-center space-x-1">
+                  <WidgetManualMcpAuthButton
+                    variant="header-dark"
+                    hasAuth={Boolean(hasDynamicAuth)}
+                    onApplyAuth={setManualAuth}
+                    onClearAuth={clearManualAuth}
+                  />
+                </div>
+              )}
           </div>
 
           {/* Messages and Input */}
@@ -1022,9 +1057,9 @@ const FloatingChatWidget = () => {
       {/* Chat Widget Container */}
       {isOpen && (
         <div
-          className={`fixed bottom-24 right-6 z-50 rounded-2xl transition-all duration-300 ease-out ${
-            isMinimized ? 'h-16' : 'h-[500px]'
-          } w-[380px] overflow-hidden`}
+          className={`fixed bottom-24 right-3 sm:right-6 z-50 rounded-2xl transition-all duration-300 ease-out ${
+            isMinimized ? 'h-16' : 'h-[min(500px,calc(100vh-120px))]'
+          } w-[min(380px,calc(100vw-24px))] max-w-[380px] overflow-hidden`}
           style={{ backgroundColor: widgetAccentColor }}
         >
           {/* Header */}
@@ -1051,6 +1086,17 @@ const FloatingChatWidget = () => {
               </div>
             </div>
             <div className="flex items-center space-x-1">
+              {isFromAgent &&
+                showManualAuthControl &&
+                setManualAuth &&
+                clearManualAuth && (
+                  <WidgetManualMcpAuthButton
+                    variant="header-dark"
+                    hasAuth={Boolean(hasDynamicAuth)}
+                    onApplyAuth={setManualAuth}
+                    onClearAuth={clearManualAuth}
+                  />
+                )}
               <button
                 type="button"
                 onClick={minimizeChat}
@@ -1230,12 +1276,14 @@ const FloatingChatWidget = () => {
           </div>
         )}
       </div>
-      <PdfSheet
-        visible={visible}
-        hideModal={hideModal}
-        documentId={documentId}
-        chunk={selectedChunk}
-      />
+      {visible && (
+        <PdfSheet
+          visible={visible}
+          hideModal={hideModal}
+          documentId={documentId}
+          chunk={selectedChunk}
+        />
+      )}
       {activeFeedbackMsg && (
         <FeedbackDialog
           visible={Boolean(activeFeedbackMsg)}
@@ -1249,6 +1297,85 @@ const FloatingChatWidget = () => {
         />
       )}
     </div>
+  );
+};
+
+/**
+ * Entry shell for the embeddable widget: isolates launcher frames (`master` /
+ * `button`) from chat window frames (`window` / `full`) so dual-iframe embeds
+ * only run chat hooks and the postMessage auth bridge inside the active chat
+ * window.
+ */
+const FloatingChatWidget = () => {
+  const {
+    sharedId: conversationId,
+    locale,
+    from = SharedFrom.Chat,
+  } = useGetSharedChatSearchParams();
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const mode = urlParams.get('mode') || 'full';
+  const enableStreaming = urlParams.get('streaming') !== 'false';
+  const isMuted = urlParams.get('muted') === 'true';
+  const widgetTitle = urlParams.get('widget_title') || undefined;
+  const widgetSubtitle = urlParams.get('widget_subtitle') || undefined;
+  const widgetFooter = urlParams.get('widget_footer') || undefined;
+  const widgetFooterLink = normalizeWidgetFooterLink(
+    urlParams.get('widget_footer_link'),
+  );
+  const widgetAccentColor = normalizeHexColor(
+    urlParams.get('widget_accent_color'),
+    '#2563eb',
+  );
+  const widgetAccentColorStrong = darkenHexColor(widgetAccentColor, 0.14);
+  const widgetBackgroundColor = normalizeHexColor(
+    urlParams.get('widget_background_color'),
+    '#ffffff',
+  );
+  const widgetTextColor = normalizeHexColor(
+    urlParams.get('widget_text_color'),
+    '#111827',
+  );
+  const widgetHeaderTextColor = normalizeHexColor(
+    urlParams.get('widget_header_text_color'),
+    '#ffffff',
+  );
+  const widgetFooterTextColor = normalizeHexColor(
+    urlParams.get('widget_footer_text_color'),
+    '#111827',
+  );
+
+  if (mode === 'master' || mode === 'button') {
+    return (
+      <FloatingWidgetLauncher
+        conversationId={conversationId || ''}
+        locale={locale}
+        mode={mode}
+        isMuted={isMuted}
+        widgetAccentColor={widgetAccentColor}
+      />
+    );
+  }
+
+  return (
+    <FloatingWidgetChatWindow
+      conversationId={conversationId || ''}
+      locale={locale}
+      from={from}
+      mode={mode}
+      enableStreaming={enableStreaming}
+      isMuted={isMuted}
+      widgetTitle={widgetTitle}
+      widgetSubtitle={widgetSubtitle}
+      widgetFooter={widgetFooter}
+      widgetFooterLink={widgetFooterLink}
+      widgetAccentColor={widgetAccentColor}
+      widgetAccentColorStrong={widgetAccentColorStrong}
+      widgetBackgroundColor={widgetBackgroundColor}
+      widgetTextColor={widgetTextColor}
+      widgetHeaderTextColor={widgetHeaderTextColor}
+      widgetFooterTextColor={widgetFooterTextColor}
+    />
   );
 };
 

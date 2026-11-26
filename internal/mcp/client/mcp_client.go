@@ -75,6 +75,7 @@ type FetchOptions struct {
 	ServerType string
 	Headers    map[string]string
 	Variables  map[string]string
+	AuthPolicy AuthPolicy
 	Timeout    time.Duration
 	HTTPClient *http.Client
 	// AllowPrivateHosts relaxes the public-routability requirement so
@@ -82,6 +83,8 @@ type FetchOptions struct {
 	// it from the deployment flag (RAGFLOW_MCP_ALLOW_PRIVATE_HOSTS); scheme
 	// validation, DNS resolution, and IP pinning still apply.
 	AllowPrivateHosts bool
+	RequireHTTPS      bool
+	AllowedHosts      []string
 	pinHostname       string
 	pinIP             string
 }
@@ -97,6 +100,11 @@ func FetchTools(ctx context.Context, opts FetchOptions) ([]Tool, error) {
 	if opts.Timeout <= 0 {
 		opts.Timeout = 10 * time.Second
 	}
+	if opts.AuthPolicy.Mode == AuthModeDynamic {
+		if err := ValidateDynamicServerURL(opts.URL, opts.AllowedHosts, opts.RequireHTTPS); err != nil {
+			return nil, err
+		}
+	}
 
 	hostname, resolvedIP, err := AssertMCPURLSafe(opts.URL, opts.AllowPrivateHosts)
 	if err != nil {
@@ -107,8 +115,9 @@ func FetchTools(ctx context.Context, opts FetchOptions) ([]Tool, error) {
 	if opts.HTTPClient == nil {
 		opts.HTTPClient = utility.PinnedHTTPClient(hostname, resolvedIP, opts.Timeout)
 	}
+	opts.HTTPClient = applyMCPClientSecurityGuards(opts.HTTPClient)
 
-	headers, headerErr := renderHeaders(opts.Headers, opts.Variables)
+	headers, headerErr := ResolveOutboundHeaders(ctx, opts.Headers, opts.Variables, opts.AuthPolicy)
 	if headerErr != nil {
 		return nil, headerErr
 	}
@@ -373,16 +382,15 @@ func streamableSend(ctx context.Context, client *http.Client, endpoint, sessionI
 	defer resp.Body.Close()
 
 	if !expectResponse {
-		if resp.StatusCode >= 400 {
-			return "", nil, fmt.Errorf("MCP server returned HTTP %d for %s", resp.StatusCode, payload.Method)
+		if err := checkMCPHTTPStatus(resp, payload.Method, false); err != nil {
+			return "", nil, err
 		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 		return resp.Header.Get(sessionHeader), nil, nil
 	}
 
-	if resp.StatusCode >= 400 {
-		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-		return "", nil, fmt.Errorf("MCP server returned HTTP %d for %s: %s", resp.StatusCode, payload.Method, strings.TrimSpace(string(raw)))
+	if err := checkMCPHTTPStatus(resp, payload.Method, true); err != nil {
+		return "", nil, err
 	}
 
 	contentType := strings.ToLower(resp.Header.Get("Content-Type"))
@@ -438,10 +446,9 @@ func requestSSE(ctx context.Context, endpoint string, headers map[string]string,
 	if err != nil {
 		return nil, mapMCPConnectionError(err)
 	}
-	if streamResp.StatusCode >= 400 {
-		body, _ := io.ReadAll(io.LimitReader(streamResp.Body, 1<<20))
+	if err := checkMCPHTTPStatus(streamResp, "SSE handshake", true); err != nil {
 		streamResp.Body.Close()
-		return nil, fmt.Errorf("MCP SSE handshake returned HTTP %d: %s", streamResp.StatusCode, strings.TrimSpace(string(body)))
+		return nil, err
 	}
 
 	stream := newSSEReader(streamResp.Body)
@@ -452,20 +459,23 @@ func requestSSE(ctx context.Context, endpoint string, headers map[string]string,
 		return nil, err
 	}
 
-	// The endpoint event can hand us an arbitrary absolute URL. A
-	// malicious public SSE server could point us at 127.0.0.1 or any
-	// other internal host to bounce the POST phase through us. Re-run
-	// the SSRF guard against the resolved URL, and — when the host
-	// differs from the original SSE host — swap in a fresh pinned
-	// client so the dial-time IP override still applies.
-	// Private targets are accepted only when they match the configured
-	// SSE endpoint host, preventing unrelated internal redirection.
-	postClient := client
+	// Enforce strict sameOrigin BEFORE AssertMCPURLSafeSameOrigin so an attacker-
+	// controlled SSE endpoint event cannot redirect authenticated POSTs to another
+	// public origin either.
+	baseParsed, baseParseErr := url.Parse(strings.TrimSpace(endpoint))
+	postParsed, postParseErr := url.Parse(strings.TrimSpace(postURL))
+	if baseParseErr != nil || postParseErr != nil || !sameOrigin(baseParsed, postParsed) {
+		return nil, ErrMCPCrossOriginEndpoint
+	}
+
+	// The endpoint event can hand us an arbitrary absolute URL. Re-run the SSRF
+	// guard against the resolved URL, and keep the redirect blocker attached.
+	postClient := applyMCPClientSecurityGuards(client)
 	if postHost, postIP, vErr := AssertMCPURLSafeSameOrigin(postURL, endpoint, allowPrivateHosts); vErr != nil {
 		return nil, vErr
 	} else if u, perr := url.Parse(postURL); perr == nil && u.Hostname() != "" {
 		if !strings.EqualFold(u.Hostname(), originalHost(endpoint)) {
-			postClient = utility.PinnedHTTPClient(postHost, postIP, sseTimeoutFrom(ctx))
+			postClient = applyMCPClientSecurityGuards(utility.PinnedHTTPClient(postHost, postIP, sseTimeoutFrom(ctx)))
 		}
 	}
 
@@ -498,9 +508,8 @@ func requestSSE(ctx context.Context, endpoint string, headers map[string]string,
 			return mapMCPConnectionError(err)
 		}
 		defer resp.Body.Close()
-		if resp.StatusCode >= 400 {
-			raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-			return fmt.Errorf("MCP server returned HTTP %d for %s: %s", resp.StatusCode, payload.Method, strings.TrimSpace(string(raw)))
+		if err := checkMCPHTTPStatus(resp, payload.Method, true); err != nil {
+			return err
 		}
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 		return nil
@@ -857,9 +866,31 @@ func formatMCPError(method string, e *jsonRPCError) error {
 	return fmt.Errorf("MCP %s failed (%d): %s", method, e.Code, e.Message)
 }
 
+func checkMCPHTTPStatus(resp *http.Response, method string, readBody bool) error {
+	if resp == nil {
+		return errors.New("empty HTTP response from MCP server")
+	}
+	if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
+		return nil
+	}
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		_, _ = io.CopyN(io.Discard, resp.Body, 4096)
+		return &UpstreamAuthError{StatusCode: resp.StatusCode, Method: method}
+	}
+	if !readBody {
+		_, _ = io.CopyN(io.Discard, resp.Body, 4096)
+		return fmt.Errorf("MCP server returned HTTP %d for %s", resp.StatusCode, method)
+	}
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return fmt.Errorf("MCP server returned HTTP %d for %s: %s", resp.StatusCode, method, strings.TrimSpace(string(raw)))
+}
+
 // mapMCPConnectionError surfaces the same wording the Python session uses
 // when a low-level connection fails (authentication / network).
 func mapMCPConnectionError(err error) error {
+	if errors.Is(err, ErrMCPRedirectBlocked) {
+		return fmt.Errorf("%w: %v", ErrMCPRedirectBlocked, err)
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("timeout connecting to MCP server: %w", err)
 	}

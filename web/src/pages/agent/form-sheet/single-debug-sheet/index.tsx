@@ -6,10 +6,14 @@ import { ICodeForm } from '@/interfaces/database/agent';
 import { cn } from '@/lib/utils';
 import { isEmpty } from 'lodash';
 import { X } from 'lucide-react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import JsonView from 'react18-json-view';
 import 'react18-json-view/src/style.css';
+import {
+  buildExtraHeadersForTestToken,
+  McpTestAuthPopover,
+} from '../../components/mcp-test-auth-popover';
 import DebugContent from '../../debug-content';
 import { transferInputsArrayToObject } from '../../form/begin-form/use-watch-change';
 import { buildBeginInputListFromObject } from '../../form/begin-form/utils';
@@ -92,6 +96,7 @@ const SingleDebugSheet = ({
   const inputForm = useFetchInputForm(componentId);
   const { debugSingle, data, loading } = useDebugSingle();
   const node = getNode(componentId);
+  const [testAuthToken, setTestAuthToken] = useState('');
   const shouldUseCodeExecLayout = shouldUseCodeExecDebugLayout(
     node?.data.label,
   );
@@ -103,13 +108,15 @@ const SingleDebugSheet = ({
   const onOk = useCallback(
     (nextValues: any[]) => {
       if (componentId) {
+        const headers = buildExtraHeadersForTestToken(testAuthToken);
         debugSingle({
           component_id: componentId,
           params: transferInputsArrayToObject(nextValues),
+          ...(headers ? { headers } : {}),
         });
       }
     },
-    [componentId, debugSingle],
+    [componentId, debugSingle, testAuthToken],
   );
 
   const formData = shouldUseCodeExecLayout
@@ -155,9 +162,15 @@ const SingleDebugSheet = ({
     <Sheet open={visible} modal={false}>
       <SheetContent className="top-20 p-0" closeIcon={false}>
         <SheetHeader className="px-5 py-2">
-          <div className="flex justify-between ">
-            {t('flow.testRun')}
-            <X onClick={hideModal} className="cursor-pointer" />
+          <div className="flex items-center justify-between gap-2">
+            <span>{t('flow.testRun')}</span>
+            <div className="flex items-center gap-2">
+              <McpTestAuthPopover
+                token={testAuthToken}
+                onTokenChange={setTestAuthToken}
+              />
+              <X onClick={hideModal} className="cursor-pointer" />
+            </div>
           </div>
         </SheetHeader>
         <section className="overflow-y-auto px-5 pt-4">

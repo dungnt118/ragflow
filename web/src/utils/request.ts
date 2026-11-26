@@ -128,13 +128,23 @@ request.interceptors.request.use((url: string, options: any) => {
   };
 });
 
+const NON_SESSION_AUTH_SCOPES = new Set(['mcp_upstream', 'public_bot_scope']);
+
+function isNonSessionAuthError(headers?: Headers): boolean {
+  const scope = headers?.get('x-ragflow-error-scope');
+  return (
+    typeof scope === 'string' &&
+    NON_SESSION_AUTH_SCOPES.has(scope.toLowerCase())
+  );
+}
+
 request.interceptors.response.use(async (response: Response, options) => {
   if (response?.status === 413 || response?.status === 504) {
     message.error(RetcodeMessage[response?.status as ResultCode]);
   }
 
   // Handle HTTP 401
-  if (response?.status === 401) {
+  if (response?.status === 401 && !isNonSessionAuthError(response.headers)) {
     if (!isRedirecting) {
       isRedirecting = true;
 
@@ -179,7 +189,7 @@ request.interceptors.response.use(async (response: Response, options) => {
 
   if (data?.code === 100) {
     message.error(data?.message);
-  } else if (data?.code === 401) {
+  } else if (data?.code === 401 && !isNonSessionAuthError(response?.headers)) {
     if (!isRedirecting) {
       isRedirecting = true;
       notification.error({
@@ -190,8 +200,8 @@ request.interceptors.response.use(async (response: Response, options) => {
       authorizationUtil.removeAll();
       redirectToLogin();
     }
-    authorizationUtil.removeAll();
-    redirectToLogin();
+  } else if (data?.code === 401) {
+    message.error(data?.message);
   } else if (data?.code !== 0 && !skipErrorCodes?.includes(data?.code)) {
     notification.error({
       message: `${i18n.t('message.hint')} : ${data?.code}`,

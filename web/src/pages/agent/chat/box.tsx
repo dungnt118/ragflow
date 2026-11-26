@@ -14,7 +14,18 @@ import {
 } from '@/hooks/use-agent-request';
 import { useFetchUserInfo } from '@/hooks/use-user-setting-request';
 import { buildMessageUuidWithRole } from '@/utils/chat';
-import { memo, useCallback, useContext, useEffect, useRef } from 'react';
+import {
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import {
+  buildExtraHeadersForTestToken,
+  McpTestAuthPopover,
+} from '../components/mcp-test-auth-popover';
 import { AgentChatContext } from '../context';
 import DebugContent from '../debug-content';
 import { useAwaitComponentData } from '../hooks/use-chat-logic';
@@ -22,6 +33,15 @@ import { useIsTaskMode } from '../hooks/use-get-begin-query';
 
 function AgentChatBox() {
   const { data: canvasInfo, refetch } = useFetchAgent();
+  const [mcpTestAuthToken, setMcpTestAuthToken] = useState('');
+  const mcpTestAuthTokenRef = useRef('');
+  mcpTestAuthTokenRef.current = mcpTestAuthToken;
+
+  const getExtraHeaders = useCallback(
+    () => buildExtraHeadersForTestToken(mcpTestAuthTokenRef.current),
+    [],
+  );
+
   const {
     value,
     scrollRef,
@@ -38,13 +58,14 @@ function AgentChatBox() {
     streamSessionId,
     requestedSessionId,
     setDerivedMessages: setLocalDerivedMessages,
-  } = useSendAgentMessage({ refetch });
+  } = useSendAgentMessage({ refetch, getExtraHeaders });
 
   const agentFeedbackConfig = canvasInfo?.dsl?.feedback_config;
   const activeAgentSessionId =
     streamSessionId ||
     requestedSessionId ||
-    derivedMessages?.find((m) => m.session_id || m.conversationId)?.session_id ||
+    derivedMessages?.find((m) => m.session_id || m.conversationId)
+      ?.session_id ||
     derivedMessages?.find((m) => m.session_id || m.conversationId)
       ?.conversationId ||
     '';
@@ -190,7 +211,13 @@ function AgentChatBox() {
           <div ref={scrollRef} />
         </div>
         {isTaskMode || (
-          <div ref={inputWrapperRef}>
+          <div ref={inputWrapperRef} className="space-y-2">
+            <div className="flex justify-end">
+              <McpTestAuthPopover
+                token={mcpTestAuthToken}
+                onTokenChange={setMcpTestAuthToken}
+              />
+            </div>
             <NextMessageInput
               value={value}
               sendLoading={sendLoading}

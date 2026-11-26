@@ -54,6 +54,10 @@ type botService interface {
 		<-chan service.ChatbotSSEFrame, common.ErrorCode, error)
 }
 
+type agentbotInputsReleaseService interface {
+	AgentbotInputsForRelease(ctx context.Context, userID, agentID string, release bool) (*service.AgentbotInputsPayload, common.ErrorCode, error)
+}
+
 // NewBotHandler wires a BotHandler with the production BotService.
 func NewBotHandler(svc *service.BotService) *BotHandler {
 	return &BotHandler{botService: svc}
@@ -109,6 +113,35 @@ func (h *BotHandler) AgentbotInputs(c *gin.Context) {
 		common.ResponseWithCodeData(c, common.CodeArgumentError, nil, "`agent_id` is required.")
 		return
 	}
+	if !enforceBotScope(c, agentID) {
+		return
+	}
+	release := false
+	if rawRelease, ok := c.GetQuery("release"); ok {
+		parsedRelease, err := strconv.ParseBool(rawRelease)
+		if err != nil {
+			common.ResponseWithCodeData(c, common.CodeArgumentError, nil, "Invalid release value: "+err.Error())
+			return
+		}
+		release = parsedRelease
+	}
+	if relSvc, ok := h.botService.(agentbotInputsReleaseService); ok {
+		payload, ec, err := relSvc.AgentbotInputsForRelease(c.Request.Context(), user.ID, agentID, release)
+		if err != nil {
+			common.ResponseWithCodeData(c, ec, nil, err.Error())
+			return
+		}
+		common.SuccessWithData(c, gin.H{
+			"title":              payload.Title,
+			"avatar":             payload.Avatar,
+			"inputs":             payload.Inputs,
+			"prologue":           payload.Prologue,
+			"mode":               payload.Mode,
+			"feedback_config":    payload.FeedbackConfig,
+			"widget_auth_config": payload.WidgetAuthConfig,
+		}, "success")
+		return
+	}
 	title, avatar, prologue, mode, inputs, ec, err := h.botService.AgentbotInputs(
 		c.Request.Context(), user.ID, agentID)
 	if err != nil {
@@ -116,12 +149,13 @@ func (h *BotHandler) AgentbotInputs(c *gin.Context) {
 		return
 	}
 	common.SuccessWithData(c, gin.H{
-		"title":           title,
-		"avatar":          avatar,
-		"inputs":          inputs,
-		"prologue":        prologue,
-		"mode":            mode,
-		"feedback_config": h.resolveAgentbotFeedbackConfig(c.Request.Context(), user.ID, agentID),
+		"title":              title,
+		"avatar":             avatar,
+		"inputs":             inputs,
+		"prologue":           prologue,
+		"mode":               mode,
+		"feedback_config":    h.resolveAgentbotFeedbackConfig(c.Request.Context(), user.ID, agentID),
+		"widget_auth_config": entity.DefaultWidgetAuthConfig(),
 	}, "success")
 }
 
@@ -149,6 +183,9 @@ func (h *BotHandler) AgentbotCompletion(c *gin.Context) {
 	agentID := c.Param("agent_id")
 	if agentID == "" {
 		common.ResponseWithCodeData(c, common.CodeArgumentError, nil, "`agent_id` is required.")
+		return
+	}
+	if !enforceBotScope(c, agentID) {
 		return
 	}
 	var body service.AgentbotCompletionRequest
@@ -274,12 +311,8 @@ func (h *BotHandler) GetAgentbotLogs(c *gin.Context) {
 	// A beta token with DialogID is restricted to that agent. Tokens without
 	// DialogID remain tenant-scoped and are checked by AgentbotLogs through
 	// the existing Canvas access guard.
-	if boundAgentID, ok := c.Get("agent_id"); ok {
-		boundAgentIDStr, ok := boundAgentID.(string)
-		if ok && boundAgentIDStr != "" && boundAgentIDStr != agentIDStr {
-			common.ResponseWithCodeData(c, common.CodeUnauthorized, nil, "API token is not authorized for this agent.")
-			return
-		}
+	if !enforceBotScope(c, agentIDStr) {
+		return
 	}
 	data, ec, err := h.botService.AgentbotLogs(c.Request.Context(), user.ID, agentIDStr, messageID)
 	if err != nil {
@@ -313,6 +346,7 @@ func (h *BotHandler) resolveAgentbotFeedbackConfig(ctx context.Context, userID, 
 func enforceBotScope(c *gin.Context, targetID string) bool {
 	if boundID, ok := c.Get("agent_id"); ok {
 		if boundIDStr, ok := boundID.(string); ok && boundIDStr != "" && boundIDStr != targetID {
+			c.Header("X-RAGFlow-Error-Scope", "public_bot_scope")
 			common.ResponseWithCodeData(c, common.CodeUnauthorized, nil, "API token is not authorized for this resource.")
 			return false
 		}

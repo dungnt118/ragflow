@@ -1,3 +1,13 @@
+export type MCPAuthMode = 'static' | 'dynamic';
+export type MCPAuthScheme = 'passthrough' | 'bearer';
+
+export interface IMCPAuthPolicy {
+  mode: MCPAuthMode;
+  target_header?: string;
+  scheme?: MCPAuthScheme;
+  auth_scope?: string;
+}
+
 export interface IMcpServer {
   headers?: Record<string, string>;
   create_date: string;
@@ -7,7 +17,10 @@ export interface IMcpServer {
   server_type: string;
   update_date: string;
   url: string;
-  variables: Record<string, any> & { tools?: IMCPToolObject };
+  variables: Record<string, any> & {
+    tools?: IMCPToolObject;
+    auth_policy?: IMCPAuthPolicy;
+  };
 }
 
 export type IMCPToolObject = Record<string, Omit<IMCPTool, 'name'>>;

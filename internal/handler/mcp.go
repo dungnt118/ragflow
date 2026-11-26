@@ -30,6 +30,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	mcpclient "ragflow/internal/mcp/client"
 	permissionresponse "ragflow/internal/permission/response"
 	"ragflow/internal/service"
 )
@@ -85,6 +86,7 @@ func (h *MCPHandler) CreateMCPServer(c *gin.Context) {
 
 	result, code, err := h.mcpService.CreateMCPServer(ctx, user.ID, req)
 	if err != nil {
+		setMCPUpstreamErrorScopeIfRelevant(c, err)
 		common.ErrorWithCode(c, code, err.Error())
 		return
 	}
@@ -181,6 +183,7 @@ func (h *MCPHandler) UpdateMCPServer(c *gin.Context) {
 	ctx := c.Request.Context()
 	result, code, err := h.mcpService.UpdateMCPServer(ctx, user.ID, mcpID, req)
 	if err != nil {
+		setMCPUpstreamErrorScopeIfRelevant(c, err)
 		common.ErrorWithCode(c, code, err.Error())
 		return
 	}
@@ -205,6 +208,23 @@ func (h *MCPHandler) DeleteMCPServer(c *gin.Context) {
 	common.SuccessWithData(c, result, "success")
 }
 
+func isUpstreamAuthErr(err error) bool {
+	_, ok := mcpclient.IsUpstreamAuthRejection(err)
+	return ok
+}
+
+func setMCPUpstreamErrorScopeIfRelevant(c *gin.Context, err error) {
+	if err == nil {
+		return
+	}
+	if isUpstreamAuthErr(err) ||
+		errors.Is(err, mcpclient.ErrMCPAuthRequired) ||
+		errors.Is(err, mcpclient.ErrMCPInvalidAuthPolicy) ||
+		errors.Is(err, mcpclient.ErrMCPDynamicAuthDisabled) {
+		c.Header("X-RAGFlow-Error-Scope", "mcp_upstream")
+	}
+}
+
 // mcpErrorResponse maps the import / test sentinel errors to the response
 // codes Python's mcp_api emits.
 func mcpErrorResponse(c *gin.Context, err error) bool {
@@ -216,11 +236,16 @@ func mcpErrorResponse(c *gin.Context, err error) bool {
 		common.ErrorWithCode(c, code, normalized.Error())
 		return true
 	}
+	setMCPUpstreamErrorScopeIfRelevant(c, err)
 	switch {
 	case errors.Is(err, service.ErrMCPInvalidType),
 		errors.Is(err, service.ErrMCPInvalidName),
 		errors.Is(err, service.ErrMCPInvalidURL),
-		errors.Is(err, service.ErrMCPTestFailed):
+		errors.Is(err, service.ErrMCPTestFailed),
+		errors.Is(err, mcpclient.ErrMCPAuthRequired),
+		errors.Is(err, mcpclient.ErrMCPInvalidAuthPolicy),
+		errors.Is(err, mcpclient.ErrMCPDynamicAuthDisabled),
+		isUpstreamAuthErr(err):
 		common.ResponseWithCodeData(c, common.CodeDataError, nil, mcpErrorMessage(err))
 	default:
 		common.ResponseWithCodeData(c, common.CodeServerError, nil, err.Error())

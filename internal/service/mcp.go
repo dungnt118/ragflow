@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eino-contrib/jsonschema"
 	"gorm.io/gorm"
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
@@ -143,6 +144,9 @@ func (s *MCPService) CreateMCPServer(ctx context.Context, userID string, req Cre
 	headers := safeJSONMap(req.Headers)
 	variables := safeJSONMap(req.Variables)
 	delete(variables, "tools")
+	if _, err := prepareMCPAuthConfig(req.URL, nil, variables, headers); err != nil {
+		return nil, common.CodeDataError, err
+	}
 
 	tools, err := fetchMCPTools(ctx, req.URL, req.ServerType, headers, variables, req.Timeout)
 	if err != nil {
@@ -209,19 +213,180 @@ func fetchMCPTools(ctx context.Context, url, serverType string, headers, variabl
 		timeoutSeconds = defaultMCPFetchTimeoutSec
 	}
 	timeout := time.Duration(timeoutSeconds * float64(time.Second))
+	policy := mcpclient.ExtractAuthPolicy(variables)
+	if policy.Mode == mcpclient.AuthModeDynamic && !server.MCPDynamicAuthEnabled() {
+		return nil, mcpclient.ErrMCPDynamicAuthDisabled
+	}
 
 	tools, err := mcpclient.FetchTools(ctx, mcpclient.FetchOptions{
 		URL:               url,
 		ServerType:        serverType,
 		Headers:           jsonMapHeaderValues(headers),
-		Variables:         jsonMapStringValues(variables),
+		Variables:         mcpclient.ExtractTemplateVariables(variables),
+		AuthPolicy:        policy,
 		Timeout:           timeout,
 		AllowPrivateHosts: server.MCPAllowPrivateHosts(),
+		RequireHTTPS:      server.MCPDynamicAuthRequireHTTPS(),
+		AllowedHosts:      server.MCPDynamicAuthAllowedHosts(),
 	})
 	if err != nil {
 		return nil, err
 	}
 	return toolsAsMap(tools), nil
+}
+
+func prepareMCPAuthConfig(url string, existingPolicy *mcpclient.AuthPolicy, variables, headers entity.JSONMap) (mcpclient.AuthPolicy, error) {
+	policy := mcpclient.AuthPolicy{
+		Mode:         mcpclient.AuthModeStatic,
+		TargetHeader: mcpclient.DefaultTargetHeader,
+		Scheme:       mcpclient.AuthSchemePassthrough,
+	}
+	rawPolicy, hasPolicyKey := variables["auth_policy"]
+	if hasPolicyKey && rawPolicy != nil {
+		parsed, err := mcpclient.ParseAuthPolicy(variables)
+		if err != nil {
+			return mcpclient.AuthPolicy{}, err
+		}
+		policy = parsed
+	} else if existingPolicy != nil {
+		policy = *existingPolicy
+		if policy.Mode == "" {
+			policy.Mode = mcpclient.AuthModeStatic
+		}
+		if policy.TargetHeader == "" {
+			policy.TargetHeader = mcpclient.DefaultTargetHeader
+		}
+		if policy.Scheme == "" {
+			policy.Scheme = mcpclient.AuthSchemePassthrough
+		}
+	}
+
+	if policy.Mode == mcpclient.AuthModeDynamic {
+		if !server.MCPDynamicAuthEnabled() {
+			return mcpclient.AuthPolicy{}, mcpclient.ErrMCPDynamicAuthDisabled
+		}
+		if err := mcpclient.ValidateDynamicServerURL(url, server.MCPDynamicAuthAllowedHosts(), server.MCPDynamicAuthRequireHTTPS()); err != nil {
+			return mcpclient.AuthPolicy{}, err
+		}
+		purgeDynamicMCPStaticCredentials(variables, headers, policy.TargetHeader)
+		variables["auth_policy"] = authPolicyAsJSONMap(policy)
+	} else if hasPolicyKey && rawPolicy != nil {
+		variables["auth_policy"] = authPolicyAsJSONMap(policy)
+	}
+	return policy, nil
+}
+
+func authPolicyAsJSONMap(policy mcpclient.AuthPolicy) map[string]interface{} {
+	out := map[string]interface{}{
+		"mode":          string(policy.Mode),
+		"target_header": policy.TargetHeader,
+		"scheme":        string(policy.Scheme),
+	}
+	if policy.AuthScope != "" {
+		out["auth_scope"] = policy.AuthScope
+	}
+	return out
+}
+
+func purgeDynamicMCPStaticCredentials(variables, headers entity.JSONMap, targetHeader string) {
+	if variables != nil {
+		delete(variables, "authorization_token")
+	}
+	if headers != nil {
+		for k := range headers {
+			if strings.EqualFold(k, targetHeader) {
+				delete(headers, k)
+			}
+		}
+	}
+}
+
+func canPreserveExistingToolsOnDynamicToggle(
+	ctx context.Context,
+	req UpdateMCPServerRequest,
+	serverURL, serverType string,
+	oldServer *entity.MCPServer,
+	newHeaders, newVariables entity.JSONMap,
+	policy mcpclient.AuthPolicy,
+	existingTools interface{},
+) bool {
+	if policy.Mode != mcpclient.AuthModeDynamic || mcpclient.HasRuntimeAuth(ctx) {
+		return false
+	}
+	if strings.TrimSpace(oldServer.URL) != serverURL || oldServer.ServerType != serverType {
+		return false
+	}
+	existingMap, ok := existingTools.(map[string]interface{})
+	if !ok || len(existingMap) == 0 {
+		return false
+	}
+	if _, hasHeadersReq := req["headers"]; hasHeadersReq {
+		oldHeaders := jsonMapHeaderValues(oldServer.Headers)
+		newHeaderVals := jsonMapHeaderValues(newHeaders)
+		deleteHeaderCI(oldHeaders, policy.TargetHeader)
+		deleteHeaderCI(newHeaderVals, policy.TargetHeader)
+		deleteHeaderCI(oldHeaders, mcpclient.DefaultTargetHeader)
+		deleteHeaderCI(newHeaderVals, mcpclient.DefaultTargetHeader)
+		if !maps.Equal(oldHeaders, newHeaderVals) {
+			return false
+		}
+	}
+	oldVars := mcpclient.ExtractTemplateVariables(oldServer.Variables)
+	newVars := mcpclient.ExtractTemplateVariables(newVariables)
+	delete(oldVars, "authorization_token")
+	delete(newVars, "authorization_token")
+	return maps.Equal(oldVars, newVars)
+}
+
+func deleteHeaderCI(headers map[string]string, target string) {
+	for k := range headers {
+		if strings.EqualFold(k, target) {
+			delete(headers, k)
+		}
+	}
+}
+
+const (
+	maxImportedMCPToolsCount = 200
+	maxImportedMCPToolsBytes = 512 * 1024
+	maxImportedMCPToolName   = 128
+)
+
+func validateImportedMCPToolsSnapshot(raw interface{}) (map[string]interface{}, error) {
+	rawMap, ok := raw.(map[string]interface{})
+	if !ok || len(rawMap) == 0 {
+		return nil, errors.New("dynamic MCP import without runtime header requires a non-empty 'tools' snapshot map")
+	}
+	if len(rawMap) > maxImportedMCPToolsCount {
+		return nil, fmt.Errorf("imported 'tools' snapshot exceeds %d tools limit", maxImportedMCPToolsCount)
+	}
+	encoded, err := json.Marshal(rawMap)
+	if err != nil {
+		return nil, fmt.Errorf("invalid imported 'tools' snapshot: %w", err)
+	}
+	if len(encoded) > maxImportedMCPToolsBytes {
+		return nil, fmt.Errorf("imported 'tools' snapshot exceeds %d bytes limit", maxImportedMCPToolsBytes)
+	}
+	for toolName, item := range rawMap {
+		if strings.TrimSpace(toolName) == "" || len(toolName) > maxImportedMCPToolName {
+			return nil, fmt.Errorf("invalid imported MCP tool name %q", toolName)
+		}
+		itemMap, ok := item.(map[string]interface{})
+		if !ok {
+			return nil, fmt.Errorf("imported MCP tool %q must be an object", toolName)
+		}
+		if rawSchema, hasSchema := itemMap["inputSchema"]; hasSchema && rawSchema != nil {
+			schemaBytes, err := json.Marshal(rawSchema)
+			if err != nil {
+				return nil, fmt.Errorf("imported MCP tool %q has invalid inputSchema: %w", toolName, err)
+			}
+			var parsed jsonschema.Schema
+			if err := json.Unmarshal(schemaBytes, &parsed); err != nil {
+				return nil, fmt.Errorf("imported MCP tool %q inputSchema is invalid JSON Schema: %w", toolName, err)
+			}
+		}
+	}
+	return rawMap, nil
 }
 
 func jsonMapStringValues(values entity.JSONMap) map[string]string {
@@ -471,12 +636,20 @@ func (s *MCPService) UpdateMCPServer(ctx context.Context, userID, mcpID string, 
 	if variables == nil {
 		variables = entity.JSONMap{}
 	}
+	existingPolicy := mcpclient.ExtractAuthPolicy(server.Variables)
+	policy, err := prepareMCPAuthConfig(serverURL, &existingPolicy, variables, headers)
+	if err != nil {
+		return nil, common.CodeDataError, err
+	}
 	if err := restoreMCPMaskedCredentials(server, serverURL, headers, variables); err != nil {
 		return nil, common.CodeDataError, err
 	}
 	existingTools := server.Variables["tools"]
 	delete(variables, "tools")
 	needsRefresh := serverURLProvided || serverTypeProvided || headerOrVariablesChanged(req)
+	if needsRefresh && canPreserveExistingToolsOnDynamicToggle(ctx, req, serverURL, serverType, server, headers, variables, policy, existingTools) {
+		needsRefresh = false
+	}
 	if needsRefresh {
 		timeoutSeconds, err := optionalFloat64(req, "timeout", defaultMCPFetchTimeoutSec)
 		if err != nil {
@@ -749,6 +922,7 @@ func (s *MCPService) ImportServers(ctx context.Context, userID string, servers m
 			}
 			variables[k] = v
 		}
+		rawImportedTools := config["tools"]
 		delete(variables, "tools")
 
 		// Headers can be provided either as a top-level "headers" map
@@ -784,23 +958,43 @@ func (s *MCPService) ImportServers(ctx context.Context, userID string, servers m
 				headerVals["Authorization"] = "Bearer ${authorization_token}"
 			}
 		}
-		stringVars := jsonMapStringValues(entity.JSONMap(variables))
-
-		mcpCtx, cancel := context.WithTimeout(ctx, timeout)
-		tools, fetchErr := mcpclient.FetchTools(mcpCtx, mcpclient.FetchOptions{
-			URL:               url,
-			ServerType:        stype,
-			Headers:           headers,
-			Variables:         stringVars,
-			Timeout:           timeout,
-			AllowPrivateHosts: server.MCPAllowPrivateHosts(),
-		})
-		cancel()
-		if fetchErr != nil {
-			results = append(results, ImportResult{Server: baseName, Success: false, Message: fetchErr.Error()})
+		policy, policyErr := prepareMCPAuthConfig(url, nil, entity.JSONMap(variables), entity.JSONMap(headerVals))
+		if policyErr != nil {
+			results = append(results, ImportResult{Server: baseName, Success: false, Message: policyErr.Error()})
 			continue
 		}
-		variables["tools"] = toolsAsMap(tools)
+		if policy.Mode == mcpclient.AuthModeDynamic {
+			deleteHeaderCI(headers, policy.TargetHeader)
+		}
+		stringVars := mcpclient.ExtractTemplateVariables(entity.JSONMap(variables))
+
+		if policy.Mode == mcpclient.AuthModeDynamic && !mcpclient.HasRuntimeAuth(ctx) {
+			validatedTools, snapErr := validateImportedMCPToolsSnapshot(rawImportedTools)
+			if snapErr != nil {
+				results = append(results, ImportResult{Server: baseName, Success: false, Message: snapErr.Error()})
+				continue
+			}
+			variables["tools"] = validatedTools
+		} else {
+			mcpCtx, cancel := context.WithTimeout(ctx, timeout)
+			tools, fetchErr := mcpclient.FetchTools(mcpCtx, mcpclient.FetchOptions{
+				URL:               url,
+				ServerType:        stype,
+				Headers:           headers,
+				Variables:         stringVars,
+				AuthPolicy:        policy,
+				Timeout:           timeout,
+				AllowPrivateHosts: server.MCPAllowPrivateHosts(),
+				RequireHTTPS:      server.MCPDynamicAuthRequireHTTPS(),
+				AllowedHosts:      server.MCPDynamicAuthAllowedHosts(),
+			})
+			cancel()
+			if fetchErr != nil {
+				results = append(results, ImportResult{Server: baseName, Success: false, Message: fetchErr.Error()})
+				continue
+			}
+			variables["tools"] = toolsAsMap(tools)
+		}
 
 		server := &entity.MCPServer{
 			ID:         common.GenerateUUID(),
@@ -860,23 +1054,38 @@ func (s *MCPService) TestServer(ctx context.Context, userID, mcpID string, req *
 			return nil, normalized
 		}
 	}
+	preview := *req
+	preview.Variables = maps.Clone(req.Variables)
+	if preview.Variables == nil {
+		preview.Variables = map[string]interface{}{}
+	}
+	preview.Headers = maps.Clone(req.Headers)
+	if preview.Headers == nil {
+		preview.Headers = map[string]interface{}{}
+	}
+	req = &preview
+
+	policy, policyErr := prepareMCPAuthConfig(req.URL, nil, entity.JSONMap(req.Variables), entity.JSONMap(req.Headers))
+	if policyErr != nil {
+		return nil, policyErr
+	}
+
 	hasMask := req.Variables["authorization_token"] == maskedMCPSecret
 	for _, value := range req.Headers {
 		hasMask = hasMask || value == maskedMCPSecret
 	}
 	if hasMask {
-		server, err := s.mcpServerDAO.GetByID(ctx, dao.DB, mcpID)
+		srv, err := s.mcpServerDAO.GetByID(ctx, dao.DB, mcpID)
 		if err != nil {
 			return nil, err
 		}
-		if server == nil {
+		if srv == nil {
 			return nil, permission.ErrResourceNotFound
 		}
-		preview := *req
-		preview.Variables = maps.Clone(req.Variables)
-		preview.Headers = maps.Clone(req.Headers)
-		req = &preview
-		if err := restoreMCPMaskedCredentials(server, req.URL, req.Headers, req.Variables); err != nil {
+		if policy.Mode == mcpclient.AuthModeDynamic {
+			purgeDynamicMCPStaticCredentials(entity.JSONMap(req.Variables), entity.JSONMap(req.Headers), policy.TargetHeader)
+		}
+		if err := restoreMCPMaskedCredentials(srv, req.URL, req.Headers, req.Variables); err != nil {
 			return nil, err
 		}
 	}
@@ -902,7 +1111,7 @@ func (s *MCPService) TestServer(ctx context.Context, userID, mcpID string, req *
 			headers[k] = sv
 		}
 	}
-	vars := jsonMapStringValues(entity.JSONMap(req.Variables))
+	vars := mcpclient.ExtractTemplateVariables(entity.JSONMap(req.Variables))
 
 	mcpCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -911,8 +1120,11 @@ func (s *MCPService) TestServer(ctx context.Context, userID, mcpID string, req *
 		ServerType:        req.ServerType,
 		Headers:           headers,
 		Variables:         vars,
+		AuthPolicy:        policy,
 		Timeout:           timeout,
 		AllowPrivateHosts: server.MCPAllowPrivateHosts(),
+		RequireHTTPS:      server.MCPDynamicAuthRequireHTTPS(),
+		AllowedHosts:      server.MCPDynamicAuthAllowedHosts(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: Test MCP error (id=%s): %w", ErrMCPTestFailed, mcpID, err)

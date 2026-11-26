@@ -19,7 +19,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { IMcpServer } from '@/interfaces/database/mcp';
 import { formatDate } from '@/utils/date';
 import { isPlainObject } from 'lodash';
-import { useMemo } from 'react';
+import { MouseEvent, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { McpOperation } from './mcp-operation';
 import { UseBulkOperateMCPReturnType } from './use-bulk-operate-mcp';
@@ -46,27 +46,46 @@ export function McpCard({
     }
     return 0;
   }, [data.variables?.tools]);
-  const onCheckedChange = (checked: boolean) => {
-    if (typeof checked === 'boolean') {
-      handleSelectChange(data.id, checked);
-    }
-  };
+
+  const isDynamicAuth = data.variables?.auth_policy?.mode === 'dynamic';
+
+  const onCheckedChange = useCallback(
+    (checked: boolean) => {
+      if (typeof checked === 'boolean') {
+        handleSelectChange(data.id, checked);
+      }
+    },
+    [data.id, handleSelectChange],
+  );
+
+  const handleCheckboxClick = useCallback((e: MouseEvent) => {
+    e.stopPropagation();
+  }, []);
 
   return (
     <Card key={data.id}>
       <CardContent className="p-2.5 pt-2 group">
-        <section className="flex justify-between pb-2">
-          <h3 className="text-base font-normal truncate flex-1 text-text-primary">
-            {data.name}
-          </h3>
-          <div className="space-x-4">
+        <section className="flex justify-between gap-2 pb-2">
+          <div className="min-w-0 flex-1 flex items-center gap-2">
+            <h3 className="text-base font-normal truncate text-text-primary">
+              {data.name}
+            </h3>
+            <span
+              className={
+                isDynamicAuth
+                  ? 'shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium bg-accent-primary/10 text-accent-primary'
+                  : 'shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium bg-bg-input text-text-secondary'
+              }
+            >
+              {isDynamicAuth ? 'Dynamic Auth' : 'Static Auth'}
+            </span>
+          </div>
+          <div className="space-x-4 shrink-0">
             {isSelectionMode ? (
               <Checkbox
                 checked={selectedList.includes(data.id)}
                 onCheckedChange={onCheckedChange}
-                onClick={(e) => {
-                  e.stopPropagation();
-                }}
+                onClick={handleCheckboxClick}
               />
             ) : (
               <McpOperation

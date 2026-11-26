@@ -974,6 +974,9 @@ func (s *AgentService) CreateAgent(ctx context.Context, userID string, req *Crea
 	if err := component.ValidateDraftDynamicEntries(req.DSL); err != nil {
 		return nil, common.CodeArgumentError, fmt.Errorf("create agent: %w", err)
 	}
+	if err := validateDSLWidgetAuthConfig(req.DSL); err != nil {
+		return nil, common.CodeArgumentError, err
+	}
 	// Normalize legacy v1 / Go-v2 payloads to a React-Flow-shaped graph so
 	// the front-end can render the canvas without a migration. Idempotent;
 	// no-op when graph.nodes is already non-empty.
@@ -1007,6 +1010,33 @@ func (s *AgentService) CreateAgent(ctx context.Context, userID string, req *Crea
 
 func agentTitleAlreadyExistsError(title string) error {
 	return errors.New(title + " already exists.")
+}
+
+func validateDSLWidgetAuthConfig(dsl map[string]any) error {
+	if dsl == nil {
+		return nil
+	}
+	raw, exists := dsl["widget_auth_config"]
+	if !exists || raw == nil {
+		return nil
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return fmt.Errorf("%w: %w", entity.ErrInvalidWidgetAuthConfig, err)
+	}
+	var cfg entity.WidgetAuthConfig
+	if err := json.Unmarshal(encoded, &cfg); err != nil {
+		return fmt.Errorf("%w: %w", entity.ErrInvalidWidgetAuthConfig, err)
+	}
+	normalized, err := entity.ValidateWidgetAuthConfig(&cfg)
+	if err != nil {
+		return err
+	}
+	dsl["widget_auth_config"] = map[string]any{
+		"dynamic_mcp_auth_enabled": normalized.DynamicMCPAuthEnabled,
+		"allowed_parent_origins":   normalized.AllowedParentOrigins,
+	}
+	return nil
 }
 
 func updatedAgentTitle(canvasInstance *entity.UserCanvas, updates map[string]interface{}) (string, bool) {
@@ -1204,6 +1234,9 @@ func (s *AgentService) UpdateAgent(ctx context.Context, userID, canvasID string,
 		if err := validateAgentChatModelReferences(ctx, userID, canvasInstance.EffectiveTenantID(), dslMap, !release); err != nil {
 			return err
 		}
+		if err := validateDSLWidgetAuthConfig(dslMap); err != nil {
+			return fmt.Errorf("update agent %s: %w", canvasID, err)
+		}
 		updates["dsl"] = entity.JSONMap(dslpkg.NormalizeForCanvas(dslMap))
 	}
 
@@ -1350,6 +1383,9 @@ func (s *AgentService) PublishAgent(ctx context.Context, userID, canvasID string
 		return nil, err
 	}
 	if err := component.ValidateDynamicEntries(dsl); err != nil {
+		return nil, fmt.Errorf("publish agent %s: %w", canvasID, err)
+	}
+	if err := validateDSLWidgetAuthConfig(dsl); err != nil {
 		return nil, fmt.Errorf("publish agent %s: %w", canvasID, err)
 	}
 	canvasInstance.DSL = dsl
@@ -2200,6 +2236,9 @@ func (s *AgentService) buildRunFunc(canvasID string, versionRow *entity.UserCanv
 		// and every env.* reference resolves to nil (unresolved ref).
 		if c.Globals != nil {
 			for k, v := range c.Globals {
+				if dslpkg.IsNonRuntimeSysKey(k) {
+					continue
+				}
 				if strings.HasPrefix(k, "sys.") {
 					state.Sys[strings.TrimPrefix(k, "sys.")] = v
 				} else if strings.HasPrefix(k, "env.") {

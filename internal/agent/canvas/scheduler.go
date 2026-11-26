@@ -433,6 +433,9 @@ func BuildWorkflow(ctx context.Context, c *Canvas) (*compose.Workflow[map[string
 			envNS := make(map[string]any)
 			globalsNS := make(map[string]any)
 			for k, v := range globals {
+				if k == "sys.widget_settings" { // Keep parity with dsl.IsNonRuntimeSysKey without canvas<->dsl import cycle.
+					continue
+				}
 				if strings.HasPrefix(k, "sys.") {
 					sysNS[strings.TrimPrefix(k, "sys.")] = v
 				} else if strings.HasPrefix(k, "env.") {

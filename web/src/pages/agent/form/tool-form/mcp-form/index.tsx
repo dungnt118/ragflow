@@ -42,15 +42,43 @@ function MCPForm() {
       >
         <Card className="bg-background-highlight p-5">
           <CardHeader className="p-0 pb-3">
-            <div>{data.name}</div>
+            <div className="flex items-center justify-between gap-2">
+              <span>{data.name}</span>
+              <span
+                className={
+                  data.variables?.auth_policy?.mode === 'dynamic'
+                    ? 'rounded px-1.5 py-0.5 text-[11px] font-medium bg-accent-primary/10 text-accent-primary'
+                    : 'rounded px-1.5 py-0.5 text-[11px] font-medium bg-bg-input text-text-secondary'
+                }
+              >
+                {data.variables?.auth_policy?.mode === 'dynamic'
+                  ? 'Dynamic Auth'
+                  : 'Static Auth'}
+              </span>
+            </div>
           </CardHeader>
           <CardContent className="p-0 text-sm">
             <span className="pr-2"> URL:</span>
-            <a href={data.url} className="text-accent-primary">
+            <a href={data.url} className="text-accent-primary break-all">
               {data.url}
             </a>
           </CardContent>
         </Card>
+        {data.variables?.auth_policy?.mode === 'dynamic' && (
+          <div className="rounded-md border border-state-warning/30 bg-state-warning/10 p-3 text-xs text-text-primary space-y-1">
+            <div>
+              <strong>Dynamic Outbound Auth:</strong> tools require{' '}
+              <code>X-MCP-Authorization</code> from the session at runtime and
+              are silently omitted when absent.
+            </div>
+            <div className="text-text-secondary">
+              Note: Each chat/API request carries a single{' '}
+              <code>X-MCP-Authorization</code> credential; if an agent attaches
+              multiple Dynamic MCP servers, they must accept the same session
+              credential.
+            </div>
+          </div>
+        )}
         <FormField
           control={form.control}
           name="items"

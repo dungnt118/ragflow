@@ -561,19 +561,28 @@ func (h *TenantHandler) RemoveTenantMember(c *gin.Context) {
 		return
 	}
 	var body struct {
-		UserID string `json:"user_id"`
+		UserID       string `json:"user_id"`
+		LegacyUserID string `json:"userId"`
 	}
-	if err := c.ShouldBindJSON(&body); err != nil || body.UserID == "" {
+	if err := c.ShouldBindJSON(&body); err != nil {
 		common.ResponseWithHttpCodeData(c, http.StatusBadRequest, common.CodeBadRequest, nil, "user_id is required")
 		return
 	}
-	if body.UserID != user.ID && !matchesActiveTenant(c, tenantID) {
+	targetUserID := strings.TrimSpace(body.UserID)
+	if targetUserID == "" {
+		targetUserID = strings.TrimSpace(body.LegacyUserID)
+	}
+	if targetUserID == "" {
+		common.ResponseWithHttpCodeData(c, http.StatusBadRequest, common.CodeBadRequest, nil, "user_id is required")
+		return
+	}
+	if targetUserID != user.ID && !matchesActiveTenant(c, tenantID) {
 		common.ErrorWithCode(c, common.CodeForbidden, "Tenant does not match the active token context")
 		return
 	}
 
 	ctx := c.Request.Context()
-	code, err := h.tenantService.RemoveMember(ctx, user.ID, tenantID, body.UserID)
+	code, err := h.tenantService.RemoveMember(ctx, user.ID, tenantID, targetUserID)
 	if err != nil {
 		common.ResponseWithCodeData(c, code, nil, err.Error())
 		return

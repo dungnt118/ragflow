@@ -44,8 +44,8 @@ import { IModalProps } from '@/interfaces/common';
 import { Routes } from '@/routes';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { isEmpty, trim } from 'lodash';
-import { ExternalLink } from 'lucide-react';
-import { memo, useCallback, useMemo } from 'react';
+import { ExternalLink, Info } from 'lucide-react';
+import { memo, useCallback, useEffect, useMemo } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
@@ -58,8 +58,72 @@ import { RAGFlowFormItem } from '../ragflow-form';
 import { SwitchFormField } from '../switch-form-field';
 import { useIsDarkTheme } from '../theme-provider';
 import { Input } from '../ui/input';
+import { Textarea } from '../ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 
 const MAX_EMBED_USER_ID_LENGTH = 255;
+const MAX_ALLOWED_PARENT_ORIGINS = 20;
+
+export function parseAllowedParentOrigins(raw: string | undefined): {
+  origins: string[];
+  error?: string;
+} {
+  const entries = (raw || '')
+    .split(/[\n,]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (entries.length === 0) {
+    return { origins: [] };
+  }
+  const hasWildcard = entries.some((entry) => entry === '*');
+  const explicitEntries = entries.filter((entry) => entry !== '*');
+  if (hasWildcard && explicitEntries.length > 0) {
+    return {
+      origins: [],
+      error: "Cannot mix '*' with explicit parent origins.",
+    };
+  }
+  if (hasWildcard) {
+    return { origins: [] };
+  }
+  const normalized: string[] = [];
+  const seen = new Set<string>();
+  for (const item of explicitEntries) {
+    try {
+      const parsed = new URL(item);
+      if (
+        (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+        (parsed.pathname !== '' && parsed.pathname !== '/') ||
+        parsed.search ||
+        parsed.hash ||
+        parsed.username ||
+        parsed.password
+      ) {
+        return {
+          origins: [],
+          error: `Invalid origin "${item}". Expected http(s)://host[:port].`,
+        };
+      }
+      const clean = parsed.origin;
+      if (!seen.has(clean)) {
+        seen.add(clean);
+        normalized.push(clean);
+      }
+    } catch {
+      return {
+        origins: [],
+        error: `Invalid origin "${item}". Expected http(s)://host[:port].`,
+      };
+    }
+  }
+  if (normalized.length > MAX_ALLOWED_PARENT_ORIGINS) {
+    return {
+      origins: [],
+      error: `At most ${MAX_ALLOWED_PARENT_ORIGINS} explicit origins allowed.`,
+    };
+  }
+  return { origins: normalized };
+}
 
 const FormSchema = z.object({
   visibleAvatar: z.boolean(),
@@ -70,6 +134,16 @@ const FormSchema = z.object({
   muteWidget: z.boolean(),
   theme: z.enum([ThemeEnum.Light, ThemeEnum.Dark]),
   userId: z.string().max(MAX_EMBED_USER_ID_LENGTH).optional(),
+  dynamicMcpAuthEnabled: z.boolean().default(false),
+  allowedParentOriginsText: z
+    .string()
+    .default('')
+    .superRefine((val, ctx) => {
+      const { error } = parseAllowedParentOrigins(val);
+      if (error) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: error });
+      }
+    }),
   widgetTitle: z.string(),
   widgetSubtitle: z.string(),
   widgetFooterText: z.string(),
@@ -90,6 +164,8 @@ export const defaultWidgetSettings: WidgetSettings = {
   published: false,
   locale: '',
   userId: '',
+  dynamicMcpAuthEnabled: false,
+  allowedParentOriginsText: '',
   enableStreaming: false,
   muteWidget: false,
   widgetTitle: '',
@@ -144,6 +220,15 @@ function EmbedDialog({
       ...initialWidgetSettings,
     },
   });
+
+  useEffect(() => {
+    if (visible) {
+      form.reset({
+        ...defaultWidgetSettings,
+        ...initialWidgetSettings,
+      });
+    }
+  }, [form, initialWidgetSettings, visible]);
 
   const values = useWatch({ control: form.control });
 
@@ -244,7 +329,18 @@ function EmbedDialog({
 
   const text = useMemo(() => {
     const iframeSrc = generateIframeSrc();
-    const { embedType } = values;
+    const { embedType, dynamicMcpAuthEnabled } = values;
+    const authBridgeSnippet = dynamicMcpAuthEnabled
+      ? `
+  if(e.data.type==='RAGFLOW_WIDGET_AUTH_READY'){
+    e.source?.postMessage({type:'RAGFLOW_WIDGET_SET_AUTH',authorization:window.__USER_TOKEN__||''},e.origin);
+  }`
+      : '';
+    const logoutSnippet = dynamicMcpAuthEnabled
+      ? `
+// Call on user logout to wipe RAM token & chat state:
+// document.getElementById('chat-win')?.contentWindow?.postMessage({type:'RAGFLOW_WIDGET_CLEAR_AUTH'},'${location.origin}');`
+      : '';
 
     if (embedType === 'widget') {
       return `<iframe
@@ -255,27 +351,39 @@ function EmbedDialog({
 ></iframe>
 <script>
 window.addEventListener('message',e=>{
-  if(e.origin!=='${location.origin.replace(/:\d+/, ':9222')}')return;
+  if(e.origin!=='${location.origin}')return;${authBridgeSnippet}
   if(e.data.type==='CREATE_CHAT_WINDOW'){
     if(document.getElementById('chat-win'))return;
     const i=document.createElement('iframe');
     i.id='chat-win';i.src=e.data.src;
-    i.style.cssText='position:fixed;bottom:104px;right:24px;width:380px;height:500px;border:none;background:transparent;z-index:9998;display:none';
+    i.style.cssText='position:fixed;bottom:104px;right:12px;width:min(380px,calc(100vw - 24px));height:500px;max-height:calc(100vh - 120px);border:none;background:transparent;z-index:9998;display:none';
     i.frameBorder='0';i.allow='microphone;camera';
     document.body.appendChild(i);
   }else if(e.data.type==='TOGGLE_CHAT'){
     const w=document.getElementById('chat-win');
     if(w)w.style.display=e.data.isOpen?'block':'none';
   }else if(e.data.type==='SCROLL_PASSTHROUGH')window.scrollBy(0,e.data.deltaY);
-});
+});${logoutSnippet}
 </script>
 `;
     } else {
+      const fullscreenAuthBridge = dynamicMcpAuthEnabled
+        ? `
+<script>
+window.addEventListener('message',e=>{
+  if(e.origin!=='${location.origin}')return;
+  if(e.data?.type==='RAGFLOW_WIDGET_AUTH_READY'){
+    e.source?.postMessage({type:'RAGFLOW_WIDGET_SET_AUTH',authorization:window.__USER_TOKEN__||''},e.origin);
+  }
+});
+</script>`
+        : '';
       return `<iframe
+  id="ragflow-chat-iframe"
   src="${iframeSrc}"
   style="width: 100%; height: 100%; min-height: 600px"
   frameborder="0"
-></iframe>
+></iframe>${fullscreenAuthBridge}
 `;
     }
   }, [generateIframeSrc, values]);
@@ -289,18 +397,28 @@ window.addEventListener('message',e=>{
     if (!onSaveWidgetSettings) {
       return;
     }
-
-    await onSaveWidgetSettings({ ...defaultWidgetSettings, ...values });
-  }, [onSaveWidgetSettings, values]);
+    const valid = await form.trigger();
+    if (!valid) {
+      return;
+    }
+    const nextValues = {
+      ...defaultWidgetSettings,
+      ...form.getValues(),
+    };
+    const ret = await onSaveWidgetSettings(nextValues);
+    if (!ret || typeof ret !== 'object' || !('code' in ret) || ret.code === 0) {
+      form.reset(nextValues);
+    }
+  }, [form, onSaveWidgetSettings]);
 
   return (
     <Dialog open={visible} onOpenChange={hideModal}>
-      <DialogContent className="sm:max-w-4xl">
+      <DialogContent className="w-[calc(100vw-24px)] sm:max-w-4xl max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>{t('common.embedIntoSite')}</DialogTitle>
         </DialogHeader>
 
-        <section className="w-full overflow-auto space-y-5 text-sm text-text-secondary">
+        <section className="w-full flex-1 overflow-y-auto pr-1 space-y-5 text-sm text-text-secondary">
           <Form {...form}>
             <form className="space-y-5">
               <Tabs defaultValue="embed" className="w-full">
@@ -419,6 +537,64 @@ window.addEventListener('message',e=>{
                         placeholder={t('chat.embedUserIdPlaceholder')}
                       ></Input>
                     </RAGFlowFormItem>
+                  )}
+                  {isAgent && (
+                    <div className="space-y-4 rounded-md border border-border-button bg-bg-card p-3 sm:p-4">
+                      <SwitchFormField
+                        name="dynamicMcpAuthEnabled"
+                        label="Dynamic Outbound MCP Authorization (postMessage bridge)"
+                        tooltip="Opt-in: enables parent application postMessage handshake to pass session user tokens into dynamic MCP tools without blocking legacy embeds."
+                      ></SwitchFormField>
+                      {values.dynamicMcpAuthEnabled && (
+                        <>
+                          {form.formState.isDirty && (
+                            <div className="rounded-md border border-state-warning/30 bg-state-warning/10 p-2.5 text-xs text-text-primary">
+                              Unsaved widget settings: click Save widget
+                              settings before copying the embed code.
+                            </div>
+                          )}
+                          {values.published && (
+                            <div className="rounded-md border border-state-warning/30 bg-state-warning/10 p-2.5 text-xs text-text-primary">
+                              Save widget settings AND re-publish if using{' '}
+                              <code>release=true</code> so public widgets load
+                              this updated <code>widget_auth_config</code>.
+                            </div>
+                          )}
+                          <FormField
+                            control={form.control}
+                            name="allowedParentOriginsText"
+                            render={({ field }) => (
+                              <FormItem>
+                                <div className="flex items-center gap-1.5">
+                                  <FormLabel>
+                                    Allowed Parent Origins (empty = Allow-All *)
+                                  </FormLabel>
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Info className="size-3.5 text-text-secondary cursor-help" />
+                                    </TooltipTrigger>
+                                    <TooltipContent className="max-w-xs text-xs">
+                                      Leave empty (or enter *) to allow any
+                                      embedding origin for frictionless testing.
+                                      For stricter lockdown later, list up to 20
+                                      origins (e.g. https://erp.company.local).
+                                    </TooltipContent>
+                                  </Tooltip>
+                                </div>
+                                <FormControl>
+                                  <Textarea
+                                    rows={2}
+                                    placeholder="* (empty = Allow-All) or one http(s)://host[:port] per line"
+                                    {...field}
+                                  />
+                                </FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )}
+                          />
+                        </>
+                      )}
+                    </div>
                   )}
                 </TabsContent>
                 <TabsContent value="widget" className="space-y-5">

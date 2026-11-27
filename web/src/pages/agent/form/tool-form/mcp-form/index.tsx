@@ -7,9 +7,16 @@ import {
   FormItem,
   FormMessage,
 } from '@/components/ui/form';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useGetMcpServer } from '@/hooks/use-mcp-request';
 import useGraphStore from '@/pages/agent/store';
+import { Routes } from '@/routes';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { ExternalLink, Info } from 'lucide-react';
 import { memo } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -29,6 +36,7 @@ function MCPForm() {
     resolver: zodResolver(FormSchema),
   });
   const { data } = useGetMcpServer(clickedToolId);
+  const isDynamicAuth = data.variables?.auth_policy?.mode === 'dynamic';
 
   useWatchFormChange(form);
 
@@ -42,29 +50,66 @@ function MCPForm() {
       >
         <Card className="bg-background-highlight p-5">
           <CardHeader className="p-0 pb-3">
-            <div className="flex items-center justify-between gap-2">
-              <span>{data.name}</span>
-              <span
-                className={
-                  data.variables?.auth_policy?.mode === 'dynamic'
-                    ? 'rounded px-1.5 py-0.5 text-[11px] font-medium bg-accent-primary/10 text-accent-primary'
-                    : 'rounded px-1.5 py-0.5 text-[11px] font-medium bg-bg-input text-text-secondary'
-                }
-              >
-                {data.variables?.auth_policy?.mode === 'dynamic'
-                  ? 'Dynamic Auth'
-                  : 'Static Auth'}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="break-words">{data.name}</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span
+                  className={
+                    isDynamicAuth
+                      ? 'rounded px-1.5 py-0.5 text-[11px] font-medium bg-accent-primary/10 text-accent-primary'
+                      : 'rounded px-1.5 py-0.5 text-[11px] font-medium bg-bg-input text-text-secondary'
+                  }
+                >
+                  {isDynamicAuth ? 'Dynamic Auth' : 'Static Auth'}
+                </span>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="MCP authentication mode details"
+                      className="inline-flex size-6 items-center justify-center rounded text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-primary cursor-help"
+                    >
+                      <Info className="size-3.5" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-xs text-xs leading-relaxed">
+                    Authentication mode (Static Auth vs Dynamic Auth) is
+                    configured at the workspace MCP Server level in Settings →
+                    MCP, not per Agent node. Static Auth always uses the saved
+                    server token and ignores any chat X-MCP-Authorization header
+                    (no override). Dynamic Auth requires X-MCP-Authorization at
+                    runtime.
+                  </TooltipContent>
+                </Tooltip>
+              </div>
             </div>
           </CardHeader>
-          <CardContent className="p-0 text-sm">
-            <span className="pr-2"> URL:</span>
-            <a href={data.url} className="text-accent-primary break-all">
-              {data.url}
-            </a>
+          <CardContent className="p-0 space-y-3 text-sm">
+            <div>
+              <span className="pr-2">URL:</span>
+              <a href={data.url} className="text-accent-primary break-all">
+                {data.url}
+              </a>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-button/60 pt-2.5 text-xs">
+              <span className="text-text-secondary">
+                {isDynamicAuth
+                  ? 'Configured as Dynamic Auth at workspace level.'
+                  : 'Static token ignores chat X-MCP-Authorization headers.'}
+              </span>
+              <a
+                href={`${Routes.UserSetting}${Routes.Mcp}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-md border border-border-button bg-bg-card px-2.5 py-1.5 font-medium text-accent-primary hover:bg-bg-input transition-colors"
+              >
+                <span>Manage Auth Mode in Settings → MCP</span>
+                <ExternalLink className="size-3.5 shrink-0" />
+              </a>
+            </div>
           </CardContent>
         </Card>
-        {data.variables?.auth_policy?.mode === 'dynamic' && (
+        {isDynamicAuth && (
           <div className="rounded-md border border-state-warning/30 bg-state-warning/10 p-3 text-xs text-text-primary space-y-1">
             <div>
               <strong>Dynamic Outbound Auth:</strong> tools require{' '}

@@ -279,18 +279,30 @@ export default function Agent() {
       )
         ? widgetAuthConfig.allowed_parent_origins.join('\n')
         : '',
+      streamToolNarration: widgetAuthConfig?.stream_tool_narration ?? true,
+      toolNarrationPrompt: widgetAuthConfig?.tool_narration_prompt ?? '',
     };
   }, [agentDetail]);
 
   const handleSaveWidgetSettings = useCallback(
     async (widgetSettings: WidgetSettings) => {
       const dsl = buildDslData();
-      const { dynamicMcpAuthEnabled, allowedParentOriginsText, ...uiSettings } =
-        widgetSettings;
+      const {
+        dynamicMcpAuthEnabled,
+        allowedParentOriginsText,
+        streamToolNarration,
+        toolNarrationPrompt,
+        ...uiSettings
+      } = widgetSettings;
       const { origins } = parseAllowedParentOrigins(allowedParentOriginsText);
+      const trimmedNarrationPrompt = (toolNarrationPrompt || '').trim();
       const nextWidgetAuthConfig = {
         dynamic_mcp_auth_enabled: Boolean(dynamicMcpAuthEnabled),
         allowed_parent_origins: origins,
+        stream_tool_narration: Boolean(streamToolNarration),
+        ...(trimmedNarrationPrompt
+          ? { tool_narration_prompt: trimmedNarrationPrompt }
+          : {}),
       };
 
       const ret = await setAgent({

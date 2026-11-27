@@ -33,6 +33,7 @@ import (
 	"go.uber.org/zap"
 
 	"ragflow/internal/agent/canvas"
+	"ragflow/internal/agent/runtime"
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/engine"
@@ -511,6 +512,14 @@ func (h *AgentHandler) RunAgent(c *gin.Context) {
 		// Persistence of the session record remains owned by AgentService.RunAgent.
 		sessionID = common.GenerateToken()
 		c.Request = c.Request.WithContext(service.WithAgentSessionID(c.Request.Context(), sessionID))
+	}
+	if parsedNarration, err := parseOptionalBoolQuery(c, "stream_tool_narration"); err != nil {
+		common.ResponseWithCodeData(c, common.CodeArgumentError, nil, "Invalid stream_tool_narration value: "+err.Error())
+		return
+	} else if parsedNarration != nil {
+		c.Request = c.Request.WithContext(runtime.WithToolNarrationOptions(c.Request.Context(), runtime.ToolNarrationOptions{
+			StreamToolNarration: parsedNarration,
+		}))
 	}
 	userInput, err := readUserInput(c)
 	if err != nil {
@@ -1110,8 +1119,9 @@ type agentChatCompletionsRequest struct {
 	Stream       bool                     `json:"stream"`
 	OpenAICompat bool                     `json:"openai-compatible"`
 	Model        string                   `json:"model"`
-	Messages     []map[string]interface{} `json:"messages"`
-	ReturnTrace  bool                     `json:"return_trace"`
+	Messages            []map[string]interface{} `json:"messages"`
+	ReturnTrace         bool                     `json:"return_trace"`
+	StreamToolNarration *bool                    `json:"stream_tool_narration,omitempty"`
 	// Files carries the uploaded file references for a run, normalized to
 	// the 1D file-dict list. See agentFiles for the two accepted wire
 	// shapes.
@@ -1249,6 +1259,20 @@ func (h *AgentHandler) AgentChatCompletions(c *gin.Context) {
 		zap.Int("inputs_with_values_count", countInputValues(req.Inputs)),
 		zap.Int("messages_count", len(req.Messages)),
 	)
+
+	if req.StreamToolNarration == nil {
+		parsedNarration, err := parseOptionalBoolQuery(c, "stream_tool_narration")
+		if err != nil {
+			common.ResponseWithCodeData(c, common.CodeArgumentError, nil, "Invalid stream_tool_narration value: "+err.Error())
+			return
+		}
+		req.StreamToolNarration = parsedNarration
+	}
+	if req.StreamToolNarration != nil {
+		c.Request = c.Request.WithContext(runtime.WithToolNarrationOptions(c.Request.Context(), runtime.ToolNarrationOptions{
+			StreamToolNarration: req.StreamToolNarration,
+		}))
+	}
 
 	if req.OpenAICompat {
 		h.handleOpenAICompat(c, user, &req)
@@ -1723,4 +1747,16 @@ func (h *AgentHandler) UpdateAgentSessionFeedback(c *gin.Context) {
 		return
 	}
 	common.SuccessWithData(c, result, "success")
+}
+
+func parseOptionalBoolQuery(c *gin.Context, name string) (*bool, error) {
+	raw, ok := c.GetQuery(name)
+	if !ok {
+		return nil, nil
+	}
+	val, err := strconv.ParseBool(raw)
+	if err != nil {
+		return nil, err
+	}
+	return &val, nil
 }

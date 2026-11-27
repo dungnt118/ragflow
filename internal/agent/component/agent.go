@@ -398,8 +398,14 @@ func buildAgentInputMessages(ctx context.Context, p AgentParam) []*schema.Messag
 
 func emitAgentModelStreams(ctx context.Context, future react.MessageFuture, cite bool) <-chan error {
 	done := make(chan error, 1)
+	narrationOpts := runtime.ToolNarrationOptionsFromContext(ctx)
+	streamIntermediate := narrationOpts.StreamToolNarration == nil || *narrationOpts.StreamToolNarration
 	go func() {
 		var firstErr error
+		prevRoundEmittedContent := false
+		// Capture pre-existing outer suppression once before iterating rounds so
+		// emitting thinking deltas in an earlier round never blocks the final answer.
+		skipOuterBeforeLoop := !cite && runtime.AgentMessageEventsEmitted(ctx) && !runtime.HasDeferredAgentMessageSink(ctx)
 		iter := future.GetMessageStreams()
 		for {
 			msgStream, hasNext, err := iter.Next()
@@ -413,45 +419,101 @@ func emitAgentModelStreams(ctx context.Context, future react.MessageFuture, cite
 			if msgStream == nil {
 				continue
 			}
-			for {
-				msg, err := msgStream.Recv()
-				if errors.Is(err, io.EOF) {
-					break
-				}
-				if err != nil {
-					if firstErr == nil {
-						firstErr = err
-					}
-					break
-				}
-				if msg == nil {
-					continue
-				}
-				if msg.Role == schema.Tool {
-					recordArtifactsFromToolMessage(ctx, msg)
-					continue
-				}
-				if msg.Role != "" && msg.Role != schema.Assistant {
-					continue
-				}
-				if msg.Content == "" && msg.ReasoningContent == "" {
-					continue
-				}
-				// Retrieval tools can add chunks during this call. Hold the first
-				// answer until we know whether citation grounding will run.
-				if cite {
-					continue
-				}
-				if runtime.AgentMessageEventsEmitted(ctx) && !runtime.HasDeferredAgentMessageSink(ctx) {
-					continue
-				}
-				runtime.EmitAgentMessage(ctx, msg.Content, msg.ReasoningContent)
+			roundEmitted, roundErr := consumeAgentModelRound(
+				ctx, msgStream, cite, streamIntermediate, prevRoundEmittedContent, skipOuterBeforeLoop,
+			)
+			if roundErr != nil && firstErr == nil {
+				firstErr = roundErr
+			}
+			if roundEmitted {
+				prevRoundEmittedContent = true
 			}
 			msgStream.Close()
 		}
 		done <- firstErr
 	}()
 	return done
+}
+
+func consumeAgentModelRound(
+	ctx context.Context,
+	msgStream *schema.StreamReader[*schema.Message],
+	cite bool,
+	streamIntermediate bool,
+	prevRoundEmittedContent bool,
+	skipOuterBeforeLoop bool,
+) (bool, error) {
+	if streamIntermediate {
+		roundEmittedContent := false
+		for {
+			msg, err := msgStream.Recv()
+			if errors.Is(err, io.EOF) {
+				return roundEmittedContent, nil
+			}
+			if err != nil {
+				return roundEmittedContent, err
+			}
+			if msg == nil {
+				continue
+			}
+			if msg.Role == schema.Tool {
+				recordArtifactsFromToolMessage(ctx, msg)
+				continue
+			}
+			if msg.Role != "" && msg.Role != schema.Assistant {
+				continue
+			}
+			if msg.Content == "" && msg.ReasoningContent == "" {
+				continue
+			}
+			if cite || skipOuterBeforeLoop {
+				continue
+			}
+			delta := msg.Content
+			if delta != "" {
+				if !roundEmittedContent && prevRoundEmittedContent && !strings.HasPrefix(delta, "\n") {
+					delta = "\n\n" + delta
+				}
+				roundEmittedContent = true
+			}
+			runtime.EmitAgentMessage(ctx, delta, msg.ReasoningContent)
+		}
+	}
+
+	var roundContent strings.Builder
+	roundHasToolCalls := false
+	for {
+		msg, err := msgStream.Recv()
+		if errors.Is(err, io.EOF) {
+			if !roundHasToolCalls && roundContent.Len() > 0 && !cite && !skipOuterBeforeLoop {
+				runtime.EmitAgentMessage(ctx, roundContent.String(), "")
+				return true, nil
+			}
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if msg == nil {
+			continue
+		}
+		if msg.Role == schema.Tool {
+			recordArtifactsFromToolMessage(ctx, msg)
+			continue
+		}
+		if msg.Role != "" && msg.Role != schema.Assistant {
+			continue
+		}
+		if len(msg.ToolCalls) > 0 {
+			roundHasToolCalls = true
+		}
+		if msg.Content != "" {
+			roundContent.WriteString(msg.Content)
+		}
+		if msg.ReasoningContent != "" && !cite && !skipOuterBeforeLoop {
+			runtime.EmitAgentMessage(ctx, "", msg.ReasoningContent)
+		}
+	}
 }
 
 // addToolCallMemory summarizes the tool calls observed in msg via
@@ -1028,6 +1090,10 @@ func (c *AgentComponent) invokeNow(ctx context.Context, db *gorm.DB, inputs map[
 		}
 		sort.Strings(keys)
 		p.SystemPrompt = appendPromptText(p.SystemPrompt, "Return your final answer as a single valid JSON object containing these keys: "+strings.Join(keys, ", ")+". Do not include markdown fences or prose outside the JSON object.")
+	}
+	narrationOpts := runtime.ToolNarrationOptionsFromContext(ctx)
+	if (narrationOpts.StreamToolNarration == nil || *narrationOpts.StreamToolNarration) && strings.TrimSpace(narrationOpts.PromptOverlay) != "" {
+		p.SystemPrompt = appendPromptText(p.SystemPrompt, strings.TrimSpace(narrationOpts.PromptOverlay))
 	}
 
 	if p.ModelID == "" {

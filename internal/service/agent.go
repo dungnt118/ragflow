@@ -1032,10 +1032,17 @@ func validateDSLWidgetAuthConfig(dsl map[string]any) error {
 	if err != nil {
 		return err
 	}
-	dsl["widget_auth_config"] = map[string]any{
+	authMap := map[string]any{
 		"dynamic_mcp_auth_enabled": normalized.DynamicMCPAuthEnabled,
 		"allowed_parent_origins":   normalized.AllowedParentOrigins,
 	}
+	if normalized.StreamToolNarration != nil {
+		authMap["stream_tool_narration"] = *normalized.StreamToolNarration
+	}
+	if normalized.ToolNarrationPrompt != "" {
+		authMap["tool_narration_prompt"] = normalized.ToolNarrationPrompt
+	}
+	dsl["widget_auth_config"] = authMap
 	return nil
 }
 
@@ -1850,6 +1857,23 @@ func (s *AgentService) RunAgent(ctx context.Context, userID, canvasID, sessionID
 	if err := persistQuestion(); err != nil {
 		return nil, err
 	}
+	// Resolve intermediate tool-narration precedence:
+	//   request override -> DSL widget_auth_config -> default (true).
+	// PromptOverlay comes strictly from the trusted server-side DSL when enabled.
+	reqNarration := runtime.ToolNarrationOptionsFromContext(ctx)
+	widgetCfg := entity.ExtractWidgetAuthConfig(dsl)
+	effectiveNarration := widgetCfg.EffectiveStreamToolNarration()
+	if reqNarration.StreamToolNarration != nil {
+		effectiveNarration = *reqNarration.StreamToolNarration
+	}
+	overlayPrompt := ""
+	if effectiveNarration && widgetCfg != nil {
+		overlayPrompt = widgetCfg.ToolNarrationPrompt
+	}
+	runCtx = runtime.WithToolNarrationOptions(runCtx, runtime.ToolNarrationOptions{
+		StreamToolNarration: &effectiveNarration,
+		PromptOverlay:       overlayPrompt,
+	})
 	run := s.buildRunFunc(canvasID, versionRow, dsl)
 
 	root := map[string]any{

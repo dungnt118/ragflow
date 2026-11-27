@@ -201,15 +201,20 @@ func (h *BotHandler) AgentbotCompletion(c *gin.Context) {
 		}
 	}
 	if body.Release == nil {
-		if rawRelease, ok := c.GetQuery("release"); ok {
-			release, err := strconv.ParseBool(rawRelease)
-			if err != nil {
-				common.ResponseWithCodeData(c, common.CodeArgumentError, nil,
-					"Invalid release value: "+err.Error())
-				return
-			}
-			body.Release = &release
+		parsedRelease, err := parseOptionalBoolQuery(c, "release")
+		if err != nil {
+			common.ResponseWithCodeData(c, common.CodeArgumentError, nil, "Invalid release value: "+err.Error())
+			return
 		}
+		body.Release = parsedRelease
+	}
+	if body.StreamToolNarration == nil {
+		parsedNarration, err := parseOptionalBoolQuery(c, "stream_tool_narration")
+		if err != nil {
+			common.ResponseWithCodeData(c, common.CodeArgumentError, nil, "Invalid stream_tool_narration value: "+err.Error())
+			return
+		}
+		body.StreamToolNarration = parsedNarration
 	}
 	events, ec, err := h.botService.AgentbotCompletion(
 		c.Request.Context(), user.ID, agentID, body)

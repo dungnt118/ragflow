@@ -107,6 +107,13 @@
         </div>
       </div>
 
+      <label for="toolNarrationMode">Tool Narration (<code>stream_tool_narration</code>)</label>
+      <select id="toolNarrationMode">
+        <option value="default">Agent Default (DSL setting + prompt overlay)</option>
+        <option value="true">Show intermediate narration (stream_tool_narration=true)</option>
+        <option value="false">Hide intermediate narration (stream_tool_narration=false)</option>
+      </select>
+
       <div class="row">
         <label class="chk"><input id="releaseFlag" type="checkbox" /> <code>release=true</code></label>
         <label class="chk"><input id="manualAuthFlag" type="checkbox" checked /> <code>manual_auth=1</code></label>
@@ -162,6 +169,10 @@
       if (qs.get('mode') === 'share') el('embedMode').value = 'share';
       if (qs.get('release') === 'true') el('releaseFlag').checked = true;
       if (qs.get('manual_auth') === '0') el('manualAuthFlag').checked = false;
+      const narrationQs = (qs.get('stream_tool_narration') || '').trim().toLowerCase();
+      if (narrationQs === 'true' || narrationQs === 'false') {
+        el('toolNarrationMode').value = narrationQs;
+      }
 
       let activeOrigin = '';
 
@@ -265,6 +276,10 @@
         if (initialWidgetTitle) url.searchParams.set('widget_title', initialWidgetTitle);
         if (el('releaseFlag').checked) url.searchParams.set('release', 'true');
         if (el('manualAuthFlag').checked) url.searchParams.set('manual_auth', '1');
+        const narrationVal = el('toolNarrationMode').value;
+        if (narrationVal === 'true' || narrationVal === 'false') {
+          url.searchParams.set('stream_tool_narration', narrationVal);
+        }
         if (pathMode !== 'share') {
           url.searchParams.set('mode', 'master');
           url.searchParams.set('streaming', 'true');

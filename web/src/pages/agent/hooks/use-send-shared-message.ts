@@ -28,6 +28,7 @@ interface SharedChatSearchParams {
   locale: string | null;
   theme: string | null;
   manualAuth: boolean;
+  streamToolNarration: 'true' | 'false' | null;
   data: Record<string, string>;
   visibleAvatar: boolean;
 }
@@ -40,6 +41,12 @@ export const useGetSharedChatSearchParams = () => {
       .map(([key, value]) => [key.replace(DATA_PREFIX, ''), value]),
   );
   const manualAuthParam = searchParams.get('manual_auth');
+  const rawNarration = searchParams
+    .get('stream_tool_narration')
+    ?.trim()
+    .toLowerCase();
+  const streamToolNarration =
+    rawNarration === 'true' || rawNarration === 'false' ? rawNarration : null;
   return {
     from: searchParams.get('from') as SharedFrom,
     sharedId: searchParams.get('shared_id'),
@@ -47,6 +54,7 @@ export const useGetSharedChatSearchParams = () => {
     locale: searchParams.get('locale'),
     theme: searchParams.get('theme'),
     manualAuth: manualAuthParam === '1' || manualAuthParam === 'true',
+    streamToolNarration,
     data,
     visibleAvatar: searchParams.get('visible_avatar')
       ? searchParams.get('visible_avatar') !== '1'
@@ -63,11 +71,19 @@ export const useSendNextSharedMessage = (
     sharedId: conversationId,
     release,
     manualAuth,
+    streamToolNarration,
   } = useGetSharedChatSearchParams();
   const botType = from === SharedFrom.Agent ? 'agentbots' : 'chatbots';
   const releaseEnabled = release === 'true';
-  const releaseQuery = releaseEnabled ? '?release=true' : '';
-  const url = `/api/v1/${botType}/${conversationId}/completions${releaseQuery}`;
+  const urlQueryParams = new URLSearchParams();
+  if (releaseEnabled) {
+    urlQueryParams.set('release', 'true');
+  }
+  if (streamToolNarration !== null) {
+    urlQueryParams.set('stream_tool_narration', streamToolNarration);
+  }
+  const querySuffix = urlQueryParams.toString();
+  const url = `/api/v1/${botType}/${conversationId}/completions${querySuffix ? `?${querySuffix}` : ''}`;
   const { data: inputsData, loading: inputsLoading } =
     useFetchExternalAgentInputs({
       release: releaseEnabled,

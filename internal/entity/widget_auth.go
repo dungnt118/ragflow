@@ -22,25 +22,43 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 )
 
-const MaxWidgetAllowedParentOrigins = 20
+const (
+	MaxWidgetAllowedParentOrigins = 20
+	MaxToolNarrationPromptLength  = 2000
+)
 
 var ErrInvalidWidgetAuthConfig = errors.New("invalid widget_auth_config")
 
-// WidgetAuthConfig stores opt-in dynamic outbound MCP authorization settings
-// at top-level user_canvas.dsl["widget_auth_config"].
+// WidgetAuthConfig stores opt-in dynamic outbound MCP authorization and
+// intermediate tool-call narration settings at top-level
+// user_canvas.dsl["widget_auth_config"].
 // Empty AllowedParentOrigins represents Allow-All-Origin ('*') per DEC-03.
 type WidgetAuthConfig struct {
 	DynamicMCPAuthEnabled bool     `json:"dynamic_mcp_auth_enabled"`
 	AllowedParentOrigins  []string `json:"allowed_parent_origins"`
+	StreamToolNarration   *bool    `json:"stream_tool_narration,omitempty"`
+	ToolNarrationPrompt   string   `json:"tool_narration_prompt,omitempty"`
+}
+
+// EffectiveStreamToolNarration returns whether intermediate tool-call
+// narration is enabled (default true when unset).
+func (c *WidgetAuthConfig) EffectiveStreamToolNarration() bool {
+	if c == nil || c.StreamToolNarration == nil {
+		return true
+	}
+	return *c.StreamToolNarration
 }
 
 // DefaultWidgetAuthConfig returns opt-in disabled settings with Allow-All default.
 func DefaultWidgetAuthConfig() *WidgetAuthConfig {
+	defaultNarration := true
 	return &WidgetAuthConfig{
 		DynamicMCPAuthEnabled: false,
 		AllowedParentOrigins:  []string{},
+		StreamToolNarration:   &defaultNarration,
 	}
 }
 
@@ -108,13 +126,26 @@ func ValidateWidgetAuthConfig(cfg *WidgetAuthConfig) (*WidgetAuthConfig, error) 
 	if hasWildcard {
 		normalized = []string{}
 	}
+	trimmedPrompt := strings.TrimSpace(cfg.ToolNarrationPrompt)
+	if utf8.RuneCountInString(trimmedPrompt) > MaxToolNarrationPromptLength {
+		return nil, fmt.Errorf("%w: tool_narration_prompt exceeds %d characters", ErrInvalidWidgetAuthConfig, MaxToolNarrationPromptLength)
+	}
+	var streamCopy *bool
+	if cfg.StreamToolNarration != nil {
+		v := *cfg.StreamToolNarration
+		streamCopy = &v
+	}
 	return &WidgetAuthConfig{
 		DynamicMCPAuthEnabled: cfg.DynamicMCPAuthEnabled,
 		AllowedParentOrigins:  normalized,
+		StreamToolNarration:   streamCopy,
+		ToolNarrationPrompt:   trimmedPrompt,
 	}, nil
 }
 
 // SanitizePublicWidgetAuthConfig returns a safe copy for public /inputs responses.
+// Internal tool_narration_prompt instructions are stripped so private system
+// prompts are never leaked over public endpoints.
 func SanitizePublicWidgetAuthConfig(cfg *WidgetAuthConfig) *WidgetAuthConfig {
 	if cfg == nil {
 		return DefaultWidgetAuthConfig()
@@ -123,7 +154,13 @@ func SanitizePublicWidgetAuthConfig(cfg *WidgetAuthConfig) *WidgetAuthConfig {
 	if err != nil || validated == nil {
 		return DefaultWidgetAuthConfig()
 	}
-	return validated
+	effectiveNarration := validated.EffectiveStreamToolNarration()
+	return &WidgetAuthConfig{
+		DynamicMCPAuthEnabled: validated.DynamicMCPAuthEnabled,
+		AllowedParentOrigins:  validated.AllowedParentOrigins,
+		StreamToolNarration:   &effectiveNarration,
+		ToolNarrationPrompt:   "",
+	}
 }
 
 func normalizeStrictOrigin(raw string) (string, error) {

@@ -30,6 +30,7 @@ import (
 
 	"ragflow/internal/agent/canvas"
 	"ragflow/internal/agent/dsl"
+	"ragflow/internal/agent/runtime"
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/engine/kvrocks"
@@ -322,6 +323,11 @@ func (s *BotService) AgentbotCompletion(
 		return nil, common.CodeDataError, err
 	}
 	userInput := NormalizeAgentInput(question, req.UserInput)
+	if req.StreamToolNarration != nil {
+		ctx = runtime.WithToolNarrationOptions(ctx, runtime.ToolNarrationOptions{
+			StreamToolNarration: req.StreamToolNarration,
+		})
+	}
 	var ch <-chan canvas.RunEvent
 	if req.Release != nil && *req.Release {
 		ch, err = s.agentService.runReleasedAgent(ctx, userID, agentID,
@@ -374,9 +380,10 @@ type AgentbotCompletionRequest struct {
 	// UserInput carries the begin-form field values the canvas run
 	// expects when the flow starts from a form instead of free text.
 	UserInput map[string]any           `json:"inputs"`
-	Question  string                   `json:"question"`
-	Files     []map[string]interface{} `json:"files"`
-	Release   *bool                    `json:"release,omitempty"`
+	Question            string                   `json:"question"`
+	Files               []map[string]interface{} `json:"files"`
+	Release             *bool                    `json:"release,omitempty"`
+	StreamToolNarration *bool                    `json:"stream_tool_narration,omitempty"`
 }
 
 // ChatbotCompletionRequest is the request body for

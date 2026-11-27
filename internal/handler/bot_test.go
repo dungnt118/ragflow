@@ -1388,3 +1388,53 @@ func TestGetAgentbotLogs_MissingMessageID(t *testing.T) {
 		t.Errorf("message = %q, want it to mention 'message_id'", resp.Message)
 	}
 }
+
+func TestBotHandler_AgentbotCompletionStreamToolNarrationBodyAndQuery(t *testing.T) {
+	t.Run("body overrides query", func(t *testing.T) {
+		var captured *bool
+		stub := &stubBotService{
+			agentbotCompleteFn: func(_ context.Context, _, _ string, req service.AgentbotCompletionRequest) (<-chan canvas.RunEvent, common.ErrorCode, error) {
+				captured = req.StreamToolNarration
+				ch := make(chan canvas.RunEvent, 1)
+				ch <- canvas.RunEvent{Type: "done"}
+				close(ch)
+				return ch, common.CodeSuccess, nil
+			},
+		}
+		eng := botTestEngine(stub)
+		w := doJSON(eng, http.MethodPost, "/api/v1/agentbots/agent-1/completions?stream_tool_narration=true", `{"question":"hi","stream_tool_narration":false}`)
+		if w.Code != http.StatusOK || captured == nil || *captured != false {
+			t.Fatalf("status=%d captured=%v, want 200 & false", w.Code, captured)
+		}
+	})
+
+	t.Run("query fallback when body omitted", func(t *testing.T) {
+		var captured *bool
+		stub := &stubBotService{
+			agentbotCompleteFn: func(_ context.Context, _, _ string, req service.AgentbotCompletionRequest) (<-chan canvas.RunEvent, common.ErrorCode, error) {
+				captured = req.StreamToolNarration
+				ch := make(chan canvas.RunEvent, 1)
+				ch <- canvas.RunEvent{Type: "done"}
+				close(ch)
+				return ch, common.CodeSuccess, nil
+			},
+		}
+		eng := botTestEngine(stub)
+		w := doJSON(eng, http.MethodPost, "/api/v1/agentbots/agent-1/completions?stream_tool_narration=false", `{"question":"hi"}`)
+		if w.Code != http.StatusOK || captured == nil || *captured != false {
+			t.Fatalf("status=%d captured=%v, want 200 & false", w.Code, captured)
+		}
+	})
+
+	t.Run("invalid query returns CodeArgumentError", func(t *testing.T) {
+		eng := botTestEngine(&stubBotService{})
+		w := doJSON(eng, http.MethodPost, "/api/v1/agentbots/agent-1/completions?stream_tool_narration=maybe", `{"question":"hi"}`)
+		var resp struct {
+			Code int `json:"code"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &resp)
+		if resp.Code != int(common.CodeArgumentError) {
+			t.Fatalf("code=%d, want %d; body=%s", resp.Code, common.CodeArgumentError, w.Body.String())
+		}
+	})
+}

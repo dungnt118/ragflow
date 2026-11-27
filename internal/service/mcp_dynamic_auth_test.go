@@ -224,3 +224,58 @@ func TestWidgetAuthConfig_ValidationAndResetPreservation(t *testing.T) {
 	_ = strings.Contains
 	_ = mcpclient.AuthModeDynamic
 }
+
+func TestWidgetAuthConfig_ToolNarrationValidationAndPublicSanitization(t *testing.T) {
+	if def := entity.DefaultWidgetAuthConfig(); !def.EffectiveStreamToolNarration() {
+		t.Fatal("DefaultWidgetAuthConfig().EffectiveStreamToolNarration() = false, want true")
+	}
+
+	disabled := false
+	cfg, err := entity.ValidateWidgetAuthConfig(&entity.WidgetAuthConfig{
+		DynamicMCPAuthEnabled: true,
+		StreamToolNarration:   &disabled,
+		ToolNarrationPrompt:   "  Chỉ dùng ngôn ngữ nghiệp vụ.  ",
+	})
+	if err != nil {
+		t.Fatalf("ValidateWidgetAuthConfig: %v", err)
+	}
+	if cfg.EffectiveStreamToolNarration() {
+		t.Fatal("Expected EffectiveStreamToolNarration() = false")
+	}
+	if cfg.ToolNarrationPrompt != "Chỉ dùng ngôn ngữ nghiệp vụ." {
+		t.Fatalf("ToolNarrationPrompt = %q, want trimmed prompt", cfg.ToolNarrationPrompt)
+	}
+
+	pub := entity.SanitizePublicWidgetAuthConfig(cfg)
+	if pub.ToolNarrationPrompt != "" {
+		t.Fatalf("SanitizePublicWidgetAuthConfig leaked tool_narration_prompt=%q", pub.ToolNarrationPrompt)
+	}
+	if pub.EffectiveStreamToolNarration() {
+		t.Fatal("SanitizePublicWidgetAuthConfig should preserve stream_tool_narration=false")
+	}
+
+	tooLong := strings.Repeat("a", entity.MaxToolNarrationPromptLength+1)
+	if _, err := entity.ValidateWidgetAuthConfig(&entity.WidgetAuthConfig{
+		ToolNarrationPrompt: tooLong,
+	}); err == nil {
+		t.Fatal("Expected >2000 rune tool_narration_prompt to fail validation")
+	}
+
+	inputDSL := map[string]any{
+		"globals": map[string]any{},
+		"widget_auth_config": map[string]any{
+			"dynamic_mcp_auth_enabled": true,
+			"allowed_parent_origins":   []string{},
+			"stream_tool_narration":    false,
+			"tool_narration_prompt":    "Server-only overlay",
+		},
+	}
+	if err := validateDSLWidgetAuthConfig(inputDSL); err != nil {
+		t.Fatalf("validateDSLWidgetAuthConfig: %v", err)
+	}
+	reset := dsl.ResetForCanvas(inputDSL)
+	extracted := entity.ExtractWidgetAuthConfig(reset)
+	if extracted == nil || extracted.EffectiveStreamToolNarration() || extracted.ToolNarrationPrompt != "Server-only overlay" {
+		t.Fatalf("ResetForCanvas must preserve narration config, got %+v", extracted)
+	}
+}

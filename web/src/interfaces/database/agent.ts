@@ -42,6 +42,8 @@ export type DSLComponents = Record<string, IOperator>;
 export interface IWidgetAuthConfig {
   dynamic_mcp_auth_enabled: boolean;
   allowed_parent_origins: string[];
+  stream_tool_narration?: boolean;
+  tool_narration_prompt?: string;
 }
 
 export interface DSL {

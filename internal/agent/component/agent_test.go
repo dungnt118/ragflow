@@ -1398,3 +1398,92 @@ func TestAgentDisabledTemperatureAndTopP(t *testing.T) {
 		}
 	}
 }
+
+func runTwoRoundToolModelWithNarration(t *testing.T, streamNarration *bool) string {
+	t.Helper()
+	mdl := &textThenToolCallModel{}
+	tool := &passthroughTool{name: "execute_code"}
+	agent, err := react.NewAgent(t.Context(), &react.AgentConfig{
+		ToolCallingModel: mdl,
+		ToolsConfig: compose.ToolsNodeConfig{
+			Tools: []einotool.BaseTool{tool},
+		},
+		StreamToolCallChecker: scanAllStreamForToolCall,
+		MaxStep:               4,
+	})
+	if err != nil {
+		t.Fatalf("react.NewAgent: %v", err)
+	}
+
+	var emitted strings.Builder
+	ctx := runtime.WithAgentMessageEmitter(t.Context(), func(content, _ string) {
+		emitted.WriteString(content)
+	})
+	if streamNarration != nil {
+		ctx = runtime.WithToolNarrationOptions(ctx, runtime.ToolNarrationOptions{
+			StreamToolNarration: streamNarration,
+		})
+	}
+
+	opt, future := react.WithMessageFuture()
+	emitDone := emitAgentModelStreams(ctx, future, false)
+
+	stream, err := agent.Stream(ctx, []*schema.Message{schema.UserMessage("calculate")}, opt)
+	if err != nil {
+		t.Fatalf("agent.Stream: %v", err)
+	}
+	defer stream.Close()
+	for {
+		if _, recvErr := stream.Recv(); recvErr == io.EOF {
+			break
+		} else if recvErr != nil {
+			t.Fatalf("stream.Recv: %v", recvErr)
+		}
+	}
+	if emitErr := <-emitDone; emitErr != nil {
+		t.Fatalf("emitAgentModelStreams: %v", emitErr)
+	}
+	return emitted.String()
+}
+
+func TestEmitAgentModelStreams_HidesIntermediateToolNarrationWhenDisabled(t *testing.T) {
+	disabled := false
+	got := runTwoRoundToolModelWithNarration(t, &disabled)
+	if got != "2" {
+		t.Fatalf("emitted=%q, want final answer %q without intermediate tool text", got, "2")
+	}
+}
+
+func TestEmitAgentModelStreams_SeparatesRoundsWithNewlinesWhenEnabled(t *testing.T) {
+	enabled := true
+	got := runTwoRoundToolModelWithNarration(t, &enabled)
+	want := "I will calculate this.\n\n2"
+	if got != want {
+		t.Fatalf("emitted=%q, want %q", got, want)
+	}
+}
+
+func TestAgentInvoke_AppliesToolNarrationPromptOverlayOnlyWhenEnabled(t *testing.T) {
+	checkCase := func(enabledVal bool, wantOverlay bool) {
+		t.Helper()
+		var capturedSystemPrompt string
+		withAgentRunner(t, func(_ context.Context, p AgentParam) (*schema.Message, error) {
+			capturedSystemPrompt = p.SystemPrompt
+			return &schema.Message{Role: schema.Assistant, Content: "done"}, nil
+		})
+		ctx := runtime.WithToolNarrationOptions(t.Context(), runtime.ToolNarrationOptions{
+			StreamToolNarration: &enabledVal,
+			PromptOverlay:       "NARRATE_ONLY_IN_BUSINESS_WORDS",
+		})
+		agent := NewAgentComponent(AgentParam{ModelID: "stub", SystemPrompt: "Base role."})
+		if _, err := agent.Invoke(ctx, nil, map[string]any{"user_prompt": "hi"}); err != nil {
+			t.Fatalf("Invoke: %v", err)
+		}
+		hasOverlay := strings.Contains(capturedSystemPrompt, "NARRATE_ONLY_IN_BUSINESS_WORDS")
+		if hasOverlay != wantOverlay {
+			t.Fatalf("enabled=%v hasOverlay=%v (SystemPrompt=%q)", enabledVal, hasOverlay, capturedSystemPrompt)
+		}
+	}
+	checkCase(true, true)
+	checkCase(false, false)
+}

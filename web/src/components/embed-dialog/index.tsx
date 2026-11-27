@@ -144,6 +144,8 @@ const FormSchema = z.object({
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: error });
       }
     }),
+  streamToolNarration: z.boolean().default(true),
+  toolNarrationPrompt: z.string().max(2000).default(''),
   widgetTitle: z.string(),
   widgetSubtitle: z.string(),
   widgetFooterText: z.string(),
@@ -166,6 +168,8 @@ export const defaultWidgetSettings: WidgetSettings = {
   userId: '',
   dynamicMcpAuthEnabled: false,
   allowedParentOriginsText: '',
+  streamToolNarration: true,
+  toolNarrationPrompt: '',
   enableStreaming: false,
   muteWidget: false,
   widgetTitle: '',
@@ -593,6 +597,65 @@ window.addEventListener('message',e=>{
                             )}
                           />
                         </>
+                      )}
+                    </div>
+                  )}
+                  {isAgent && (
+                    <div className="space-y-4 rounded-md border border-border-button bg-bg-card p-3 sm:p-4">
+                      <SwitchFormField
+                        name="streamToolNarration"
+                        label="Show intermediate tool narration"
+                        tooltip="Controls whether intermediate text generated before tool calls is streamed to Widget/API callers. Turn off to display only the final synthesized answer, or customize below via a server-side prompt overlay."
+                      ></SwitchFormField>
+                      {form.formState.isDirty && (
+                        <div className="rounded-md border border-state-warning/30 bg-state-warning/10 p-2.5 text-xs text-text-primary">
+                          Unsaved widget settings: click Save widget settings so
+                          narration preferences apply.
+                        </div>
+                      )}
+                      {values.published && (
+                        <div className="rounded-md border border-state-warning/30 bg-state-warning/10 p-2.5 text-xs text-text-primary">
+                          Save widget settings AND re-publish if using{' '}
+                          <code>release=true</code> so public widgets load this
+                          updated configuration.
+                        </div>
+                      )}
+                      {values.streamToolNarration && (
+                        <FormField
+                          control={form.control}
+                          name="toolNarrationPrompt"
+                          render={({ field }) => (
+                            <FormItem>
+                              <div className="flex items-center gap-1.5">
+                                <FormLabel>
+                                  Tool Narration Prompt Overlay (sys_prompt
+                                  override)
+                                </FormLabel>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Info className="size-3.5 text-text-secondary cursor-help" />
+                                  </TooltipTrigger>
+                                  <TooltipContent className="max-w-xs text-xs">
+                                    Appended server-side to the Agent system
+                                    prompt whenever intermediate narration is
+                                    enabled (never exposed publicly via
+                                    /inputs). Use this to forbid technical terms
+                                    like schema/API names during lookup.
+                                  </TooltipContent>
+                                </Tooltip>
+                              </div>
+                              <FormControl>
+                                <Textarea
+                                  rows={3}
+                                  maxLength={2000}
+                                  placeholder="Ví dụ: Chỉ nói tối đa 1 câu thân thiện bằng ngôn ngữ nghiệp vụ trước khi tra cứu, tuyệt đối không nhắc schema, API, tham số hay lỗi cú pháp."
+                                  {...field}
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
                       )}
                     </div>
                   )}

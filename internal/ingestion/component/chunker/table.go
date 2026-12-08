@@ -213,19 +213,10 @@ func expandHTMLTableRows(item schema.ChunkDoc, rowsPerChunk int, includeHeader b
 		// earlier origin row) so each chunk holds up to rowsPerChunk real data
 		// rows.
 		hasOwnText := false
-		if rowIdx < len(td.Grid) {
-			for _, cell := range td.Grid[rowIdx] {
-				if !cell.Covered && strings.TrimSpace(cell.Text) != "" {
-					hasOwnText = true
-					break
-				}
-			}
-		} else {
-			for _, cell := range row {
-				if strings.TrimSpace(cell) != "" {
-					hasOwnText = true
-					break
-				}
+		for _, cell := range td.Grid[rowIdx] {
+			if !cell.Covered && strings.TrimSpace(cell.Text) != "" {
+				hasOwnText = true
+				break
 			}
 		}
 		if !hasOwnText {

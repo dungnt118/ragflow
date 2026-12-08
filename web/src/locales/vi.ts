@@ -1676,6 +1676,11 @@ export default {
       canvas: 'Canvas',
       highlight: 'Đánh dấu',
       highlightTip: 'Đánh dấu từ khóa khớp trong các đoạn truy hồi.',
+      tableRowsPerChunk: 'Số dòng mỗi chunk',
+      tableRowsPerChunkUnit: 'dòng',
+      tableRowsPerChunkRangeMessage: 'Nhập số nguyên từ {{min}} đến {{max}}',
+      tableRowsPerChunkTip:
+        'Số dòng dữ liệu không rỗng được gom vào mỗi chunk.',
       version: {
         label: 'Phiên bản Pipeline',
         latest: 'Phiên bản mới nhất',

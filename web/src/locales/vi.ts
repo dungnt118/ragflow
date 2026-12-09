@@ -1681,6 +1681,9 @@ export default {
       tableRowsPerChunkRangeMessage: 'Nhập số nguyên từ {{min}} đến {{max}}',
       tableRowsPerChunkTip:
         'Số dòng dữ liệu không rỗng được gom vào mỗi chunk.',
+      tableChunkerIncludeHeader: 'Giữ tiêu đề bảng và chú thích trong mỗi chunk',
+      tableChunkerIncludeHeaderDescription:
+        'Lặp lại các dòng tiêu đề bảng (bảo toàn tiêu đề gộp nhiều cấp) và chú thích ở mọi chunk. Khi tắt, các chunk chỉ chứa dòng dữ liệu.',
       version: {
         label: 'Phiên bản Pipeline',
         latest: 'Phiên bản mới nhất',

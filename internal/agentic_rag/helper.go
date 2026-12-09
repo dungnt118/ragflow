@@ -116,10 +116,20 @@ func resolveDatasetScope(bound, requested []string) ([]string, error) {
 
 type documentScopeContextKey struct{}
 
-// withDocumentScope binds the chat's allowed documents to every agent tool call.
+// WithDocumentScope binds the chat's allowed documents to every agent tool call.
 // A non-nil empty scope allows no documents; nil leaves document search unrestricted.
-func withDocumentScope(ctx context.Context, ids []string) context.Context {
+func WithDocumentScope(ctx context.Context, ids []string) context.Context {
 	return context.WithValue(ctx, documentScopeContextKey{}, ids)
+}
+
+// DocumentScope returns the effective document IDs bound to ctx, intersecting
+// any agentic scope and backend enforced document scope. Nil applies no restriction.
+func DocumentScope(ctx context.Context) []string {
+	bound, strict := effectiveDocumentScope(ctx)
+	if !strict {
+		return nil
+	}
+	return bound
 }
 
 // effectiveDocumentScope merges the agentic document scope and any backend

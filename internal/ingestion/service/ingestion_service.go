@@ -747,6 +747,18 @@ func (e *Ingestor) handleAndExecute(w *worker, handle common.TaskHandle) {
 			return
 		}
 		task = validatedTask
+		if task.Status != common.RUNNING {
+			if task.Status == common.STOPPING {
+				// The owning worker must observe STOPPING and settle cancellation.
+				e.nackHandle(hb, handle, taskMessage.TaskID)
+				return
+			} else if !common.IsTerminalTaskStatus(task.Status) {
+				e.nackHandle(hb, handle, taskMessage.TaskID)
+				return
+			}
+			e.ackHandle(hb, handle, taskMessage.TaskID)
+			return
+		}
 		if !e.claimTask(task.ID) {
 			common.Warn(fmt.Sprintf("task %s redelivered while worker still processing, renew lease (task_id=%s doc_id=%s kb_id=%s)",
 				taskMessage.TaskID, task.ID, task.DocumentID, task.DatasetID))
@@ -775,6 +787,10 @@ func (e *Ingestor) handleAndExecute(w *worker, handle common.TaskHandle) {
 		if starter != nil {
 			e.beginProgressAttempt(runCtx, task, starter)
 		}
+	case common.STOPPING:
+		// Stopped right after the claim: redelivery finalizes the task.
+		e.nackHandle(hb, handle, taskMessage.TaskID)
+		return
 	default:
 		common.Warn(fmt.Sprintf("task %s in unexpected status %s, ack-skip", taskMessage.TaskID, task.Status))
 		e.ackHandle(hb, handle, taskMessage.TaskID)

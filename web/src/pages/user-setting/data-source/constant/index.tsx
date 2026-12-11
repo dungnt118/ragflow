@@ -2660,6 +2660,7 @@ export const DataSourceFormDefaultValues = {
     config: {
       sitemap_url: '',
       url_filter: '',
+      url_exclude_filter: '',
       follow_pdf_links: false,
       restrict_pdf_to_domain: true,
       user_agent: '',

@@ -356,7 +356,7 @@ func (s *DocumentService) updateExternalDocument(
 	}
 
 	if input.AutoParse {
-		if err := s.StartParseDocuments(parseCtx, doc, kb, StartParseOptions{RerunWithDelete: true}); err != nil {
+		if err := s.StartParseDocuments(parseCtx, doc, kb, StartParseOptions{RerunWithDelete: true, ContinueOnRequestCancel: true}); err != nil {
 			return ExternalDocumentWriteResult{}, err
 		}
 	}

@@ -20,7 +20,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -122,6 +124,9 @@ func (h *BotHandler) AgentbotInputs(c *gin.Context) {
 			common.RespondError(c, ec, err.Error())
 			return
 		}
+		if !enforceWidgetOrigin(c, payload.WidgetAuthConfig) {
+			return
+		}
 		common.RespondSuccess(c, gin.H{
 			"title":              payload.Title,
 			"avatar":             payload.Avatar,
@@ -130,6 +135,7 @@ func (h *BotHandler) AgentbotInputs(c *gin.Context) {
 			"mode":               payload.Mode,
 			"feedback_config":    payload.FeedbackConfig,
 			"widget_auth_config": payload.WidgetAuthConfig,
+			"origin_warning":     entity.WidgetOriginWarning(payload.WidgetAuthConfig),
 		}, "success")
 		return
 	}
@@ -205,6 +211,17 @@ func (h *BotHandler) AgentbotCompletion(c *gin.Context) {
 			return
 		}
 		body.StreamToolNarration = parsedNarration
+	}
+	if relSvc, ok := h.botService.(agentbotInputsReleaseService); ok {
+		rel := body.Release != nil && *body.Release
+		if payload, ec, perr := relSvc.AgentbotInputsForRelease(c.Request.Context(), agentID, rel); perr == nil && payload != nil {
+			if !enforceWidgetOrigin(c, payload.WidgetAuthConfig) {
+				return
+			}
+		} else if perr != nil && !errors.Is(perr, permission.ErrResourceNotFound) && rel {
+			common.RespondError(c, ec, perr.Error())
+			return
+		}
 	}
 	ctx, cancel := context.WithCancel(c.Request.Context())
 	defer cancel()
@@ -449,4 +466,20 @@ func (h *BotHandler) AgentbotFeedback(c *gin.Context) {
 		return
 	}
 	common.RespondSuccess(c, data, "success")
+}
+
+func enforceWidgetOrigin(c *gin.Context, cfg *entity.WidgetAuthConfig) bool {
+	if cfg == nil || !cfg.StrictOriginCheck {
+		return true
+	}
+	rawOrigin := strings.TrimSpace(c.GetHeader("Origin"))
+	if rawOrigin == "" {
+		rawOrigin = strings.TrimSpace(c.GetHeader("Referer"))
+	}
+	allowed, reason := entity.IsOriginAllowed(cfg, rawOrigin)
+	if allowed {
+		return true
+	}
+	common.Respond(c, http.StatusForbidden, common.CodePermissionError, nil, "Widget origin rejected: "+reason)
+	return false
 }

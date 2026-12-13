@@ -85,6 +85,9 @@ func prepareModelUsage(ctx context.Context, usage *common.ModelUsage, info *Mode
 		if usage.SessionID == "" {
 			usage.SessionID = meta.SessionID
 		}
+		if usage.FailoverFromModelID == "" {
+			usage.FailoverFromModelID = meta.FailoverFromModelID
+		}
 	}
 	if usage.AppType == "" {
 		switch modelType {
@@ -123,7 +126,7 @@ func estimateMessagesTokens(messages []Message) int {
 	return total
 }
 
-func finalizeChatUsage(usage *common.ModelUsage, messages []Message, answerText string, cfgUsage *TokenUsage, respUsage *TokenUsage) {
+func finalizeChatUsage(ctx context.Context, usage *common.ModelUsage, messages []Message, answerText string, cfgUsage *TokenUsage, respUsage *TokenUsage) {
 	if usage == nil {
 		return
 	}
@@ -160,6 +163,10 @@ func finalizeChatUsage(usage *common.ModelUsage, messages []Message, answerText 
 		} else {
 			usage.OutputTokens = usage.TotalTokens
 		}
+	}
+	if !usage.BudgetCharged && usage.TotalTokens > 0 {
+		common.ChargeTokens(ctx, usage.TotalTokens)
+		usage.BudgetCharged = true
 	}
 	common.RecordModelUsage(usage)
 }

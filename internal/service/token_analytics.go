@@ -358,17 +358,22 @@ func (s *TokenAnalyticsService) RecordUsageSync(ctx context.Context, db *gorm.DB
 	inPrice, outPrice := s.usageDAO.ResolveUnitPrice(ctx, db, tenantID, providerName, modelName, modelType)
 	inCost, outCost, totalCost := dao.CalculateCostUSD(inTokens, outTokens, inPrice, outPrice)
 
+	failoverFrom := strings.TrimSpace(usage.FailoverFromModelID)
+	if failoverFrom == "" && hasMeta {
+		failoverFrom = strings.TrimSpace(meta.FailoverFromModelID)
+	}
 	logRow := entity.LLMUsageLog{
-		ID:             strings.ReplaceAll(uuid.NewString(), "-", ""),
-		TenantID:       tenantID,
-		UserID:         usage.UserID,
-		AppID:          usage.AppID,
-		AppName:        usage.AppName,
-		AppType:        appType,
-		SessionID:      usage.SessionID,
-		ProviderName:   providerName,
-		InstanceID:     usage.InstanceID,
-		ModelName:      modelName,
+		ID:                  strings.ReplaceAll(uuid.NewString(), "-", ""),
+		TenantID:            tenantID,
+		UserID:              usage.UserID,
+		AppID:               usage.AppID,
+		AppName:             usage.AppName,
+		AppType:             appType,
+		SessionID:           usage.SessionID,
+		ProviderName:        providerName,
+		InstanceID:          usage.InstanceID,
+		FailoverFromModelID: failoverFrom,
+		ModelName:           modelName,
 		ModelType:      modelType,
 		InputTokens:    inTokens,
 		OutputTokens:   outTokens,

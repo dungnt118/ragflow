@@ -1152,6 +1152,7 @@ func validateDSLWidgetAuthConfig(dsl map[string]any) error {
 	authMap := map[string]any{
 		"dynamic_mcp_auth_enabled": normalized.DynamicMCPAuthEnabled,
 		"allowed_parent_origins":   normalized.AllowedParentOrigins,
+		"strict_origin_check":      normalized.StrictOriginCheck,
 	}
 	if normalized.StreamToolNarration != nil {
 		authMap["stream_tool_narration"] = *normalized.StreamToolNarration
@@ -1609,6 +1610,9 @@ func (s *AgentService) PublishAgent(ctx context.Context, canvasID string, req *P
 	if err := validateDSLWidgetAuthConfig(dsl); err != nil {
 		return nil, fmt.Errorf("publish agent %s: %w", canvasID, err)
 	}
+	if originWarn := entity.WidgetOriginWarning(entity.ExtractWidgetAuthConfig(dsl)); originWarn != "" {
+		common.WarnCtx(ctx, "publish agent widget origin advisory: "+originWarn, zap.String("canvas_id", canvasID))
+	}
 	canvasInstance.DSL = dsl
 	canvasInstance.Title = title
 	canvasInstance.Description = description
@@ -1632,6 +1636,7 @@ func (s *AgentService) PublishAgent(ctx context.Context, canvasID string, req *P
 	}); err != nil {
 		return nil, err
 	}
+	DefaultT0Cache().FlushApp(ctx, canvasInstance.EffectiveTenantID(), "agent", canvasID)
 	return row, nil
 }
 
@@ -1793,6 +1798,79 @@ func (s *AgentService) ApplyVersion(ctx context.Context, canvasID, versionID str
 	// The "apply" flag tells UpdateAgent to skip the version write and refresh
 	// only the live draft.
 	return s.UpdateAgent(ctx, canvasID, map[string]interface{}{"dsl": version.DSL, "apply": true})
+}
+
+// RollbackLiveVersion atomically restores a historical version to BOTH the
+// editable draft and the live released pointer (`release=true`) that
+// ?release=true widget/API traffic reads, then flushes the agent T0 cache so
+// rollback takes effect immediately (<5s).
+func (s *AgentService) RollbackLiveVersion(ctx context.Context, canvasID, versionID string) (*entity.UserCanvasVersion, error) {
+	version, err := s.GetVersion(ctx, canvasID, versionID)
+	if err != nil {
+		if errors.Is(err, dao.ErrUserCanvasNotFound) || errors.Is(err, dao.ErrUserCanvasVersionNotFound) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("load agent version: %w: %w", err, ErrAgentStorageError)
+	}
+	if version.DSL == nil {
+		return nil, errors.New("agent version has no DSL to rollback")
+	}
+	canvasInstance, err := s.loadCanvasForUser(ctx, canvasID, permission.OperationUpdate)
+	if err != nil {
+		return nil, err
+	}
+	dsl := dslpkg.NormalizeForCanvas(version.DSL)
+	if err := validateAgentChatModels(ctx, canvasInstance.EffectiveTenantID(), dsl); err != nil {
+		return nil, err
+	}
+	if err := component.ValidateDynamicEntries(dsl); err != nil {
+		return nil, fmt.Errorf("rollback agent %s: %w", canvasID, err)
+	}
+	if err := validateDSLWidgetAuthConfig(dsl); err != nil {
+		return nil, fmt.Errorf("rollback agent %s: %w", canvasID, err)
+	}
+
+	var updated entity.UserCanvasVersion
+	if err := dao.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var maxUpdateTime int64
+		if err := tx.Model(&entity.UserCanvasVersion{}).
+			Select("COALESCE(MAX(update_time), 0)").
+			Where("user_canvas_id = ? AND `release` = ?", canvasID, true).
+			Scan(&maxUpdateTime).Error; err != nil {
+			return err
+		}
+		nowMs := time.Now().UnixMilli()
+		if nowMs <= maxUpdateTime {
+			nowMs = maxUpdateTime + 1
+		}
+		nowTime := time.UnixMilli(nowMs)
+
+		canvasInstance.DSL = dsl
+		canvasInstance.Release = true
+		if err := s.canvasDAO.UpdateTx(ctx, tx, canvasInstance); err != nil {
+			return fmt.Errorf("rollback agent %s: update canvas draft: %w", canvasID, err)
+		}
+		if err := tx.Model(&entity.UserCanvasVersion{}).
+			Where("id = ? AND user_canvas_id = ?", version.ID, canvasID).
+			Updates(map[string]any{
+				"release":     true,
+				"update_time": nowMs,
+				"update_date": nowTime,
+			}).Error; err != nil {
+			return fmt.Errorf("rollback agent %s: promote version %s: %w", canvasID, version.ID, err)
+		}
+		if err := tx.Where("id = ? AND user_canvas_id = ?", version.ID, canvasID).Take(&updated).Error; err != nil {
+			return fmt.Errorf("rollback agent %s: reload version %s: %w", canvasID, version.ID, err)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	DefaultT0Cache().FlushApp(ctx, canvasInstance.EffectiveTenantID(), "agent", canvasID)
+	common.InfoCtx(ctx, "agent live rollback succeeded",
+		zap.String("canvas_id", canvasID),
+		zap.String("version_id", updated.ID))
+	return &updated, nil
 }
 
 // IsIngestionCanvas also checks component ownership because canvas categories are caller supplied.
@@ -2159,6 +2237,8 @@ func (s *AgentService) RunAgent(ctx context.Context, canvasID, sessionID, versio
 		StreamToolNarration: &effectiveNarration,
 		PromptOverlay:       overlayPrompt,
 	})
+	tokenBudget := resolveAgentTokenBudget(dsl)
+	runCtx = common.WithTokenBudget(runCtx, tokenBudget)
 	run := s.buildRunFunc(canvasID, versionRow, dsl)
 
 	root := map[string]any{
@@ -2270,9 +2350,13 @@ func (s *AgentService) RunAgent(ctx context.Context, canvasID, sessionID, versio
 			}
 			releaseRegistration()
 		}()
+		sawWorkflowFinished := false
 		for ev := range inner {
 			if ev.SessionID == "" {
 				ev.SessionID = sessionID
+			}
+			if ev.Type == "workflow_finished" {
+				sawWorkflowFinished = true
 			}
 			select {
 			case out <- ev:
@@ -2281,9 +2365,66 @@ func (s *AgentService) RunAgent(ctx context.Context, canvasID, sessionID, versio
 				// but stop forwarding frames to a disconnected client.
 			}
 		}
+		if errors.Is(context.Cause(runCtx), common.ErrTokenBudget) {
+			common.LogTokenBudget(runCtx)
+			used := common.TokenBudgetUsed(runCtx)
+			limit := common.TokenBudgetLimit(runCtx)
+			if limit <= 0 {
+				limit = tokenBudget
+			}
+			budgetData, _ := json.Marshal(map[string]any{
+				"content":               fmt.Sprintf("Token budget exceeded (%d/%d tokens). Execution stopped safely.", used, limit),
+				"token_budget_exceeded": true,
+				"tokens_used":           used,
+				"token_budget":          limit,
+			})
+			budgetEv := canvas.RunEvent{
+				Type:      "message",
+				Data:      string(budgetData),
+				MessageID: messageID,
+				CreatedAt: time.Now().Unix(),
+				SessionID: sessionID,
+			}
+			select {
+			case out <- budgetEv:
+			case <-ctx.Done():
+			}
+			if !sawWorkflowFinished {
+				finData, _ := json.Marshal(map[string]any{
+					"token_budget_exceeded": true,
+					"tokens_used":           used,
+					"token_budget":          limit,
+				})
+				finEv := canvas.RunEvent{
+					Type:      "workflow_finished",
+					Data:      string(finData),
+					MessageID: messageID,
+					CreatedAt: time.Now().Unix(),
+					SessionID: sessionID,
+				}
+				select {
+				case out <- finEv:
+				case <-ctx.Done():
+				}
+			}
+		}
 	}()
 	registrationHandedOff = true
 	return out, nil
+}
+
+func resolveAgentTokenBudget(dsl map[string]any) int64 {
+	var override int64
+	if len(dsl) > 0 {
+		if n, ok := asInt64(dsl["token_budget"]); ok && n > 0 {
+			override = n
+		} else if globals, ok := dsl["globals"].(map[string]any); ok {
+			if n, ok := asInt64(globals["token_budget"]); ok && n > 0 {
+				override = n
+			}
+		}
+	}
+	return common.ResolveTokenBudget(override)
 }
 
 // runReleasedAgent runs the most recently published version of a canvas.

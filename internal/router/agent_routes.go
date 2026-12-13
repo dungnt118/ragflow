@@ -68,6 +68,7 @@ func RegisterAgentRoutes(g *gin.RouterGroup, h *handler.AgentHandler) {
 	g.PATCH("/:canvas_id/versions/:version_id", h.PatchVersion)
 	g.DELETE("/:canvas_id/versions/:version_id", h.DeleteVersion)
 	g.POST("/:canvas_id/versions/:version_id/apply", h.ApplyVersion)
+	g.POST("/:canvas_id/versions/:version_id/rollback-live", h.RollbackLiveVersion)
 
 	// Sessions.
 	g.GET("/:canvas_id/sessions", h.ListAgentSessions)

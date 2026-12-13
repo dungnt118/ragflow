@@ -125,15 +125,29 @@ func (r *ChatModelRef) failoverRef(ctx context.Context) string {
 	return ref
 }
 
-// Invoke runs one auxiliary chat invocation under the shared gp- group
-// failover orchestration: resolve, invoke, flip the failed member inactive,
-// re-resolve, retry. Non-group references degrade to a single resolve+invoke.
+// Invoke runs one auxiliary chat invocation under group failover (for gp-
+// references) or OSS tenant fallback chain (for non-group references).
 func (r *ChatModelRef) Invoke(ctx context.Context, invoke func(context.Context, *modelModule.ChatModel) error) error {
 	if r == nil {
 		return fmt.Errorf("chat model is not configured")
 	}
-	return dao.InvokeWithGroupFailover(ctx, dao.DB, r.TenantID, entity.ModelTypeChat, r.failoverRef(ctx),
-		r.Resolve, r.Build, invoke, func(m *modelModule.ChatModel) string { return m.ModelID },
+	failRef := r.failoverRef(ctx)
+	if _, isGroup := common.ParseGroupModelRef(failRef); isGroup {
+		return dao.InvokeWithGroupFailover(ctx, dao.DB, r.TenantID, entity.ModelTypeChat, failRef,
+			r.Resolve, r.Build, invoke, func(m *modelModule.ChatModel) string { return m.ModelID },
+			AuxChatFailoverCanRetry)
+	}
+	factory := r.Factory
+	if factory == nil {
+		factory = NewModelFactory()
+	}
+	return InvokeWithOSSFailover(ctx, r.TenantID, entity.ModelTypeChat, failRef,
+		r.Resolve,
+		func(ctx context.Context, backupRef string) (*modelModule.ChatModel, error) {
+			return factory.NewChatModel(permission.WithTenantID(ctx, r.TenantID), backupRef)
+		},
+		invoke,
+		func(m *modelModule.ChatModel) string { return m.ModelID },
 		AuxChatFailoverCanRetry)
 }
 

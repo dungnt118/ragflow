@@ -19,10 +19,31 @@ package common
 import (
 	"context"
 	"errors"
+	"os"
+	"strconv"
+	"strings"
 	"sync/atomic"
 
 	"go.uber.org/zap"
 )
+
+// DefaultAgenticTokenBudget is the default per-run token cap enforced across
+// Agent Canvas and Chat pipelines unless overridden by config or environment.
+const DefaultAgenticTokenBudget int64 = 64_000
+
+// ResolveTokenBudget returns override when positive, otherwise reads
+// RAGFLOW_AGENTIC_TOKEN_BUDGET, falling back to DefaultAgenticTokenBudget.
+func ResolveTokenBudget(override int64) int64 {
+	if override > 0 {
+		return override
+	}
+	if raw := strings.TrimSpace(os.Getenv("RAGFLOW_AGENTIC_TOKEN_BUDGET")); raw != "" {
+		if parsed, err := strconv.ParseInt(raw, 10, 64); err == nil && parsed > 0 {
+			return parsed
+		}
+	}
+	return DefaultAgenticTokenBudget
+}
 
 // ErrTokenBudget is the cancellation cause when a run spends its whole budget.
 // It is a cause rather than a plain context.Canceled so a log reader can tell
@@ -116,6 +137,14 @@ func LogTokenBudget(ctx context.Context) {
 func TokenBudgetUsed(ctx context.Context) int64 {
 	if b := tokenBudgetFrom(ctx); b != nil {
 		return b.used.Load()
+	}
+	return 0
+}
+
+// TokenBudgetLimit reports the configured token ceiling, or 0 when unbudgeted.
+func TokenBudgetLimit(ctx context.Context) int64 {
+	if b := tokenBudgetFrom(ctx); b != nil {
+		return b.limit
 	}
 	return 0
 }

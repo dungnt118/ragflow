@@ -1044,7 +1044,7 @@ func (m *ChatModel) ChatWithMessages(ctx context.Context, messages []Message, co
 		if resp.ReasonContent != nil && *resp.ReasonContent != "" {
 			ans += " " + *resp.ReasonContent
 		}
-		finalizeChatUsage(usage, messages, ans, config.UsageResult, resp.Usage)
+		finalizeChatUsage(ctx, usage, messages, ans, config.UsageResult, resp.Usage)
 	}
 	return resp, err
 }
@@ -1078,7 +1078,7 @@ func (m *ChatModel) ChatStreamlyWithSender(ctx context.Context, messages []Messa
 	}
 	err := m.ModelDriver.ChatStreamlyWithSender(ctx, modelName, messages, m.APIConfig, config, usage, wrappedSender)
 	if err == nil {
-		finalizeChatUsage(usage, messages, streamedBuilder.String(), config.UsageResult, nil)
+		finalizeChatUsage(ctx, usage, messages, streamedBuilder.String(), config.UsageResult, nil)
 	}
 	return err
 }

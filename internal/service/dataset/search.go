@@ -427,18 +427,31 @@ func (d *DatasetService) SearchDatasets(ctx context.Context, req *service.Search
 		if embdRef != "" {
 			embeddingModel, err = modelFactory.NewEmbeddingModel(permission.WithTenantID(ctx, tenantIDs[0]), embdRef)
 			if err != nil {
-				return nil, fmt.Errorf("failed to get embedding model by embd_id: %w", err)
+				for _, backupID := range service.DefaultOSSModelFailover().GetFallbackChain(ctx, tenantIDs[0], entity.ModelTypeEmbedding, embdRef) {
+					if bm, berr := modelFactory.NewEmbeddingModel(permission.WithTenantID(ctx, tenantIDs[0]), backupID); berr == nil && bm != nil {
+						embeddingModel = bm
+						err = nil
+						service.DefaultOSSModelFailover().RecordFailoverEvent(ctx, tenantIDs[0], embdRef, backupID)
+						break
+					}
+				}
+				if err != nil {
+					return nil, fmt.Errorf("failed to get embedding model by embd_id: %w", err)
+				}
 			}
 		}
-		// Get rerank model if rerankID is specified
-		var rerankModel *modelModule.RerankModel
-		if rerankID != "" {
-			rerankModel, err = modelFactory.NewRerankModel(rerankCtx, rerankID)
-			if err != nil {
-				return nil, fmt.Errorf("failed to get rerank model by rerank_id: %w", err)
-			}
+		rerankModel, rerankErr := service.ResolveRerankModelBestEffort(rerankCtx, modelFactory, rerankFailoverTenantID, rerankID)
+		if rerankErr != nil {
+			return nil, fmt.Errorf("failed to get rerank model: %w", rerankErr)
 		}
-		return runRetrieval(ctx, embeddingModel, rerankModel)
+		return service.ExecuteRetrievalWithFailoverAndRerankDegrade(
+			ctx, tenantIDs[0], embdRef, rerankFailoverTenantID, rerankID, modelFactory,
+			embeddingModel, rerankModel,
+			func(rctx context.Context, ref string) (*modelModule.EmbeddingModel, error) {
+				return modelFactory.NewEmbeddingModel(permission.WithTenantID(rctx, tenantIDs[0]), ref)
+			},
+			runRetrieval,
+		)
 	}
 
 	// The retrieval is a read-only pipeline (question embedding, engine

@@ -26,9 +26,10 @@ type LLMUsageLog struct {
 	AppName        string  `gorm:"column:app_name;size:128;not null;default:''" json:"app_name"`
 	AppType        string  `gorm:"column:app_type;size:32;not null;default:'chat';index:idx_llm_usage_app_type" json:"app_type"`
 	SessionID      string  `gorm:"column:session_id;size:64;not null;default:''" json:"session_id"`
-	ProviderName   string  `gorm:"column:provider_name;size:64;not null;index:idx_llm_usage_provider_month,priority:1" json:"provider_name"`
-	InstanceID     string  `gorm:"column:instance_id;size:64;not null;default:''" json:"instance_id"`
-	ModelName      string  `gorm:"column:model_name;size:128;not null;index:idx_llm_usage_model" json:"model_name"`
+	ProviderName        string  `gorm:"column:provider_name;size:64;not null;index:idx_llm_usage_provider_month,priority:1" json:"provider_name"`
+	InstanceID          string  `gorm:"column:instance_id;size:64;not null;default:''" json:"instance_id"`
+	FailoverFromModelID string  `gorm:"column:failover_from_model_id;size:64;not null;default:''" json:"failover_from_model_id,omitempty"`
+	ModelName           string  `gorm:"column:model_name;size:128;not null;index:idx_llm_usage_model" json:"model_name"`
 	ModelType      string  `gorm:"column:model_type;size:32;not null;default:'chat';index:idx_llm_usage_model_type" json:"model_type"`
 	InputTokens    int64   `gorm:"column:input_tokens;not null;default:0" json:"input_tokens"`
 	OutputTokens   int64   `gorm:"column:output_tokens;not null;default:0" json:"output_tokens"`

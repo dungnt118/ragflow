@@ -35,9 +35,10 @@ type ModelUsage struct {
 	AppName        string    `json:"app_name"`
 	AppType        string    `json:"app_type"`
 	SessionID      string    `json:"session_id"`
-	ProviderName   string    `json:"provider_name"`
-	InstanceID     string    `json:"instance_id"`
-	APIKey         string    `json:"api_key"`
+	ProviderName        string    `json:"provider_name"`
+	InstanceID          string    `json:"instance_id"`
+	FailoverFromModelID string    `json:"failover_from_model_id,omitempty"`
+	APIKey              string    `json:"api_key"`
 	ModelName      string    `json:"model_name"`
 	Type           string    `json:"type"`
 	RequestID      string    `json:"request_id"`
@@ -47,9 +48,10 @@ type ModelUsage struct {
 
 	InputTokens  int  `json:"input_tokens"`
 	OutputTokens int  `json:"output_tokens"`
-	TotalTokens  int  `json:"total_tokens"`
-	IsEstimated  bool `json:"is_estimated"`
-	Recorded     bool `json:"-"`
+	TotalTokens   int  `json:"total_tokens"`
+	IsEstimated   bool `json:"is_estimated"`
+	Recorded      bool `json:"-"`
+	BudgetCharged bool `json:"-"`
 }
 
 func (m *ModelUsage) String() string {
@@ -58,12 +60,13 @@ func (m *ModelUsage) String() string {
 
 // ModelUsageMeta carries caller context (tenant, app, session) down to model wrappers.
 type ModelUsageMeta struct {
-	TenantID  string
-	UserID    string
-	AppID     string
-	AppName   string
-	AppType   string // "chat", "agent", "ingestion", "retrieval", "system"
-	SessionID string
+	TenantID            string
+	UserID              string
+	AppID               string
+	AppName             string
+	AppType             string // "chat", "agent", "ingestion", "retrieval", "system"
+	SessionID           string
+	FailoverFromModelID string
 }
 
 type modelUsageMetaKey struct{}
@@ -91,6 +94,9 @@ func WithModelUsageMeta(ctx context.Context, meta ModelUsageMeta) context.Contex
 		}
 		if meta.SessionID == "" {
 			meta.SessionID = prev.SessionID
+		}
+		if meta.FailoverFromModelID == "" {
+			meta.FailoverFromModelID = prev.FailoverFromModelID
 		}
 	}
 	return context.WithValue(ctx, modelUsageMetaKey{}, meta)

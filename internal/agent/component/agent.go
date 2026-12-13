@@ -147,6 +147,7 @@ type AgentParam struct {
 	// memberModelID is the tenant-model ID resolution picked for this
 	// invocation; the failover flip retires exactly it.
 	memberModelID string
+	tenantID      string
 	contextLength int
 }
 
@@ -391,6 +392,9 @@ func (m *roundLimitedChatModel) roundOptions(opts []model.Option) []model.Option
 }
 
 func (m *roundLimitedChatModel) Generate(ctx context.Context, input []*schema.Message, opts ...model.Option) (*schema.Message, error) {
+	if errors.Is(context.Cause(ctx), common.ErrTokenBudget) {
+		return nil, common.ErrTokenBudget
+	}
 	input = m.roundInput(input)
 	input, fitErr := m.fitAnySearchInput(input)
 	if fitErr != nil {
@@ -411,6 +415,9 @@ func (m *roundLimitedChatModel) Generate(ctx context.Context, input []*schema.Me
 }
 
 func (m *roundLimitedChatModel) Stream(ctx context.Context, input []*schema.Message, opts ...model.Option) (*schema.StreamReader[*schema.Message], error) {
+	if errors.Is(context.Cause(ctx), common.ErrTokenBudget) {
+		return nil, common.ErrTokenBudget
+	}
 	input = m.roundInput(input)
 	input, fitErr := m.fitAnySearchInput(input)
 	if fitErr != nil {
@@ -1416,6 +1423,7 @@ func (c *AgentComponent) invokeNow(ctx context.Context, db *gorm.DB, inputs map[
 	if state != nil {
 		tenantID, _ = state.GetSysString("tenant_id")
 	}
+	p.tenantID = tenantID
 	if _, isGroup := common.ParseGroupModelRef(originalModelID); isGroup {
 		p.modelGroup = &agentModelGroup{
 			modelRef: originalModelID,
@@ -1691,11 +1699,62 @@ func buildAgentChatModel(ctx context.Context, p AgentParam) (*models.EinoChatMod
 	apiKey := p.APIKey
 	cfg := &models.APIConfig{ApiKey: &apiKey}
 	cm := models.NewChatModel(d, &modelID, cfg)
+	cm.ModelID = p.memberModelID
 	chatCfg := &models.ChatConfig{
 		TopP:        p.TopP,
 		MaxTokens:   p.MaxTokens,
 		Temperature: p.Temperature,
 		Thinking:    new(p.Thinking == "enabled"),
+	}
+	if p.modelGroup == nil && p.tenantID != "" {
+		primaryTripped, backups := resolveOSSFailoverCandidates(ctx, p.tenantID, p.memberModelID, modelID)
+		if len(backups) > 0 {
+			var untripped []*models.ChatModel
+			var untrippedLabels []string
+			var backupTripped []*models.ChatModel
+			var backupTrippedLabels []string
+			for _, cand := range backups {
+				bd, berr := newChatModelDriver(cand.Driver, cand.BaseURL)
+				if berr != nil || bd == nil {
+					continue
+				}
+				bk := cand.APIKey
+				bName := cand.ModelName
+				bcm := models.NewChatModel(bd, &bName, &models.APIConfig{ApiKey: &bk})
+				bcm.ModelID = cand.ModelID
+				label := bName + " (" + cand.Driver + ")"
+				if cand.Tripped {
+					backupTripped = append(backupTripped, bcm)
+					backupTrippedLabels = append(backupTrippedLabels, label)
+				} else {
+					untripped = append(untripped, bcm)
+					untrippedLabels = append(untrippedLabels, label)
+				}
+			}
+			var chain []*models.ChatModel
+			var labels []string
+			if primaryTripped && len(untripped) > 0 {
+				chain = append(chain, untripped...)
+				labels = append(labels, untrippedLabels...)
+				chain = append(chain, cm)
+				labels = append(labels, modelID)
+			} else {
+				chain = append(chain, cm)
+				labels = append(labels, modelID)
+				chain = append(chain, untripped...)
+				labels = append(labels, untrippedLabels...)
+			}
+			chain = append(chain, backupTripped...)
+			labels = append(labels, backupTrippedLabels...)
+			if len(chain) > 1 {
+				tenantID := p.tenantID
+				if fm, ferr := models.NewFailoverEinoChatModelWithFlip(chain, labels, chatCfg, func(fctx context.Context, failedID string, callErr error) {
+					reportOSSModelFailure(fctx, tenantID, failedID, callErr)
+				}); ferr == nil && fm != nil {
+					return fm, nil
+				}
+			}
+		}
 	}
 	return models.NewEinoChatModel(cm, chatCfg), nil
 }

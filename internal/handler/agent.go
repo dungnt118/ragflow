@@ -793,12 +793,63 @@ func (h *AgentHandler) ApplyVersion(c *gin.Context) {
 	}
 	canvasID := c.Param("canvas_id")
 	versionID := c.Param("version_id")
+	var req struct {
+		PublishLive bool `json:"publish_live"`
+	}
+	if c.Request.ContentLength != 0 {
+		_ = c.ShouldBindJSON(&req)
+	}
+	if req.PublishLive {
+		ver, err := h.agentService.RollbackLiveVersion(c.Request.Context(), canvasID, versionID)
+		if err != nil {
+			ec, em := mapAgentError(err)
+			common.RespondError(c, ec, em)
+			return
+		}
+		common.RespondSuccess(c, gin.H{
+			"canvas_id":     canvasID,
+			"version_id":    ver.ID,
+			"title":         ver.Title,
+			"release":       ver.Release,
+			"update_time":   ver.UpdateTime,
+			"cache_flushed": true,
+		}, "success")
+		return
+	}
 	if err := h.agentService.ApplyVersion(c.Request.Context(), canvasID, versionID); err != nil {
 		ec, em := mapAgentError(err)
 		common.RespondError(c, ec, em)
 		return
 	}
 	common.RespondSuccess(c, nil, "success")
+}
+
+// RollbackLiveVersion POST /api/v1/agents/{canvas_id}/versions/{version_id}/rollback-live
+// Atomically restores version_id to draft + live released pointer and flushes T0 cache.
+func (h *AgentHandler) RollbackLiveVersion(c *gin.Context) {
+	common.StartOperationLog(c, "rollback_live_agent_version")
+	defer common.FinishOperationLog(c)
+
+	if _, code, msg := GetUser(c); code != common.CodeSuccess {
+		common.RespondError(c, code, msg)
+		return
+	}
+	canvasID := c.Param("canvas_id")
+	versionID := c.Param("version_id")
+	ver, err := h.agentService.RollbackLiveVersion(c.Request.Context(), canvasID, versionID)
+	if err != nil {
+		ec, em := mapAgentError(err)
+		common.RespondError(c, ec, em)
+		return
+	}
+	common.RespondSuccess(c, gin.H{
+		"canvas_id":     canvasID,
+		"version_id":    ver.ID,
+		"title":         ver.Title,
+		"release":       ver.Release,
+		"update_time":   ver.UpdateTime,
+		"cache_flushed": true,
+	}, "success")
 }
 
 // --- PR2: missing routes wired up to the existing service layer ---

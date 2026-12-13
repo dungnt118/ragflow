@@ -39,6 +39,7 @@ var ErrInvalidWidgetAuthConfig = errors.New("invalid widget_auth_config")
 type WidgetAuthConfig struct {
 	DynamicMCPAuthEnabled bool     `json:"dynamic_mcp_auth_enabled"`
 	AllowedParentOrigins  []string `json:"allowed_parent_origins"`
+	StrictOriginCheck     bool     `json:"strict_origin_check,omitempty"`
 	StreamToolNarration   *bool    `json:"stream_tool_narration,omitempty"`
 	ToolNarrationPrompt   string   `json:"tool_narration_prompt,omitempty"`
 }
@@ -126,6 +127,9 @@ func ValidateWidgetAuthConfig(cfg *WidgetAuthConfig) (*WidgetAuthConfig, error) 
 	if hasWildcard {
 		normalized = []string{}
 	}
+	if cfg.StrictOriginCheck && len(normalized) == 0 {
+		return nil, fmt.Errorf("%w: strict_origin_check requires at least one explicit allowed_parent_origins entry", ErrInvalidWidgetAuthConfig)
+	}
 	trimmedPrompt := strings.TrimSpace(cfg.ToolNarrationPrompt)
 	if utf8.RuneCountInString(trimmedPrompt) > MaxToolNarrationPromptLength {
 		return nil, fmt.Errorf("%w: tool_narration_prompt exceeds %d characters", ErrInvalidWidgetAuthConfig, MaxToolNarrationPromptLength)
@@ -138,6 +142,7 @@ func ValidateWidgetAuthConfig(cfg *WidgetAuthConfig) (*WidgetAuthConfig, error) 
 	return &WidgetAuthConfig{
 		DynamicMCPAuthEnabled: cfg.DynamicMCPAuthEnabled,
 		AllowedParentOrigins:  normalized,
+		StrictOriginCheck:     cfg.StrictOriginCheck,
 		StreamToolNarration:   streamCopy,
 		ToolNarrationPrompt:   trimmedPrompt,
 	}, nil
@@ -158,9 +163,67 @@ func SanitizePublicWidgetAuthConfig(cfg *WidgetAuthConfig) *WidgetAuthConfig {
 	return &WidgetAuthConfig{
 		DynamicMCPAuthEnabled: validated.DynamicMCPAuthEnabled,
 		AllowedParentOrigins:  validated.AllowedParentOrigins,
+		StrictOriginCheck:     validated.StrictOriginCheck,
 		StreamToolNarration:   &effectiveNarration,
 		ToolNarrationPrompt:   "",
 	}
+}
+
+// WidgetOriginWarning returns an advisory warning when AllowedParentOrigins is
+// unset/wildcard so publish UIs can alert operators to configure an allowlist.
+func WidgetOriginWarning(cfg *WidgetAuthConfig) string {
+	if cfg == nil || len(cfg.AllowedParentOrigins) == 0 {
+		return "allowed_parent_origins is empty (wildcard '*'): consider adding explicit origins and enabling strict_origin_check before production widget embed."
+	}
+	return ""
+}
+
+// IsOriginAllowed enforces StrictOriginCheck against AllowedParentOrigins.
+// Accepts raw Origin or Referer URLs and extracts scheme://host[:port].
+func IsOriginAllowed(cfg *WidgetAuthConfig, rawOrigin string) (bool, string) {
+	if cfg == nil || !cfg.StrictOriginCheck {
+		return true, ""
+	}
+	if len(cfg.AllowedParentOrigins) == 0 {
+		return false, "strict_origin_check enabled with empty allowed_parent_origins"
+	}
+	trimmed := strings.TrimSpace(rawOrigin)
+	if trimmed == "" {
+		return false, "missing Origin/Referer header"
+	}
+	origin, err := extractNormalizedOrigin(trimmed)
+	if err != nil {
+		return false, err.Error()
+	}
+	for _, allowed := range cfg.AllowedParentOrigins {
+		if strings.EqualFold(strings.TrimSpace(allowed), origin) {
+			return true, ""
+		}
+	}
+	return false, fmt.Sprintf("origin %q is not in allowed_parent_origins", origin)
+}
+
+func extractNormalizedOrigin(raw string) (string, error) {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed == nil {
+		return "", fmt.Errorf("malformed origin %q", raw)
+	}
+	scheme := strings.ToLower(parsed.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return "", fmt.Errorf("origin %q must use http:// or https://", raw)
+	}
+	if parsed.User != nil {
+		return "", fmt.Errorf("origin %q must not contain credentials", raw)
+	}
+	host := strings.TrimSpace(parsed.Hostname())
+	if host == "" {
+		return "", fmt.Errorf("origin %q missing host", raw)
+	}
+	port := parsed.Port()
+	if port != "" {
+		return fmt.Sprintf("%s://%s:%s", scheme, strings.ToLower(host), port), nil
+	}
+	return fmt.Sprintf("%s://%s", scheme, strings.ToLower(host)), nil
 }
 
 func normalizeStrictOrigin(raw string) (string, error) {

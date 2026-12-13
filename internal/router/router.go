@@ -343,6 +343,8 @@ func (r *Router) Setup(engine *gin.Engine) {
 			{
 				datasets.GET("", r.datasetsHandler.ListDatasets)
 				datasets.GET("/tags/aggregation", r.datasetsHandler.AggregateTags)
+				datasets.GET("/embd-migration/inspect", r.datasetsHandler.InspectLegacyEmbdIDs)
+				datasets.POST("/embd-migration/apply", r.datasetsHandler.ApplyLegacyEmbdMigration)
 				datasets.GET("/:dataset_id", r.datasetsHandler.GetDataset)
 				datasets.PUT("/:dataset_id", r.datasetsHandler.UpdateDataset)
 				datasets.GET("/:dataset_id/graph", r.datasetsHandler.GetKnowledgeGraph)
@@ -543,6 +545,10 @@ func (r *Router) Setup(engine *gin.Engine) {
 				model.GET("/default", r.tenantHandler.GetDefaultModels)
 				model.PATCH("/default", r.tenantHandler.SetDefaultModels)
 
+				model.GET("/failover", r.tenantHandler.GetModelFailover)
+				model.PUT("/failover", r.tenantHandler.UpdateModelFailover)
+				model.POST("/failover/reset", r.tenantHandler.ResetModelFailover)
+
 				model.POST("/groups", r.providerHandler.CreateModelGroup)                // CREATE MODEL GROUP
 				model.GET("/groups", r.providerHandler.ListModelGroups)                  // LIST MODEL GROUPS
 				model.GET("/groups/:group_id", r.providerHandler.ShowModelGroup)         // SHOW MODEL GROUP
@@ -555,6 +561,12 @@ func (r *Router) Setup(engine *gin.Engine) {
 			{
 				allModels.GET("", r.modelHandler.ListAllModels)
 				allModels.GET("/:model_name", r.modelHandler.ShowModel)
+			}
+
+			t0Cache := v1.Group("/cache/t0")
+			{
+				t0Cache.GET("/stats", r.tenantHandler.GetT0CacheStats)
+				t0Cache.POST("/flush", r.tenantHandler.FlushT0Cache)
 			}
 
 			// Agent routes

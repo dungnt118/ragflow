@@ -502,13 +502,39 @@ func (s *ChunkService) RetrievalTest(ctx context.Context, req *service.Retrieval
 	if failoverType == 0 {
 		embeddingModel, resolveErr := resolveEmbedding(ctx)
 		if resolveErr != nil {
-			return nil, resolveErr
+			backups := service.DefaultOSSModelFailover().GetFallbackChain(ctx, tenantIDs[0], entity.ModelTypeEmbedding, embdRef)
+			var backupErr error
+			for _, backupID := range backups {
+				if bm, berr := modelFactory.NewEmbeddingModel(permission.WithTenantID(ctx, tenantIDs[0]), backupID); berr == nil && bm != nil {
+					embeddingModel = bm
+					resolveErr = nil
+					service.DefaultOSSModelFailover().RecordFailoverEvent(ctx, tenantIDs[0], embdRef, backupID)
+					break
+				} else {
+					backupErr = berr
+				}
+			}
+			_ = backupErr
+			if resolveErr != nil {
+				return nil, resolveErr
+			}
 		}
-		rerankModel, resolveErr := resolveRerank(ctx)
-		if resolveErr != nil {
-			return nil, resolveErr
+		rerankCallCtx := permission.WithTenantID(ctx, rerankTenantID)
+		if usesSavedRerank && rerankTenantID != "" {
+			rerankCallCtx = permission.WithIdentity(ctx, permission.UserIDFromContext(ctx), rerankTenantID)
 		}
-		return runRetrieval(ctx, embeddingModel, rerankModel)
+		rerankModel, rerankErr := service.ResolveRerankModelBestEffort(rerankCallCtx, modelFactory, rerankTenantID, rerankRef)
+		if rerankErr != nil {
+			return nil, fmt.Errorf("failed to get rerank model by %s: %w", rerankField, rerankErr)
+		}
+		return service.ExecuteRetrievalWithFailoverAndRerankDegrade(
+			ctx, tenantIDs[0], embdRef, rerankTenantID, rerankRef, modelFactory,
+			embeddingModel, rerankModel,
+			func(rctx context.Context, ref string) (*models.EmbeddingModel, error) {
+				return modelFactory.NewEmbeddingModel(permission.WithTenantID(rctx, tenantIDs[0]), ref)
+			},
+			runRetrieval,
+		)
 	}
 
 	// The retrieval is a read-only pipeline (question embedding, engine

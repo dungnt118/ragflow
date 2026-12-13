@@ -58,6 +58,9 @@ func HandleNonStreamingResponse(ctx context.Context, body []byte, modelUsage *co
 		// handler rather than in the agentic loop: the token count only exists
 		// here.
 		common.ChargeTokens(ctx, usage.TotalTokens)
+		if modelUsage != nil {
+			modelUsage.BudgetCharged = true
+		}
 		recordResponseUsage(modelUsage, extractRequestID(result), usage, "chat")
 		if chatConfig != nil {
 			chatConfig.UsageResult = usage

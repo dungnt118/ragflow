@@ -988,64 +988,78 @@ func (c *kcChatInvoker) Chat(ctx context.Context, req kc.ChatRequest) (*kc.ChatR
 	// member-health 401/402/403) fails identically on any member, so it
 	// must not flip one — hence the shared failover canRetry predicate.
 	var resp *models.ChatResponse
-	err := dao.InvokeWithGroupFailover(ctx, c.db, c.tenantID, entity.ModelTypeChat, llmID,
-		func(ctx context.Context) (*models.ChatModel, error) {
-			chatModel, rerr := c.factory.NewChatModel(permission.WithTenantID(ctx, c.tenantID), llmID)
-			if rerr != nil {
-				if !req.DisableRetry {
-					runtime.ReportProgressMessage(ctx, "Compiler", "[ERROR] LLM call failed: "+kc.CompactError(rerr))
-				}
-				return nil, rerr
+	resolvePrimary := func(ctx context.Context) (*models.ChatModel, error) {
+		chatModel, rerr := c.factory.NewChatModel(permission.WithTenantID(ctx, c.tenantID), llmID)
+		if rerr != nil {
+			if !req.DisableRetry {
+				runtime.ReportProgressMessage(ctx, "Compiler", "[ERROR] LLM call failed: "+kc.CompactError(rerr))
 			}
-			return chatModel, nil
-		}, nil,
-		func(ctx context.Context, chatModel *models.ChatModel) error {
-			// Retry transient transport/provider failures (HTTP timeout, reset,
-			// connection refused, 5xx, 429) with exponential backoff. A single
-			// external-LLM hiccup must not abort the whole knowledge compile — the reply
-			// is never cached, so each attempt issues a fresh request. Permanent
-			// configuration/model errors (auth, unknown model) are not retried.
-			failureReporter := kc.RetryFailureReporter{}
-			attempt := 0
-			call := func() error {
-				attempt++
-				// Bound each attempt so a stalled LLM provider eventually releases its
-				// compile sub-batch. Knowledge compilation prompts can be large and some
-				// providers legitimately need several minutes to return a response.
-				attemptCtx, cancel := context.WithTimeout(ctx, kcChatAttemptTimeout)
-				defer cancel()
-				r, err := func() (*models.ChatResponse, error) {
-					finishIO := runtime.TrackIO(ctx, "Compiler", "LLM call", "")
-					defer finishIO()
-					return chatModel.ChatWithMessages(attemptCtx, msgs, config, nil)
-				}()
-				if err != nil {
-					if !req.DisableRetry {
-						final := !appcommon.IsTransientError(err) || attempt > kcChatRetryMax
-						delay := kcChatRetryDelay
-						if final {
-							delay = 0
-						}
-						if message, ok := failureReporter.FailureMessage(attempt, kcChatRetryMax+1, delay, err, final); ok {
-							runtime.ReportProgressMessage(ctx, "Compiler", message)
-						}
-					}
-					return err
-				}
-				resp = r
+			return nil, rerr
+		}
+		return chatModel, nil
+	}
+	attemptCall := func(ctx context.Context, chatModel *models.ChatModel) error {
+		// Retry transient transport/provider failures (HTTP timeout, reset,
+		// connection refused, 5xx, 429) with exponential backoff. A single
+		// external-LLM hiccup must not abort the whole knowledge compile — the reply
+		// is never cached, so each attempt issues a fresh request. Permanent
+		// configuration/model errors (auth, unknown model) are not retried.
+		failureReporter := kc.RetryFailureReporter{}
+		attempt := 0
+		call := func() error {
+			attempt++
+			// Bound each attempt so a stalled LLM provider eventually releases its
+			// compile sub-batch. Knowledge compilation prompts can be large and some
+			// providers legitimately need several minutes to return a response.
+			attemptCtx, cancel := context.WithTimeout(ctx, kcChatAttemptTimeout)
+			defer cancel()
+			r, err := func() (*models.ChatResponse, error) {
+				finishIO := runtime.TrackIO(ctx, "Compiler", "LLM call", "")
+				defer finishIO()
+				return chatModel.ChatWithMessages(attemptCtx, msgs, config, nil)
+			}()
+			if err != nil {
 				if !req.DisableRetry {
-					if message, ok := failureReporter.RecoveryMessage(attempt); ok {
+					final := !appcommon.IsTransientError(err) || attempt > kcChatRetryMax
+					delay := kcChatRetryDelay
+					if final {
+						delay = 0
+					}
+					if message, ok := failureReporter.FailureMessage(attempt, kcChatRetryMax+1, delay, err, final); ok {
 						runtime.ReportProgressMessage(ctx, "Compiler", message)
 					}
 				}
-				return nil
+				return err
 			}
-			if req.DisableRetry {
-				return call()
+			resp = r
+			if !req.DisableRetry {
+				if message, ok := failureReporter.RecoveryMessage(attempt); ok {
+					runtime.ReportProgressMessage(ctx, "Compiler", message)
+				}
 			}
-			return appcommon.RetryWithBackoff(ctx, kcChatRetryMax, kcChatRetryDelay, call, appcommon.IsTransientError)
-		}, func(m *models.ChatModel) string { return m.ModelID },
-		service.AuxChatFailoverCanRetry)
+			return nil
+		}
+		if req.DisableRetry {
+			return call()
+		}
+		return appcommon.RetryWithBackoff(ctx, kcChatRetryMax, kcChatRetryDelay, call, appcommon.IsTransientError)
+	}
+	var err error
+	if _, isGroup := appcommon.ParseGroupModelRef(llmID); isGroup {
+		err = dao.InvokeWithGroupFailover(ctx, c.db, c.tenantID, entity.ModelTypeChat, llmID,
+			resolvePrimary, nil, attemptCall,
+			func(m *models.ChatModel) string { return m.ModelID },
+			service.AuxChatFailoverCanRetry)
+	} else {
+		err = service.InvokeWithOSSFailover(ctx, c.tenantID, entity.ModelTypeChat, llmID,
+			resolvePrimary,
+			func(ctx context.Context, backupRef string) (*models.ChatModel, error) {
+				return c.factory.NewChatModel(permission.WithTenantID(ctx, c.tenantID), backupRef)
+			},
+			attemptCall,
+			func(m *models.ChatModel) string { return m.ModelID },
+			service.AuxChatFailoverCanRetry)
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -354,6 +354,7 @@ func (s *ChatPipelineService) AsyncChat(
 			SessionID: sessionID,
 		})
 	}
+	ctx = common.WithTokenBudget(ctx, resolveChatTokenBudget(chat))
 
 	// === Phase 1: Entry Validation ===
 	// Guard: messages must be non-empty and the last role must be "user".
@@ -481,9 +482,17 @@ func (s *ChatPipelineService) AsyncChat(
 		timer := common.NewTimer()
 		timer.Start()
 
+		var t0Key string
 		sendResult := func(res AsyncChatResult) bool {
 			if ctx.Err() != nil {
 				return false
+			}
+			if t0Key != "" && res.Final && strings.TrimSpace(res.Answer) != "" && !strings.HasPrefix(res.Answer, "**ERROR**") {
+				DefaultT0Cache().Set(ctx, t0Key, T0CacheEntry{
+					Answer:    res.Answer,
+					Reference: res.Reference,
+					CreatedAt: res.CreatedAt,
+				}, 0)
 			}
 			select {
 			case out <- res:
@@ -809,6 +818,37 @@ func (s *ChatPipelineService) AsyncChat(
 		}
 		promptConfig["system"] = systemPrompt
 
+		if t0Eligible(ctx, chat, messages, kwargs, useWebSearch, attachments, hasImageAttachments, chatModel) && len(questions) > 0 {
+			candidateKey := buildChatT0CacheKey(ctx, chat, kbs, docIDs, kwargs, promptConfig, quote, userID, questions[len(questions)-1])
+			if cached, hit := DefaultT0Cache().Get(ctx, chat.TenantID, candidateKey); hit {
+				common.Info("t0 cache hit",
+					zap.String("tenant_id", chat.TenantID),
+					zap.String("chat_id", chat.ID))
+				refCopy := cached.Reference
+				if refCopy == nil {
+					refCopy = map[string]interface{}{}
+				}
+				if stream {
+					if !sendResult(AsyncChatResult{
+						Answer:    cached.Answer,
+						Reference: map[string]interface{}{},
+						CreatedAt: float64(time.Now().Unix()),
+						Final:     false,
+					}) {
+						return
+					}
+				}
+				sendResult(AsyncChatResult{
+					Answer:    cached.Answer,
+					Reference: refCopy,
+					CreatedAt: float64(time.Now().Unix()),
+					Final:     true,
+				})
+				return
+			}
+			t0Key = candidateKey
+		}
+
 		common.Debug("Prompt parameters",
 			zap.Strings("doc_ids", docIDs),
 			zap.Strings("param_keys", paramKeys),
@@ -1005,7 +1045,18 @@ func (s *ChatPipelineService) AsyncChat(
 					failoverType, failoverRef := nlp.RetrievalFailoverTarget(embdRef, chat.RerankID)
 
 					if failoverType == 0 {
-						result, retErr := runRetrieval(ctx, embModel, rerankModel)
+						embTenantID := chat.TenantID
+						if len(kbs) > 0 && strings.TrimSpace(kbs[0].TenantID) != "" {
+							embTenantID = kbs[0].TenantID
+						}
+						result, retErr := ExecuteRetrievalWithFailoverAndRerankDegrade(
+							ctx, embTenantID, embdRef, chat.TenantID, chat.RerankID, s.ModelFactory,
+							embModel, rerankModel,
+							func(rctx context.Context, ref string) (*modelModule.EmbeddingModel, error) {
+								return s.ModelFactory.NewEmbeddingModel(permission.WithTenantID(rctx, embTenantID), ref)
+							},
+							runRetrieval,
+						)
 						if retErr != nil {
 							resetResult()
 							err = retErr
@@ -1591,26 +1642,49 @@ func (s *ChatPipelineService) AsyncChat(
 			// its current member inactive and retries once on the next
 			// member. Once deltas have streamed the answer cannot be replayed
 			// on another model, so the error surfaces as-is.
-			driverErr = dao.InvokeWithGroupFailover(ctx, dao.DB, chat.TenantID, entity.ModelTypeChat, chat.LLMID,
-				func(context.Context) (*modelModule.ChatModel, error) { return chatDriver, nil },
-				func(ctx context.Context) (*modelModule.ChatModel, error) {
-					fresh, rerr := s.ModelFactory.NewChatModel(permission.WithTenantID(ctx, chat.TenantID), chat.LLMID)
-					if rerr == nil {
-						rebindToolcallSession(fresh, kwargs)
-					}
-					return fresh, rerr
-				},
-				func(ctx context.Context, model *modelModule.ChatModel) error {
-					fullAnswer = ""
-					thinkState = &ThinkStreamState{}
-					if model.ToolConfig != nil {
-						_, err := model.ChatStreamlyWithTools(ctx, prompt+prompt4citation, chatMessages, chatCfg, onToolDelta)
-						return err
-					}
-					return model.ChatStreamlyWithSender(ctx, chatMessages, chatCfg, nil, onDelta)
-				},
-				func(m *modelModule.ChatModel) string { return m.ModelID },
-				func(error) bool { return fullAnswer == "" })
+			if _, isGroup := common.ParseGroupModelRef(chat.LLMID); isGroup {
+				driverErr = dao.InvokeWithGroupFailover(ctx, dao.DB, chat.TenantID, entity.ModelTypeChat, chat.LLMID,
+					func(context.Context) (*modelModule.ChatModel, error) { return chatDriver, nil },
+					func(ctx context.Context) (*modelModule.ChatModel, error) {
+						fresh, rerr := s.ModelFactory.NewChatModel(permission.WithTenantID(ctx, chat.TenantID), chat.LLMID)
+						if rerr == nil {
+							rebindToolcallSession(fresh, kwargs)
+						}
+						return fresh, rerr
+					},
+					func(ctx context.Context, model *modelModule.ChatModel) error {
+						fullAnswer = ""
+						thinkState = &ThinkStreamState{}
+						if model.ToolConfig != nil {
+							_, err := model.ChatStreamlyWithTools(ctx, prompt+prompt4citation, chatMessages, chatCfg, onToolDelta)
+							return err
+						}
+						return model.ChatStreamlyWithSender(ctx, chatMessages, chatCfg, nil, onDelta)
+					},
+					func(m *modelModule.ChatModel) string { return m.ModelID },
+					func(error) bool { return fullAnswer == "" })
+			} else {
+				driverErr = InvokeWithOSSFailover(ctx, chat.TenantID, entity.ModelTypeChat, chat.LLMID,
+					func(context.Context) (*modelModule.ChatModel, error) { return chatDriver, nil },
+					func(ctx context.Context, backupRef string) (*modelModule.ChatModel, error) {
+						fresh, rerr := s.ModelFactory.NewChatModel(permission.WithTenantID(ctx, chat.TenantID), backupRef)
+						if rerr == nil {
+							rebindToolcallSession(fresh, kwargs)
+						}
+						return fresh, rerr
+					},
+					func(ctx context.Context, model *modelModule.ChatModel) error {
+						fullAnswer = ""
+						thinkState = &ThinkStreamState{}
+						if model.ToolConfig != nil {
+							_, err := model.ChatStreamlyWithTools(ctx, prompt+prompt4citation, chatMessages, chatCfg, onToolDelta)
+							return err
+						}
+						return model.ChatStreamlyWithSender(ctx, chatMessages, chatCfg, nil, onDelta)
+					},
+					func(m *modelModule.ChatModel) string { return m.ModelID },
+					func(error) bool { return fullAnswer == "" })
+			}
 			if driverErr != nil {
 				if ctx.Err() != nil {
 					return
@@ -1684,32 +1758,49 @@ func (s *ChatPipelineService) AsyncChat(
 			// Non-streaming: get the answer synchronously, with gp- group
 			// failover (flip + re-resolve + retry once on invocation error).
 			var answer string
-			err := dao.InvokeWithGroupFailover(ctx, dao.DB, chat.TenantID, entity.ModelTypeChat, chat.LLMID,
-				func(context.Context) (*modelModule.ChatModel, error) { return chatDriver, nil },
-				func(ctx context.Context) (*modelModule.ChatModel, error) {
-					fresh, rerr := s.ModelFactory.NewChatModel(permission.WithTenantID(ctx, chat.TenantID), chat.LLMID)
-					if rerr == nil {
-						rebindToolcallSession(fresh, kwargs)
-					}
-					return fresh, rerr
-				},
-				func(ctx context.Context, model *modelModule.ChatModel) error {
-					if model.ToolConfig != nil {
-						a, _, callErr := model.ChatWithTools(ctx, prompt+prompt4citation, chatMessages, chatCfg)
-						answer = a
-						return callErr
-					}
-					resp, callErr := model.ChatWithMessages(ctx, chatMessages, chatCfg, nil)
-					if callErr != nil {
-						return callErr
-					}
-					if resp != nil && resp.Answer != nil {
-						answer = *resp.Answer
-					}
-					return nil
-				},
-				func(m *modelModule.ChatModel) string { return m.ModelID },
-				nil)
+			invokeSyncChat := func(ctx context.Context, model *modelModule.ChatModel) error {
+				if model.ToolConfig != nil {
+					a, _, callErr := model.ChatWithTools(ctx, prompt+prompt4citation, chatMessages, chatCfg)
+					answer = a
+					return callErr
+				}
+				resp, callErr := model.ChatWithMessages(ctx, chatMessages, chatCfg, nil)
+				if callErr != nil {
+					return callErr
+				}
+				if resp != nil && resp.Answer != nil {
+					answer = *resp.Answer
+				}
+				return nil
+			}
+			var err error
+			if _, isGroup := common.ParseGroupModelRef(chat.LLMID); isGroup {
+				err = dao.InvokeWithGroupFailover(ctx, dao.DB, chat.TenantID, entity.ModelTypeChat, chat.LLMID,
+					func(context.Context) (*modelModule.ChatModel, error) { return chatDriver, nil },
+					func(ctx context.Context) (*modelModule.ChatModel, error) {
+						fresh, rerr := s.ModelFactory.NewChatModel(permission.WithTenantID(ctx, chat.TenantID), chat.LLMID)
+						if rerr == nil {
+							rebindToolcallSession(fresh, kwargs)
+						}
+						return fresh, rerr
+					},
+					invokeSyncChat,
+					func(m *modelModule.ChatModel) string { return m.ModelID },
+					nil)
+			} else {
+				err = InvokeWithOSSFailover(ctx, chat.TenantID, entity.ModelTypeChat, chat.LLMID,
+					func(context.Context) (*modelModule.ChatModel, error) { return chatDriver, nil },
+					func(ctx context.Context, backupRef string) (*modelModule.ChatModel, error) {
+						fresh, rerr := s.ModelFactory.NewChatModel(permission.WithTenantID(ctx, chat.TenantID), backupRef)
+						if rerr == nil {
+							rebindToolcallSession(fresh, kwargs)
+						}
+						return fresh, rerr
+					},
+					invokeSyncChat,
+					func(m *modelModule.ChatModel) string { return m.ModelID },
+					nil)
+			}
 			timer.Exit(common.PhaseGenerateAnswer)
 
 			if err != nil {
@@ -2036,18 +2127,34 @@ func (s *ChatPipelineService) AsyncChatSolo(
 			// and retries once on the next member. Once deltas have streamed
 			// the answer cannot be replayed on another model, so the error
 			// surfaces as-is.
-			driverErr := dao.InvokeWithGroupFailover(ctx, dao.DB, chat.TenantID, entity.ModelTypeChat, chat.LLMID,
-				func(context.Context) (*modelModule.ChatModel, error) { return chatModel, nil },
-				func(ctx context.Context) (*modelModule.ChatModel, error) {
-					return s.ModelFactory.NewChatModel(modelCtx, chat.LLMID)
-				},
-				func(ctx context.Context, model *modelModule.ChatModel) error {
-					thinkState = &ThinkStreamState{}
-					fullAnswer = ""
-					return model.ChatStreamlyWithSender(ctx, chatMessages, chatCfg, nil, onDelta)
-				},
-				func(m *modelModule.ChatModel) string { return m.ModelID },
-				func(error) bool { return fullAnswer == "" })
+			var driverErr error
+			if _, isGroup := common.ParseGroupModelRef(chat.LLMID); isGroup {
+				driverErr = dao.InvokeWithGroupFailover(ctx, dao.DB, chat.TenantID, entity.ModelTypeChat, chat.LLMID,
+					func(context.Context) (*modelModule.ChatModel, error) { return chatModel, nil },
+					func(ctx context.Context) (*modelModule.ChatModel, error) {
+						return s.ModelFactory.NewChatModel(modelCtx, chat.LLMID)
+					},
+					func(ctx context.Context, model *modelModule.ChatModel) error {
+						thinkState = &ThinkStreamState{}
+						fullAnswer = ""
+						return model.ChatStreamlyWithSender(ctx, chatMessages, chatCfg, nil, onDelta)
+					},
+					func(m *modelModule.ChatModel) string { return m.ModelID },
+					func(error) bool { return fullAnswer == "" })
+			} else {
+				driverErr = InvokeWithOSSFailover(ctx, chat.TenantID, entity.ModelTypeChat, chat.LLMID,
+					func(context.Context) (*modelModule.ChatModel, error) { return chatModel, nil },
+					func(ctx context.Context, backupRef string) (*modelModule.ChatModel, error) {
+						return s.ModelFactory.NewChatModel(permission.WithTenantID(ctx, chat.TenantID), backupRef)
+					},
+					func(ctx context.Context, model *modelModule.ChatModel) error {
+						thinkState = &ThinkStreamState{}
+						fullAnswer = ""
+						return model.ChatStreamlyWithSender(ctx, chatMessages, chatCfg, nil, onDelta)
+					},
+					func(m *modelModule.ChatModel) string { return m.ModelID },
+					func(error) bool { return fullAnswer == "" })
+			}
 			if driverErr != nil {
 				if ctx.Err() != nil {
 					return
@@ -2119,23 +2226,36 @@ func (s *ChatPipelineService) AsyncChatSolo(
 			// re-resolve + retry once on invocation error).
 			chatCfg := BuildChatConfig(chat, config)
 			var resp *modelModule.ChatResponse
-			err := dao.InvokeWithGroupFailover(ctx, dao.DB, chat.TenantID, entity.ModelTypeChat, chat.LLMID,
-				func(context.Context) (*modelModule.ChatModel, error) { return chatModel, nil },
-				func(ctx context.Context) (*modelModule.ChatModel, error) {
-					return s.ModelFactory.NewChatModel(modelCtx, chat.LLMID)
-				},
-				func(ctx context.Context, model *modelModule.ChatModel) error {
-					timer.Enter(common.PhaseGenerateAnswer)
-					r, callErr := model.ChatWithMessages(ctx, chatMessages, chatCfg, nil)
-					timer.Exit(common.PhaseGenerateAnswer)
-					if callErr != nil {
-						return callErr
-					}
-					resp = r
-					return nil
-				},
-				func(m *modelModule.ChatModel) string { return m.ModelID },
-				nil)
+			invokeSoloSync := func(ctx context.Context, model *modelModule.ChatModel) error {
+				timer.Enter(common.PhaseGenerateAnswer)
+				r, callErr := model.ChatWithMessages(ctx, chatMessages, chatCfg, nil)
+				timer.Exit(common.PhaseGenerateAnswer)
+				if callErr != nil {
+					return callErr
+				}
+				resp = r
+				return nil
+			}
+			var err error
+			if _, isGroup := common.ParseGroupModelRef(chat.LLMID); isGroup {
+				err = dao.InvokeWithGroupFailover(ctx, dao.DB, chat.TenantID, entity.ModelTypeChat, chat.LLMID,
+					func(context.Context) (*modelModule.ChatModel, error) { return chatModel, nil },
+					func(ctx context.Context) (*modelModule.ChatModel, error) {
+						return s.ModelFactory.NewChatModel(modelCtx, chat.LLMID)
+					},
+					invokeSoloSync,
+					func(m *modelModule.ChatModel) string { return m.ModelID },
+					nil)
+			} else {
+				err = InvokeWithOSSFailover(ctx, chat.TenantID, entity.ModelTypeChat, chat.LLMID,
+					func(context.Context) (*modelModule.ChatModel, error) { return chatModel, nil },
+					func(ctx context.Context, backupRef string) (*modelModule.ChatModel, error) {
+						return s.ModelFactory.NewChatModel(permission.WithTenantID(ctx, chat.TenantID), backupRef)
+					},
+					invokeSoloSync,
+					func(m *modelModule.ChatModel) string { return m.ModelID },
+					nil)
+			}
 			if err != nil {
 				sendResult(AsyncChatResult{
 					Answer: fmt.Sprintf("**ERROR**: %s", err.Error()),
@@ -2526,16 +2646,7 @@ func (s *ChatPipelineService) getModels(ctx context.Context, chat *entity.Chat) 
 	// Rerank model.
 	var rerankModel *modelModule.RerankModel
 	if chat.RerankID != "" {
-		m, rerr := s.ModelFactory.NewRerankModel(modelCtx, chat.RerankID)
-		if rerr != nil {
-			// A gp- group reference with no usable member (or a broken model
-			// configuration) must not degrade silently to "no rerank" — the
-			// dialog would return unranked results with no trace of why.
-			common.Warn("Failed to get rerank model; continuing without rerank",
-				zap.String("rerankID", chat.RerankID), zap.Error(rerr))
-		} else {
-			rerankModel = m
-		}
+		rerankModel, _ = ResolveRerankModelBestEffort(modelCtx, s.ModelFactory, chat.TenantID, chat.RerankID)
 	}
 
 	// TTS model.
@@ -5738,4 +5849,122 @@ func resolveReasoningLevel(kwargs map[string]interface{}, promptConfig map[strin
 		}
 	}
 	return 0
+}
+
+func resolveChatTokenBudget(chat *entity.Chat) int64 {
+	var override int64
+	if chat != nil && chat.PromptConfig != nil {
+		if n, ok := asInt64(chat.PromptConfig["token_budget"]); ok && n > 0 {
+			override = n
+		}
+	}
+	return common.ResolveTokenBudget(override)
+}
+
+func t0Eligible(
+	ctx context.Context,
+	chat *entity.Chat,
+	messages []map[string]interface{},
+	kwargs map[string]interface{},
+	useWebSearch bool,
+	attachments string,
+	hasImageAttachments bool,
+	chatModel *modelModule.ChatModel,
+) bool {
+	if !DefaultT0Cache().Enabled() || chat == nil || strings.TrimSpace(chat.ID) == "" {
+		return false
+	}
+	if len(messages) != 1 || useWebSearch || strings.TrimSpace(attachments) != "" || hasImageAttachments {
+		return false
+	}
+	if chatModel != nil && chatModel.ToolConfig != nil {
+		return false
+	}
+	if kwargs != nil {
+		if bypass, _ := kwargs["bypass_cache"].(bool); bypass {
+			return false
+		}
+		if tools, ok := kwargs["tools"]; ok && tools != nil {
+			return false
+		}
+		if sess, ok := kwargs["toolcall_session"]; ok && sess != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func buildChatT0CacheKey(
+	ctx context.Context,
+	chat *entity.Chat,
+	kbs []*entity.Knowledgebase,
+	docIDs []string,
+	kwargs map[string]interface{},
+	promptConfig map[string]interface{},
+	quote bool,
+	userID string,
+	question string,
+) string {
+	kbTokens := make([]string, 0, len(kbs))
+	hasPrivateKB := false
+	for _, kb := range kbs {
+		if kb == nil {
+			continue
+		}
+		var ut int64
+		if kb.UpdateTime != nil {
+			ut = *kb.UpdateTime
+		}
+		kbTokens = append(kbTokens, fmt.Sprintf("%s:v%d:d%d:c%d:u%d",
+			kb.ID, kb.Version, kb.DocNum, kb.ChunkNum, ut))
+		if strings.EqualFold(strings.TrimSpace(kb.Permission), "me") {
+			hasPrivateKB = true
+		}
+	}
+
+	var scope []string
+	scope = append(scope,
+		"llm:"+strings.TrimSpace(chat.LLMID),
+		"rerank:"+strings.TrimSpace(chat.RerankID),
+		fmt.Sprintf("sim:%.4f:vsw:%.4f:topn:%d:quote:%v",
+			chat.SimilarityThreshold, chat.VectorSimilarityWeight, chat.TopN, quote),
+	)
+	if hasPrivateKB && strings.TrimSpace(userID) != "" {
+		scope = append(scope, "private_user:"+strings.TrimSpace(userID))
+	}
+	if len(docIDs) > 0 {
+		sortedIDs := slices.Clone(docIDs)
+		sort.Strings(sortedIDs)
+		scope = append(scope, "doc_ids:"+strings.Join(sortedIDs, ","))
+	}
+	if enforced, ok := common.EnforcedDocScopeFromContext(ctx); ok {
+		sortedEnforced := slices.Clone(enforced)
+		sort.Strings(sortedEnforced)
+		scope = append(scope, "enforced_scope:"+strings.Join(sortedEnforced, ","))
+	}
+	if kwargs != nil {
+		if mc := kwargs["metadata_condition"]; mc != nil {
+			if b, err := json.Marshal(mc); err == nil {
+				scope = append(scope, "mc:"+string(b))
+			}
+		}
+	}
+	if promptConfig != nil {
+		for _, k := range []string{"meta_data_filter", "locked_metadata_filters", "system"} {
+			if val, exists := promptConfig[k]; exists && val != nil {
+				if b, err := json.Marshal(val); err == nil {
+					scope = append(scope, k+":"+string(b))
+				}
+			}
+		}
+	}
+
+	return DefaultT0Cache().BuildKey(ctx, T0CacheKeyInput{
+		TenantID:      chat.TenantID,
+		AppType:       "chat",
+		AppID:         chat.ID,
+		KBStateTokens: kbTokens,
+		ScopeParts:    scope,
+		Query:         question,
+	})
 }

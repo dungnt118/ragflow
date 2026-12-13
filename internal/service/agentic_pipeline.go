@@ -207,16 +207,23 @@ func (s *ChatPipelineService) agenticRag(
 		// next turn re-resolves onto a healthy member — the same convergence
 		// the regular chat path gets from dao.InvokeWithGroupFailover.
 		onMemberFailure := func(fctx context.Context, memberID string, err error) {
-			for _, groupID := range chainFlipGroups[memberID] {
-				flipped, ferr := dao.MarkGroupMemberInactive(fctx, dao.DB, chat.TenantID, groupID, memberID, entity.ModelTypeChat)
-				if ferr != nil {
-					common.WarnCtx(fctx, "agentic_rag: model group flip failed",
-						zap.String("member_id", memberID), zap.String("group_id", groupID), zap.Error(ferr))
-					continue
+			if groups := chainFlipGroups[memberID]; len(groups) > 0 {
+				for _, groupID := range groups {
+					flipped, ferr := dao.MarkGroupMemberInactive(fctx, dao.DB, chat.TenantID, groupID, memberID, entity.ModelTypeChat)
+					if ferr != nil {
+						common.WarnCtx(fctx, "agentic_rag: model group flip failed",
+							zap.String("member_id", memberID), zap.String("group_id", groupID), zap.Error(ferr))
+						continue
+					}
+					common.InfoCtx(fctx, "agentic_rag: failed model member retired from group",
+						zap.String("member_id", memberID), zap.String("group_id", groupID),
+						zap.Bool("flipped", flipped), zap.Error(err))
 				}
-				common.InfoCtx(fctx, "agentic_rag: failed model member retired from group",
-					zap.String("member_id", memberID), zap.String("group_id", groupID),
-					zap.Bool("flipped", flipped), zap.Error(err))
+				return
+			}
+			if ShouldFailoverModelError(err) {
+				DefaultOSSModelFailover().MarkTripped(fctx, chat.TenantID, memberID, err)
+				DefaultOSSModelFailover().RecordFailoverEvent(fctx, chat.TenantID, memberID, "agentic_rag")
 			}
 		}
 		docIDs := s.chatMetadataDocIDs(runCtx, chat, lastUserQuestion(messages), chain[0], nil, chatDatasetIDs(chat))
@@ -575,6 +582,18 @@ func (s *ChatPipelineService) agenticModelChain(ctx context.Context, chat *entit
 			common.WarnCtx(ctx, "agentic_rag: skipping unresolvable failover model",
 				zap.String("llm_id", llmID), zap.Error(err))
 			continue
+		}
+	}
+	if _, isGroup := common.ParseGroupModelRef(primaryRef); !isGroup && chat.TenantID != "" {
+		primaryID := primaryRef
+		if len(chain) > 0 && chain[0].ModelID != "" {
+			primaryID = chain[0].ModelID
+		}
+		for _, llmID := range DefaultOSSModelFailover().GetFallbackChain(ctx, chat.TenantID, entity.ModelTypeChat, primaryID) {
+			if err := appendRef(llmID); err != nil {
+				common.WarnCtx(ctx, "agentic_rag: skipping unresolvable OSS fallback model",
+					zap.String("llm_id", llmID), zap.Error(err))
+			}
 		}
 	}
 	if len(chain) == 0 {

@@ -274,7 +274,7 @@ func (d *DatasetService) SearchDatasets(ctx context.Context, req *service.Search
 			return nil, fmt.Errorf("failed to resolve readable documents: %w", err)
 		}
 	}
-	includeDatasetProducts := (req.IncludeCompiledChunks == nil || *req.IncludeCompiledChunks) && req.KnowledgeCompilationScope != "document"
+	includeDatasetProducts := (req.IncludeCompiledChunks == nil || *req.IncludeCompiledChunks) && req.KnowledgeCompilationScope != "document" && !common.HasEnforcedDocScope(ctx)
 	if len(docIDs) == 0 && !includeDatasetProducts {
 		emptyLabels := map[string]float64{}
 		return &service.SearchDatasetsResponse{Chunks: []map[string]interface{}{}, DocAggs: []map[string]interface{}{}, Labels: &emptyLabels, Total: 0}, nil
@@ -310,10 +310,11 @@ func (d *DatasetService) SearchDatasets(ctx context.Context, req *service.Search
 		return &service.SearchDatasetsResponse{Chunks: []map[string]interface{}{}, DocAggs: []map[string]interface{}{}, Labels: &emptyLabels, Total: 0}, nil
 	}
 
-	if common.HasEnforcedDocScope(ctx) {
-		docIDs = common.IntersectDocScopes(docIDs, common.EnforcedDocScopeFromContext(ctx))
+	if enforcedScope, ok := common.EnforcedDocScopeFromContext(ctx); ok {
+		docIDs = common.IntersectDocScopes(docIDs, enforcedScope)
 		if len(docIDs) == 0 {
-			docIDs = []string{service.NoMatchDocIDSentinel}
+			emptyLabels := map[string]float64{}
+			return &service.SearchDatasetsResponse{Chunks: []map[string]interface{}{}, DocAggs: []map[string]interface{}{}, Labels: &emptyLabels, Total: 0}, nil
 		}
 	}
 

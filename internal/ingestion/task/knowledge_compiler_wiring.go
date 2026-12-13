@@ -799,22 +799,96 @@ func newKnowledgeCompilerGroupResolver() kc.GroupResolver {
 }
 
 // newKnowledgeCompilerTemplateResolver builds the production TemplateResolver
-// backed by the compilation_template DAO. It loads a single template by id and
-// returns its id, kind (which selects the Go variant via common.KindToVariant),
-// and config (the template "content"). Without it, any config carrying
-// compilation_template_id would fail loudly at runtime.
+// backed by the compilation_template DAO and built-in wiki YAML presets.
+// It supports direct preset selectors ("wiki_preset:<id>" or "builtin:wiki:<id>")
+// as well as persisted DB templates whose config carries "wiki_preset".
 func newKnowledgeCompilerTemplateResolver() kc.TemplateResolver {
 	tmplDAO := dao.NewCompilationTemplateDAO()
+	return resolveKnowledgeCompilerTemplateWithLoader(func(ctx context.Context, db *gorm.DB, tenantID, templateID string) (*entity.CompilationTemplate, error) {
+		return tmplDAO.GetTemplate(ctx, db, tenantID, templateID)
+	})
+}
+
+const (
+	wikiPresetSelectorPrefix        = "wiki_preset:"
+	builtinWikiPresetSelectorPrefix = "builtin:wiki:"
+	wikiDefaultPlaceholderExample   = "- Page structure could be as following: (Not provided)"
+)
+
+func parseDirectWikiPresetSelector(templateID string) (string, bool) {
+	trimmed := strings.TrimSpace(templateID)
+	if strings.HasPrefix(trimmed, wikiPresetSelectorPrefix) {
+		return strings.TrimSpace(strings.TrimPrefix(trimmed, wikiPresetSelectorPrefix)), true
+	}
+	if strings.HasPrefix(trimmed, builtinWikiPresetSelectorPrefix) {
+		return strings.TrimSpace(strings.TrimPrefix(trimmed, builtinWikiPresetSelectorPrefix)), true
+	}
+	return "", false
+}
+
+func resolveKnowledgeCompilerTemplateWithLoader(
+	getDBTemplate func(ctx context.Context, db *gorm.DB, tenantID, templateID string) (*entity.CompilationTemplate, error),
+) kc.TemplateResolver {
 	return func(ctx context.Context, db *gorm.DB, tenantID, templateID string) (kc.TemplateInfo, error) {
-		t, err := tmplDAO.GetTemplate(ctx, db, tenantID, templateID)
+		if presetID, ok := parseDirectWikiPresetSelector(templateID); ok {
+			preset, err := service.LoadWikiPresetByID(presetID)
+			if err != nil {
+				return kc.TemplateInfo{}, err
+			}
+			base, err := service.LoadBuiltinTemplateByID("wiki")
+			if err != nil {
+				return kc.TemplateInfo{}, err
+			}
+			cfg := copyStringAnyMap(map[string]any(base.Config))
+			applyWikiPresetOverlay(cfg, preset, true)
+			return kc.TemplateInfo{
+				ID:     strings.TrimSpace(templateID),
+				Kind:   base.Kind,
+				Config: cfg,
+			}, nil
+		}
+
+		t, err := getDBTemplate(ctx, db, tenantID, templateID)
 		if err != nil {
 			return kc.TemplateInfo{}, err
+		}
+		cfg := copyStringAnyMap(map[string]any(t.Config))
+		if strings.EqualFold(strings.TrimSpace(t.Kind), "wiki") {
+			if presetID, _ := cfg["wiki_preset"].(string); strings.TrimSpace(presetID) != "" {
+				preset, perr := service.LoadWikiPresetByID(presetID)
+				if perr != nil {
+					return kc.TemplateInfo{}, perr
+				}
+				forceOverride, _ := cfg["wiki_preset_override"].(bool)
+				applyWikiPresetOverlay(cfg, preset, forceOverride)
+			}
 		}
 		return kc.TemplateInfo{
 			ID:     t.ID,
 			Kind:   t.Kind,
-			Config: map[string]any(t.Config),
+			Config: cfg,
 		}, nil
+	}
+}
+
+func applyWikiPresetOverlay(cfg map[string]any, preset *service.WikiPreset, forceOverride bool) {
+	if cfg == nil || preset == nil {
+		return
+	}
+	if cur, _ := cfg["instruction"].(string); forceOverride || strings.TrimSpace(cur) == "" {
+		if strings.TrimSpace(preset.Instruction) != "" {
+			cfg["instruction"] = preset.Instruction
+		}
+	}
+	if cur, _ := cfg["example"].(string); forceOverride || strings.TrimSpace(cur) == "" || strings.TrimSpace(cur) == wikiDefaultPlaceholderExample {
+		if strings.TrimSpace(preset.Example) != "" {
+			cfg["example"] = preset.Example
+		}
+	}
+	if cur, _ := cfg["topic"].(string); forceOverride || strings.TrimSpace(cur) == "" {
+		if strings.TrimSpace(preset.Topic) != "" {
+			cfg["topic"] = preset.Topic
+		}
 	}
 }
 

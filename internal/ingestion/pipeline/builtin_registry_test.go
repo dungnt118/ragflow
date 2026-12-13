@@ -358,7 +358,14 @@ func TestRegistryDiscoversTemplatesWithEditionSuffix(t *testing.T) {
 	if list.Total != 4 || len(list.BuiltinPipelines) != 4 {
 		t.Fatalf("List() = %#v", list)
 	}
-	wantMeta := BuiltinPipelineMeta{ParserID: "alpha", Title: "Alpha", Description: "Additional pipeline", Filename: "ingestion_pipeline_alpha_ee.json"}
+	wantMeta := BuiltinPipelineMeta{
+		ParserID:     "alpha",
+		Title:        "Alpha",
+		Description:  "Additional pipeline",
+		Titles:       map[string]string{"en": "Alpha"},
+		Descriptions: map[string]string{"en": "Additional pipeline"},
+		Filename:     "ingestion_pipeline_alpha_ee.json",
+	}
 	if got := list.BuiltinPipelines[2]; !reflect.DeepEqual(*got, wantMeta) {
 		t.Fatalf("listed metadata = %#v, want %#v", got, wantMeta)
 	}

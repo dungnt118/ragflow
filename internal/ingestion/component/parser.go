@@ -273,6 +273,22 @@ func (c *ParserComponent) Check() error {
 		if _, err := readMinerUExtractionOptions(pdf); err != nil {
 			return err
 		}
+		if raw, exists := pdf["auto_ocr_on_empty_scan"]; exists && raw != nil {
+			if _, isBool := raw.(bool); !isBool {
+				return errors.New("parser: pdf auto_ocr_on_empty_scan must be a boolean")
+			}
+		}
+		if raw, exists := pdf["auto_ocr_model_id"]; exists && raw != nil {
+			if _, isString := raw.(string); !isString {
+				return errors.New("parser: pdf auto_ocr_model_id must be a string")
+			}
+		}
+		if raw, exists := pdf["auto_ocr_min_chars"]; exists && raw != nil {
+			minChars, isNum := schema.NumericFromAny(raw)
+			if !isNum || minChars < 0 {
+				return errors.New("parser: pdf auto_ocr_min_chars must be a non-negative number")
+			}
+		}
 	}
 	// The whole image contract keys off whether ocr_enabled is present, so a
 	// value of the wrong type must not quietly read as "absent" and fall back to
@@ -541,6 +557,13 @@ func (c *ParserComponent) Invoke(ctx context.Context, db *gorm.DB, inputs map[st
 	// parsing breaks. Only unknown families keep the raw-text fallback.
 	if dispatched.Err != nil && fileTypeExt != utility.FileTypeOTHER {
 		return nil, dispatched.Err
+	}
+	if !handledVision && !handledMedia && !handledImage && !handledAudio && dispatched.Err == nil && ctx.Err() == nil && fileTypeExt == utility.FileTypePDF {
+		var ocrFallbackErr error
+		dispatched, _, ocrFallbackErr = maybeFallbackEmptyScanPDF(ctx, db, filename, binary, inputs, setups, c.vision, dispatched)
+		if ocrFallbackErr != nil {
+			return nil, ocrFallbackErr
+		}
 	}
 	if headerEnhanceOn && !handledVision && !handledMedia && !handledImage && !handledAudio && dispatched.Err == nil && ctx.Err() == nil {
 		var headerErr error

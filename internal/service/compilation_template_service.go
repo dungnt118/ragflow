@@ -138,9 +138,10 @@ func (s *CompilationTemplateService) ListBuiltins(ctx context.Context) ([]*Built
 	return s.sortBuiltins(templates), nil
 }
 
-// LoadWikiPresets loads the wiki page-structure presets from the
+// LoadWikiPresets loads the wiki page-structure presets from the templates/wiki
+// directory sorted deterministically by ID.
 func (s *CompilationTemplateService) LoadWikiPresets() ([]*WikiPreset, error) {
-	wikiDir := filepath.Join(utility.GetProjectBaseDirectory(), "internal", "ingestion", "knowledge_compile", "templates", "wiki")
+	wikiDir := wikiPresetsDir()
 	entries, err := os.ReadDir(wikiDir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -153,23 +154,76 @@ func (s *CompilationTemplateService) LoadWikiPresets() ([]*WikiPreset, error) {
 		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".yaml") && !strings.HasSuffix(entry.Name(), ".yml") {
 			continue
 		}
-		path := filepath.Join(wikiDir, entry.Name())
-		data, rerr := os.ReadFile(path)
-		if rerr != nil {
+		id := strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name()))
+		preset, perr := parseWikiPresetFile(id, filepath.Join(wikiDir, entry.Name()))
+		if perr != nil {
 			continue
 		}
-		var doc map[string]interface{}
-		if yerr := yaml.Unmarshal(data, &doc); yerr != nil || doc == nil {
-			continue
-		}
-		presets = append(presets, &WikiPreset{
-			ID:          strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name())),
-			Topic:       strings.TrimSpace(yamlStr(doc["topic"])),
-			Instruction: yamlStr(doc["instruction"]),
-			Example:     yamlStr(doc["example"]),
-		})
+		presets = append(presets, preset)
 	}
+	sort.Slice(presets, func(i, j int) bool {
+		return presets[i].ID < presets[j].ID
+	})
 	return presets, nil
+}
+
+func wikiPresetsDir() string {
+	return filepath.Join(utility.GetProjectBaseDirectory(), "internal", "ingestion", "knowledge_compile", "templates", "wiki")
+}
+
+func parseWikiPresetFile(id, path string) (*WikiPreset, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var doc map[string]interface{}
+	if yerr := yaml.Unmarshal(data, &doc); yerr != nil {
+		return nil, yerr
+	}
+	if doc == nil {
+		return nil, fmt.Errorf("wiki preset %q is empty", id)
+	}
+	return &WikiPreset{
+		ID:          id,
+		Topic:       strings.TrimSpace(yamlStr(doc["topic"])),
+		Instruction: yamlStr(doc["instruction"]),
+		Example:     yamlStr(doc["example"]),
+	}, nil
+}
+
+// LoadWikiPresetByID loads a single wiki page-structure preset YAML by ID.
+func LoadWikiPresetByID(presetID string) (*WikiPreset, error) {
+	id := strings.TrimSpace(presetID)
+	if id == "" || strings.ContainsAny(id, "/\\") || strings.Contains(id, "..") || filepath.Base(id) != id {
+		return nil, fmt.Errorf("invalid wiki preset id %q", presetID)
+	}
+	dir := wikiPresetsDir()
+	for _, ext := range []string{".yaml", ".yml"} {
+		candidate := filepath.Join(dir, id+ext)
+		if _, err := os.Stat(candidate); err == nil {
+			return parseWikiPresetFile(id, candidate)
+		}
+	}
+	return nil, fmt.Errorf("wiki preset %q not found in %s", id, dir)
+}
+
+// LoadBuiltinTemplateByID loads one built-in template definition by ID from the
+// templates directory without requiring a tenant context or LLM default fill.
+func LoadBuiltinTemplateByID(id string) (*BuiltinTemplate, error) {
+	target := strings.TrimSpace(id)
+	if target == "" {
+		return nil, errors.New("builtin template id is required")
+	}
+	templates, err := loadBuiltinTemplates()
+	if err != nil {
+		return nil, err
+	}
+	for _, tmpl := range templates {
+		if tmpl != nil && strings.EqualFold(tmpl.ID, target) {
+			return tmpl, nil
+		}
+	}
+	return nil, fmt.Errorf("builtin template %q not found", target)
 }
 
 // ValidateTemplatePayload validates a single template payload, mirroring the

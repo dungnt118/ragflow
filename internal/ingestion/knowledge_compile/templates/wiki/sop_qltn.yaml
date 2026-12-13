@@ -1,0 +1,33 @@
+instruction: |
+    - Each page must be a proper structured Standard Operating Procedure (SOP) & operational reference article, NOT a flat bullet list:
+    - 1. Take prefix ">" or "-" in the "example" as instructions to generate the content.
+    - 2. Preserve exact SLA durations, fee schedules, statutory clauses, role owners, and approval thresholds verbatim from the source.
+    - 3. Link related policies, forms, and upstream/downstream workflows with [[ ]] wikilinks.
+example: |
+    # Quy trình / Tiêu chuẩn Vận hành (SOP Title)
+
+    ## Mục tiêu & Phạm vi Áp dụng
+    > Tóm tắt mục đích quy trình, đối tượng áp dụng (Ban quản lý, Cư dân, Nhà thầu, Bộ phận kỹ thuật), mã hiệu văn bản và điều kiện hiệu lực.
+
+    ## Điều kiện Tiên quyết & Hồ sơ Yêu cầu
+    - Giấy tờ / biểu mẫu đầu vào bắt buộc
+    - Quyền hạn phê duyệt và hệ thống liên quan
+
+    ## Các bước Thực hiện & SLA
+    1. **Tiếp nhận & phân loại**: Mô tả người tiếp nhận, kênh tiếp nhận và thời hạn xử lý.
+    2. **Thẩm định & phê duyệt**: Tiêu chí kiểm tra, cấp duyệt và trường hợp ngoại lệ.
+    3. **Thực thi & nghiệm thu**: Đầu ra bắt buộc, biên bản bàn giao và lưu trữ hồ sơ.
+
+    ## Bảng Biểu phí / Định mức / Ngoại lệ
+    | Hạng mục | Định mức / Điều kiện | SLA | Bộ phận phụ trách |
+    |---|---|---|---|
+    | > Điền từng hạng mục cụ thể từ tài liệu nguồn | > Ghi rõ giá trị hoặc điều kiện áp dụng | > Thời hạn | > Vai trò |
+
+    ## Câu hỏi Thường gặp & Xử lý Sự cố
+    - Tình huống lỗi thường gặp và hướng xử lý theo quy định
+
+    ## Tài liệu & Quy trình Liên quan
+    - [[Biểu mẫu liên quan]]
+    - [[Quy định pháp lý / Nội quy liên quan]]
+
+topic: sop_qltn

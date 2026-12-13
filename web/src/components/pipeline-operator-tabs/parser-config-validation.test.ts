@@ -5,6 +5,16 @@ import { addParserConfigIssues } from './parser-config-validation';
 // The operator form schemas reach @/routes via navigate-hooks, which builds a
 // browser router at import time and crashes outside a browser.
 jest.mock('@/routes', () => ({ Routes: {} }));
+// Mermaid ships an ESM entry (.mjs) that Jest does not transform in JS tests.
+jest.mock('mermaid', () => ({
+  __esModule: true,
+  default: { initialize: jest.fn(), render: jest.fn() },
+}));
+// markdown-editor pulls Lexical ESM/babel edge syntax not used by validation tests.
+jest.mock('@/components/markdown-editor', () => ({
+  __esModule: true,
+  default: () => null,
+}));
 
 type CollectedIssue = {
   path: (string | number)[];

@@ -9,6 +9,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  AgentDropdownGuard,
+  shouldShowAgentDropdown,
+} from '@/ee/pages/agents/agent-dropdown-guard';
 import { useNavigatePage } from '@/hooks/logic-hooks/navigate-hooks';
 import { useDeleteAgent } from '@/hooks/use-agent-request';
 import { IFlow } from '@/interfaces/database/agent';
@@ -26,10 +30,12 @@ import { useRenameAgent } from './use-rename-agent';
 export function AgentDropdown({
   children,
   showAgentRenameModal,
-  agent: agent,
+  agent,
+  showPrivilegeModal,
 }: PropsWithChildren &
   Pick<ReturnType<typeof useRenameAgent>, 'showAgentRenameModal'> & {
     agent: IFlow;
+    showPrivilegeModal(): void;
   }) {
   const { t } = useTranslation();
   const { deleteAgent } = useDeleteAgent();
@@ -62,48 +68,72 @@ export function AgentDropdown({
     deleteAgent(agent.id);
   }, [agent.id, deleteAgent]);
 
+  if (!shouldShowAgentDropdown(agent)) {
+    return null;
+  }
+
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
         <DropdownMenuContent>
-          <DropdownMenuItem onClick={handleShowAgentRenameModal}>
-            {t('common.rename')} <PenLine />
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={handleOpenAgentLogs}
-            data-testid={`agent-dropdown-logs-${agent.id}`}
-          >
-            {t('flow.log', 'Nhật ký & Đánh giá')} <Logs />
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={handleEditTags}>
-            {t('flow.editTags')} <Tag />
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <ConfirmDeleteDialog
-            onOk={handleDelete}
-            title={t('deleteModal.delAgent')}
-            content={{
-              node: (
-                <ConfirmDeleteDialogNode
-                  avatar={{ avatar: agent.avatar, name: agent.title }}
-                  name={agent.title}
-                />
-              ),
-            }}
-          >
-            <DropdownMenuItem
-              className="text-state-error"
-              onSelect={(e) => {
-                e.preventDefault();
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-              }}
-            >
-              {t('common.delete')} <Trash2 />
-            </DropdownMenuItem>
-          </ConfirmDeleteDialog>
+          <AgentDropdownGuard
+            agent={agent}
+            showPrivilegeModal={showPrivilegeModal}
+            manageItems={
+              <>
+                <DropdownMenuItem
+                  justifyBetween={false}
+                  onClick={handleShowAgentRenameModal}
+                >
+                  <PenLine /> {t('common.rename')}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  justifyBetween={false}
+                  onClick={handleOpenAgentLogs}
+                  data-testid={`agent-dropdown-logs-${agent.id}`}
+                >
+                  <Logs /> {t('flow.log', 'Nhật ký & Đánh giá')}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  justifyBetween={false}
+                  onClick={handleEditTags}
+                >
+                  <Tag /> {t('flow.editTags')}
+                </DropdownMenuItem>
+              </>
+            }
+            deleteItems={
+              <>
+                <DropdownMenuSeparator />
+                <ConfirmDeleteDialog
+                  onOk={handleDelete}
+                  title={t('deleteModal.delAgent')}
+                  content={{
+                    node: (
+                      <ConfirmDeleteDialogNode
+                        avatar={{ avatar: agent.avatar, name: agent.title }}
+                        name={agent.title}
+                      />
+                    ),
+                  }}
+                >
+                  <DropdownMenuItem
+                    justifyBetween={false}
+                    className="text-state-error"
+                    onSelect={(e) => {
+                      e.preventDefault();
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                    }}
+                  >
+                    <Trash2 /> {t('common.delete')}
+                  </DropdownMenuItem>
+                </ConfirmDeleteDialog>
+              </>
+            }
+          />
         </DropdownMenuContent>
       </DropdownMenu>
       <AgentTagEditor

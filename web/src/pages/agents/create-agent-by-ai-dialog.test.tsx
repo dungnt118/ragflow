@@ -13,9 +13,9 @@ jest.mock('@/hooks/use-agent-request', () => ({
     loading: false,
     generateAgentByAI: mockGenerateAgentByAI,
   }),
-  useSetAgent: () => ({
+  useCreateAgent: () => ({
     loading: false,
-    setAgent: mockSetAgent,
+    createAgent: mockSetAgent,
   }),
 }));
 

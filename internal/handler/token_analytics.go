@@ -48,7 +48,7 @@ func resolveStatsTenantID(ctx context.Context, userID string) string {
 func (h *StatsHandler) GetTokenUsageDashboard(c *gin.Context) {
 	user, errorCode, errorMessage := GetUser(c)
 	if errorCode != common.CodeSuccess {
-		common.ErrorWithCode(c, errorCode, errorMessage)
+		common.RespondError(c, errorCode, errorMessage)
 		return
 	}
 
@@ -59,17 +59,17 @@ func (h *StatsHandler) GetTokenUsageDashboard(c *gin.Context) {
 	tenantID := resolveStatsTenantID(ctx, user.ID)
 	data, err := service.DefaultTokenAnalyticsService().GetDashboardSummary(ctx, dao.DB, tenantID, filter)
 	if err != nil {
-		common.ErrorWithCode(c, common.CodeExceptionError, err.Error())
+		common.RespondError(c, common.CodeExceptionError, err.Error())
 		return
 	}
-	common.SuccessWithData(c, data, "success")
+	common.RespondSuccess(c, data, "success")
 }
 
 // ListTokenUsageLogs handles GET /api/v1/system/token-usage/logs
 func (h *StatsHandler) ListTokenUsageLogs(c *gin.Context) {
 	user, errorCode, errorMessage := GetUser(c)
 	if errorCode != common.CodeSuccess {
-		common.ErrorWithCode(c, errorCode, errorMessage)
+		common.RespondError(c, errorCode, errorMessage)
 		return
 	}
 
@@ -80,10 +80,10 @@ func (h *StatsHandler) ListTokenUsageLogs(c *gin.Context) {
 	tenantID := resolveStatsTenantID(ctx, user.ID)
 	items, total, err := service.DefaultTokenAnalyticsService().ListUsageLogs(ctx, dao.DB, tenantID, filter)
 	if err != nil {
-		common.ErrorWithCode(c, common.CodeExceptionError, err.Error())
+		common.RespondError(c, common.CodeExceptionError, err.Error())
 		return
 	}
-	common.SuccessWithData(c, gin.H{
+	common.RespondSuccess(c, gin.H{
 		"items":     items,
 		"total":     total,
 		"page":      max(filter.Page, 1),
@@ -95,7 +95,7 @@ func (h *StatsHandler) ListTokenUsageLogs(c *gin.Context) {
 func (h *StatsHandler) GetTokenPricingAndBudgets(c *gin.Context) {
 	user, errorCode, errorMessage := GetUser(c)
 	if errorCode != common.CodeSuccess {
-		common.ErrorWithCode(c, errorCode, errorMessage)
+		common.RespondError(c, errorCode, errorMessage)
 		return
 	}
 
@@ -103,23 +103,23 @@ func (h *StatsHandler) GetTokenPricingAndBudgets(c *gin.Context) {
 	tenantID := resolveStatsTenantID(ctx, user.ID)
 	data, err := service.DefaultTokenAnalyticsService().GetPricingAndBudgets(ctx, dao.DB, tenantID)
 	if err != nil {
-		common.ErrorWithCode(c, common.CodeExceptionError, err.Error())
+		common.RespondError(c, common.CodeExceptionError, err.Error())
 		return
 	}
-	common.SuccessWithData(c, data, "success")
+	common.RespondSuccess(c, data, "success")
 }
 
 // SaveTokenPricing handles PUT /api/v1/system/token-usage/pricing
 func (h *StatsHandler) SaveTokenPricing(c *gin.Context) {
 	user, errorCode, errorMessage := GetUser(c)
 	if errorCode != common.CodeSuccess {
-		common.ErrorWithCode(c, errorCode, errorMessage)
+		common.RespondError(c, errorCode, errorMessage)
 		return
 	}
 
 	var req service.SavePricingRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.ErrorWithCode(c, common.CodeArgumentError, err.Error())
+		common.RespondError(c, common.CodeArgumentError, err.Error())
 		return
 	}
 
@@ -127,46 +127,46 @@ func (h *StatsHandler) SaveTokenPricing(c *gin.Context) {
 	tenantID := resolveStatsTenantID(ctx, user.ID)
 	cfg, err := service.DefaultTokenAnalyticsService().SavePricing(ctx, dao.DB, tenantID, req)
 	if err != nil {
-		common.ErrorWithCode(c, common.CodeExceptionError, err.Error())
+		common.RespondError(c, common.CodeExceptionError, err.Error())
 		return
 	}
-	common.SuccessWithData(c, cfg, "success")
+	common.RespondSuccess(c, cfg, "success")
 }
 
 // DeleteTokenPricing handles DELETE /api/v1/system/token-usage/pricing/:id
 func (h *StatsHandler) DeleteTokenPricing(c *gin.Context) {
 	user, errorCode, errorMessage := GetUser(c)
 	if errorCode != common.CodeSuccess {
-		common.ErrorWithCode(c, errorCode, errorMessage)
+		common.RespondError(c, errorCode, errorMessage)
 		return
 	}
 
 	id := strings.TrimSpace(c.Param("id"))
 	if id == "" {
-		common.ErrorWithCode(c, common.CodeArgumentError, "id is required")
+		common.RespondError(c, common.CodeArgumentError, "id is required")
 		return
 	}
 
 	ctx := c.Request.Context()
 	tenantID := resolveStatsTenantID(ctx, user.ID)
 	if err := service.DefaultTokenAnalyticsService().DeletePricing(ctx, dao.DB, tenantID, id); err != nil {
-		common.ErrorWithCode(c, common.CodeExceptionError, err.Error())
+		common.RespondError(c, common.CodeExceptionError, err.Error())
 		return
 	}
-	common.SuccessWithData(c, true, "success")
+	common.RespondSuccess(c, true, "success")
 }
 
 // SaveTokenBudget handles PUT /api/v1/system/token-usage/budget
 func (h *StatsHandler) SaveTokenBudget(c *gin.Context) {
 	user, errorCode, errorMessage := GetUser(c)
 	if errorCode != common.CodeSuccess {
-		common.ErrorWithCode(c, errorCode, errorMessage)
+		common.RespondError(c, errorCode, errorMessage)
 		return
 	}
 
 	var req service.SaveBudgetRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		common.ErrorWithCode(c, common.CodeArgumentError, err.Error())
+		common.RespondError(c, common.CodeArgumentError, err.Error())
 		return
 	}
 
@@ -174,8 +174,8 @@ func (h *StatsHandler) SaveTokenBudget(c *gin.Context) {
 	tenantID := resolveStatsTenantID(ctx, user.ID)
 	cfg, err := service.DefaultTokenAnalyticsService().SaveBudget(ctx, dao.DB, tenantID, req)
 	if err != nil {
-		common.ErrorWithCode(c, common.CodeExceptionError, err.Error())
+		common.RespondError(c, common.CodeExceptionError, err.Error())
 		return
 	}
-	common.SuccessWithData(c, cfg, "success")
+	common.RespondSuccess(c, cfg, "success")
 }

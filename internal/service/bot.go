@@ -27,30 +27,32 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"ragflow/internal/license"
+	"strings"
 
 	"ragflow/internal/agent/canvas"
 	"ragflow/internal/agent/dsl"
+	"ragflow/internal/agent/runlog"
 	"ragflow/internal/agent/runtime"
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/engine/kvrocks"
 	"ragflow/internal/entity"
 	"ragflow/internal/permission"
+	permissionresponse "ragflow/internal/permission/response"
+	"ragflow/internal/utility"
 )
 
 // BotService coordinates chatbot + agentbot reads and the matching
-// completion paths. Mirrors the Python
-// `api/db/services/conversation_service.py::async_iframe_completion`
-// + `api/db/services/canvas_service.py::completion` flow but stays
-// stateless — it does not own the LLM or canvas runner; it just
-// sequences them.
+// completion paths. It stays stateless — it does not own the LLM or
+// canvas runner; it just sequences them.
 type BotService struct {
 	chatDAO             *dao.ChatSessionDAO
 	canvasDAO           *dao.UserCanvasDAO
 	versionDAO          *dao.UserCanvasVersionDAO
 	api4ConversationDAO *dao.API4ConversationDAO
 	agentService        *AgentService
-	pipeline            *ChatPipelineService
+	pipeline            chatPipelineRunner
 }
 
 // NewBotService wires a fresh BotService. agentSvc is required for
@@ -67,31 +69,30 @@ func NewBotService(agentSvc *AgentService) *BotService {
 }
 
 // ChatbotInfo returns the public metadata of a chatbot dialog.
-func (s *BotService) ChatbotInfo(ctx context.Context, userID, dialogID string) (
+func (s *BotService) ChatbotInfo(ctx context.Context, dialogID string) (
 	title, avatar, prologue, llmID string, hasWebSearch bool, ec common.ErrorCode, err error,
 ) {
-	if err = checkChatPermission(ctx, nil, userID, dialogID, permission.OperationRead); err != nil {
-		ec, err = normalizeChatPermissionError(err)
+	if err = permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindChat, ID: dialogID}, permission.OperationRead); err != nil {
+		ec, err = permissionresponse.NormalizeHidden(err)
 		return "", "", "", "", false, ec, err
 	}
 
 	dialog, err := s.chatDAO.GetDialogByID(ctx, dao.DB, dialogID)
 	if err != nil {
 		if dao.IsNotFoundErr(err) {
-			ec, err = normalizeChatPermissionError(permission.ErrResourceNotFound)
+			ec, err = permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 			return "", "", "", "", false, ec, err
 		}
 		return "", "", "", "", false, common.CodeServerError, err
 	}
 	if dialog == nil {
-		ec, err = normalizeChatPermissionError(permission.ErrResourceNotFound)
+		ec, err = permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 		return "", "", "", "", false, ec, err
 	}
 	pc := dialog.PromptConfig
-	// Defensive lookups mirroring python's
-	// dialog.prompt_config.get("prologue", "") and
-	// resolveWebSearchProvider(dialog.prompt_config) != nil
-	// semantics. A hard type assertion here would panic on a missing
+	// Defensive lookups mirror dialog.prompt_config.get("prologue", "")
+	// and resolveWebSearchProvider(dialog.prompt_config) != nil semantics.
+	// A hard type assertion here would panic on a missing
 	// or non-string prologue field — this endpoint is public over
 	// persisted JSON config and the schema is not guaranteed.
 	prologue = stringFromMap(pc, "prologue")
@@ -100,11 +101,11 @@ func (s *BotService) ChatbotInfo(ctx context.Context, userID, dialogID string) (
 }
 
 // ChatbotFeedbackConfig returns the sanitized public FeedbackConfig for a chatbot dialog.
-func (s *BotService) ChatbotFeedbackConfig(ctx context.Context, userID, dialogID string) *entity.FeedbackConfig {
+func (s *BotService) ChatbotFeedbackConfig(ctx context.Context, dialogID string) *entity.FeedbackConfig {
 	if s == nil || s.chatDAO == nil || dao.DB == nil {
 		return nil
 	}
-	if err := checkChatPermission(ctx, nil, userID, dialogID, permission.OperationRead); err != nil {
+	if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindChat, ID: dialogID}, permission.OperationRead); err != nil {
 		return nil
 	}
 	dialog, err := s.chatDAO.GetDialogByID(ctx, dao.DB, dialogID)
@@ -115,11 +116,11 @@ func (s *BotService) ChatbotFeedbackConfig(ctx context.Context, userID, dialogID
 }
 
 // AgentbotFeedbackConfig returns the sanitized public FeedbackConfig for an agentbot canvas.
-func (s *BotService) AgentbotFeedbackConfig(ctx context.Context, userID, agentID string) *entity.FeedbackConfig {
+func (s *BotService) AgentbotFeedbackConfig(ctx context.Context, agentID string) *entity.FeedbackConfig {
 	if s == nil || s.canvasDAO == nil || dao.DB == nil {
 		return nil
 	}
-	cv, err := s.loadCanvas(ctx, userID, agentID, permission.OperationRead)
+	cv, err := s.loadCanvas(ctx, agentID, permission.OperationRead)
 	if err != nil || cv == nil {
 		return nil
 	}
@@ -128,26 +129,26 @@ func (s *BotService) AgentbotFeedbackConfig(ctx context.Context, userID, agentID
 
 // ChatbotFeedback records a feedback rating on a public chatbot session stored in api_4_conversation.
 func (s *BotService) ChatbotFeedback(
-	ctx context.Context, userID, dialogID, sessionID, msgID string, req map[string]interface{},
+	ctx context.Context, dialogID, sessionID, msgID string, req map[string]interface{},
 ) (map[string]interface{}, common.ErrorCode, error) {
-	if err := checkChatPermission(ctx, nil, userID, dialogID, permission.OperationRead); err != nil {
-		ec, normalizedErr := normalizeChatPermissionError(err)
+	if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindChat, ID: dialogID}, permission.OperationRead); err != nil {
+		ec, normalizedErr := permissionresponse.NormalizeHidden(err)
 		return nil, ec, normalizedErr
 	}
 	dialog, err := s.chatDAO.GetDialogByID(ctx, dao.DB, dialogID)
 	if err != nil {
 		if dao.IsNotFoundErr(err) {
-			ec, normalizedErr := normalizeChatPermissionError(permission.ErrResourceNotFound)
+			ec, normalizedErr := permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 			return nil, ec, normalizedErr
 		}
 		return nil, common.CodeServerError, err
 	}
 	if dialog == nil {
-		ec, normalizedErr := normalizeChatPermissionError(permission.ErrResourceNotFound)
+		ec, normalizedErr := permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 		return nil, ec, normalizedErr
 	}
 
-	conv, err := s.api4ConversationDAO.GetBySessionID(ctx, dao.DB, sessionID, dialogID)
+	conv, err := s.api4ConversationDAO.GetBySessionID(ctx, dao.DB, sessionID, dialogID, dao.ConversationHistoryOptions{IncludeReference: true})
 	if err != nil {
 		return nil, common.CodeServerError, err
 	}
@@ -155,6 +156,7 @@ func (s *BotService) ChatbotFeedback(
 		return nil, common.CodeDataError, errors.New("session not found")
 	}
 
+	userID := permission.UserIDFromContext(ctx)
 	feedbackCfg := entity.ExtractFeedbackConfig(dialog.PromptConfig)
 	return updateAPI4ConversationFeedback(
 		ctx,
@@ -174,13 +176,13 @@ func (s *BotService) ChatbotFeedback(
 
 // AgentbotFeedback records a feedback rating on a public agentbot session stored in api_4_conversation.
 func (s *BotService) AgentbotFeedback(
-	ctx context.Context, userID, agentID, sessionID, msgID string, req map[string]interface{},
+	ctx context.Context, agentID, sessionID, msgID string, req map[string]interface{},
 ) (map[string]interface{}, common.ErrorCode, error) {
-	cv, err := s.loadCanvas(ctx, userID, agentID, permission.OperationRead)
+	cv, err := s.loadCanvas(ctx, agentID, permission.OperationRead)
 	if err != nil {
 		return nil, common.CodeDataError, err
 	}
-	conv, err := s.api4ConversationDAO.GetBySessionID(ctx, dao.DB, sessionID, agentID)
+	conv, err := s.api4ConversationDAO.GetBySessionID(ctx, dao.DB, sessionID, agentID, dao.ConversationHistoryOptions{IncludeReference: true})
 	if err != nil {
 		return nil, common.CodeServerError, err
 	}
@@ -188,6 +190,7 @@ func (s *BotService) AgentbotFeedback(
 		return nil, common.CodeDataError, errors.New("session not found")
 	}
 
+	userID := permission.UserIDFromContext(ctx)
 	feedbackCfg := entity.ExtractFeedbackConfig(canvasDSLMap(cv))
 	tenantID := userID
 	if cv != nil {
@@ -209,11 +212,6 @@ func (s *BotService) AgentbotFeedback(
 	)
 }
 
-// AgentbotInputs returns the public metadata of an agentbot canvas.
-//
-// Mirrors the python `bot_api.py::agentbot_inputs` handler. The
-// authorisation check is the same IDOR guard the production
-// AgentService uses (canvas must be visible to the requesting user).
 // AgentbotInputsPayload bundles public inputs metadata for GET /agentbots/:agent_id/inputs.
 type AgentbotInputsPayload struct {
 	Title            string                   `json:"title"`
@@ -225,11 +223,15 @@ type AgentbotInputsPayload struct {
 	WidgetAuthConfig *entity.WidgetAuthConfig `json:"widget_auth_config"`
 }
 
-func (s *BotService) AgentbotInputs(ctx context.Context, userID, agentID string) (
+// AgentbotInputs returns the public metadata of an agentbot canvas.
+//
+// The authorisation check is the same IDOR guard the production
+// AgentService uses (canvas must be visible to the requesting user).
+func (s *BotService) AgentbotInputs(ctx context.Context, agentID string) (
 	title, avatar, prologue, mode string, inputs map[string]any,
 	ec common.ErrorCode, err error,
 ) {
-	payload, code, err := s.AgentbotInputsForRelease(ctx, userID, agentID, false)
+	payload, code, err := s.AgentbotInputsForRelease(ctx, agentID, false)
 	if err != nil {
 		return "", "", "", "", nil, code, err
 	}
@@ -239,10 +241,10 @@ func (s *BotService) AgentbotInputs(ctx context.Context, userID, agentID string)
 // AgentbotInputsForRelease resolves inputs, feedback_config, and widget_auth_config
 // from either the draft canvas or the latest released version (fail-closed if release=true
 // and no released version exists).
-func (s *BotService) AgentbotInputsForRelease(ctx context.Context, userID, agentID string, release bool) (
+func (s *BotService) AgentbotInputsForRelease(ctx context.Context, agentID string, release bool) (
 	*AgentbotInputsPayload, common.ErrorCode, error,
 ) {
-	cv, err := s.loadCanvas(ctx, userID, agentID, permission.OperationRead)
+	cv, err := s.loadCanvas(ctx, agentID, permission.OperationRead)
 	if err != nil {
 		return nil, common.CodeDataError, err
 	}
@@ -309,7 +311,7 @@ func (s *BotService) AgentbotInputsForRelease(ctx context.Context, userID, agent
 // is the cheap fast-fail that costs a single DAO roundtrip
 // instead of a full canvas compile.
 func (s *BotService) AgentbotCompletion(
-	ctx context.Context, userID, agentID string, req AgentbotCompletionRequest,
+	ctx context.Context, agentID string, req AgentbotCompletionRequest,
 ) (<-chan canvas.RunEvent, common.ErrorCode, error) {
 	question, err := ResolveCompletionQuestion(req.Question, req.Query, req.Messages)
 	if err != nil {
@@ -319,7 +321,7 @@ func (s *BotService) AgentbotCompletion(
 	if s.agentService == nil {
 		return nil, common.CodeServerError, fmt.Errorf("bot: agent service not wired")
 	}
-	if _, err := s.loadCanvas(ctx, userID, agentID, permission.OperationRun); err != nil {
+	if _, err := s.loadCanvas(ctx, agentID, permission.OperationRun); err != nil {
 		return nil, common.CodeDataError, err
 	}
 	userInput := NormalizeAgentInput(question, req.UserInput)
@@ -328,12 +330,13 @@ func (s *BotService) AgentbotCompletion(
 			StreamToolNarration: req.StreamToolNarration,
 		})
 	}
+	ctx = context.WithValue(ctx, agentEmbedWebContextKey{}, true)
 	var ch <-chan canvas.RunEvent
 	if req.Release != nil && *req.Release {
-		ch, err = s.agentService.runReleasedAgent(ctx, userID, agentID,
+		ch, err = s.agentService.runReleasedAgent(ctx, agentID,
 			req.SessionID, userInput, req.Files)
 	} else {
-		ch, err = s.agentService.RunAgent(ctx, userID, agentID,
+		ch, err = s.agentService.RunAgent(ctx, agentID,
 			req.SessionID, "", userInput, req.Files)
 	}
 	if err != nil {
@@ -342,23 +345,41 @@ func (s *BotService) AgentbotCompletion(
 	return ch, common.CodeSuccess, nil
 }
 
+type agentEmbedWebContextKey struct{}
+
+var errEmbedWebSessionReadOnly = errors.New("web embed sessions are read-only")
+
+const embedWebSessionNamePrefix = "(embed web)"
+
+func embedWebSessionName(subject string) string {
+	subject = strings.TrimSpace(subject)
+	if subject == "" {
+		return embedWebSessionNamePrefix
+	}
+	return utility.TruncateRunes(embedWebSessionNamePrefix+" "+subject, common.NameLimit255)
+}
+
 // AgentbotLogs returns the stored execution timeline for an agentbot run.
 // Access is scoped to the caller's accessible tenants, matching the Python
 // agent_bot_logs endpoint.
-func (s *BotService) AgentbotLogs(ctx context.Context, userID, agentID, messageID string) (map[string]any, common.ErrorCode, error) {
-	if _, err := s.loadCanvas(ctx, userID, agentID, permission.OperationRead); err != nil {
+func (s *BotService) AgentbotLogs(ctx context.Context, agentID, messageID string) (map[string]any, common.ErrorCode, error) {
+	cv, err := s.loadCanvas(ctx, agentID, permission.OperationRead)
+	if err != nil {
 		return nil, common.CodeDataError, err
 	}
-	payload, err := kvrocks.Get().Get(ctx, fmt.Sprintf("%s-%s-logs", agentID, messageID))
+	if IsIngestionCanvas(cv) && !IngestionPipelinePreviewEnabled() {
+		return nil, common.CodeForbidden, license.ErrFeatureDisabled
+	}
+	payload, err := kvrocks.Get().Get(ctx, runlog.Key(agentID, messageID))
 	if err != nil {
-		return nil, common.CodeServerError, errors.New("failed to read agent logs")
+		return nil, common.CodeServerError, fmt.Errorf("failed to read agent logs: %w", err)
 	}
 	data := map[string]any{}
 	if payload == "" {
 		return data, common.CodeSuccess, nil
 	}
 	if err := json.Unmarshal([]byte(payload), &data); err != nil {
-		return nil, common.CodeServerError, errors.New("failed to decode agent logs")
+		return nil, common.CodeServerError, fmt.Errorf("failed to decode agent logs: %w", err)
 	}
 	return data, common.CodeSuccess, nil
 }
@@ -366,8 +387,7 @@ func (s *BotService) AgentbotLogs(ctx context.Context, userID, agentID, messageI
 // AgentbotCompletionRequest is the request body for
 // /api/v1/agentbots/<agent_id>/completions. We intentionally accept
 // the same fields the production /agents/chat/completions handler
-// accepts; the URL-bound agent_id is the authoritative canvas id
-// (matches python bot_api.py:159).
+// accepts; the URL-bound agent_id is the authoritative canvas id.
 type AgentbotCompletionRequest struct {
 	Messages  []map[string]interface{} `json:"messages,omitempty"`
 	SessionID string                   `json:"session_id"`
@@ -397,15 +417,15 @@ type ChatbotCompletionRequest struct {
 	Question  string                   `json:"question"`
 	Stream    bool                     `json:"stream"`
 	Inputs    map[string]any           `json:"inputs"`
-	// Quote controls citation generation. Nil means "absent" —
-	// python bot_api.py defaults it to False for chatbot
-	// completions, so the service layer mirrors that.
+	// Quote controls citation generation. Nil means "absent" and
+	// defaults to false for chatbot completions.
 	Quote *bool `json:"quote"`
 	// Reasoning / Internet arrive as bool OR 0/1 number depending on the
 	// widget. Internet is normalised by normalizeInternetFlag before reaching
 	// the pipeline (chat_pipeline.go); Reasoning is passed through verbatim as
-	// the 0..4 agentic-RAG level so medium/high/ultra levels are not collapsed
-	// to a bool — resolveReasoningLevel reads it directly.
+	// the 0..6 reasoning level so the depth levels (2/3/4) and the
+	// engine-selecting ones (5 and 6) are not collapsed to a bool —
+	// resolveReasoningLevel reads it directly.
 	Reasoning any `json:"reasoning"`
 	Internet  any `json:"internet"`
 	// DocIDs is an optional comma-separated document filter,
@@ -415,15 +435,12 @@ type ChatbotCompletionRequest struct {
 
 // loadCanvas authorizes a bot operation before loading its canvas. Keeping this
 // guard here prevents public bot endpoints from depending on AgentService.
-func (s *BotService) loadCanvas(ctx context.Context, userID, agentID string, operation permission.Operation) (*entity.UserCanvas, error) {
+func (s *BotService) loadCanvas(ctx context.Context, agentID string, operation permission.Operation) (*entity.UserCanvas, error) {
 	if agentID == "" {
 		return nil, dao.ErrUserCanvasNotFound
 	}
-	if userID == "" {
-		return nil, dao.ErrUserCanvasNotFound
-	}
-	if err := CheckCanvasPermission(ctx, permission.Subject{UserID: userID}, agentID, operation); err != nil {
-		if errors.Is(err, permission.ErrResourceNotFound) || errors.Is(err, permission.ErrPermissionDenied) {
+	if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindCanvas, ID: agentID}, operation); err != nil {
+		if errors.Is(err, permission.ErrResourceNotFound) || errors.Is(err, permission.ErrPermissionDenied) || errors.Is(err, permission.ErrUnauthenticated) {
 			return nil, dao.ErrUserCanvasNotFound
 		}
 		return nil, fmt.Errorf("bot: check canvas %s permission: %w", agentID, err)

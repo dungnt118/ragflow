@@ -20,10 +20,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/zeebo/xxh3"
 )
+
+var syncFilenameUnsafeRE = regexp.MustCompile(`[\\/:*?"<>|]+`)
 
 func stableFingerprint(value any) string {
 	data, err := json.Marshal(value)
@@ -38,17 +42,42 @@ func contentFingerprint(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func truncateRunes(value string, max int) string {
-	runes := []rune(value)
-	if len(runes) <= max {
-		return value
+func syncSourceDocumentFilenameFromDocument(doc SourceDocument) string {
+	name := strings.TrimSpace(syncFilenameUnsafeRE.ReplaceAllString(doc.SemanticIdentifier, "_"))
+	if name == "" {
+		name = strings.TrimSpace(syncFilenameUnsafeRE.ReplaceAllString(doc.SourceID, "_"))
 	}
-	return string(runes[:max])
+	if name == "" {
+		name = "document"
+	}
+
+	extension := strings.TrimSpace(doc.Extension)
+	if extension == "" {
+		extension = ".txt"
+	}
+	if !strings.HasPrefix(extension, ".") {
+		extension = "." + extension
+	}
+	if !strings.HasSuffix(strings.ToLower(name), strings.ToLower(extension)) {
+		name += extension
+	}
+	if len(name) <= 255 {
+		return name
+	}
+
+	// Cut on a byte limit but drop a character split by the cut, since an
+	// invalid UTF-8 name is rejected by the database.
+	ext := filepath.Ext(name)
+	baseLimit := 255 - len(ext)
+	if baseLimit < 1 {
+		return strings.ToValidUTF8(name[:255], "")
+	}
+	return strings.ToValidUTF8(name[:baseLimit], "") + ext
 }
 
 // fileExtensionFromConfig returns the configured document file extension,
 // defaulting to ".txt" when unset or blank. A missing leading dot is
-// normalized downstream by syncDocumentFilename.
+// normalized downstream by syncSourceDocumentFilenameFromDocument.
 func fileExtensionFromConfig(value any) string {
 	ext := strings.TrimSpace(stringConfig(value))
 	if ext == "" {

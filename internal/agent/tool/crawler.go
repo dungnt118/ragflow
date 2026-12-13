@@ -62,11 +62,11 @@ type CrawlerConfig struct {
 // crawlerArgs is the JSON shape the model sends in. query is the
 // Python-compatible argument name; url is accepted for older Go callers.
 type crawlerArgs struct {
-	Query       string `json:"query"`
-	URL         string `json:"url,omitempty"`
-	MaxDepth    int    `json:"max_depth,omitempty"`
-	MaxPages    int    `json:"max_pages,omitempty"`
-	ExtractType string `json:"extract_type,omitempty"`
+	Query       string `json:"query" doc:"The absolute URL to crawl. Must include an http:// or https:// scheme." required:"true"`
+	URL         string `json:"url,omitempty" schema:"-"`
+	MaxDepth    int    `json:"max_depth,omitempty" doc:"Recursion depth for crawling same-domain links (0 for single page, 1..3 for multi-page spider crawl)."`
+	MaxPages    int    `json:"max_pages,omitempty" doc:"Maximum number of pages to fetch when max_depth > 0 (default 10, max 50)."`
+	ExtractType string `json:"extract_type,omitempty" doc:"Extraction format: 'content' (plain text), 'markdown' (clean article Markdown), or 'html'."`
 }
 
 func (a crawlerArgs) targetURL(fallback string) string {
@@ -146,32 +146,7 @@ func (c *CrawlerTool) WithResolver(fn Resolver) *CrawlerTool {
 
 // Info returns the tool's metadata for the chat model.
 func (c *CrawlerTool) Info(_ context.Context) (*schema.ToolInfo, error) {
-	return &schema.ToolInfo{
-		Name: crawlerToolName,
-		Desc: crawlerToolDescription,
-		ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
-			"query": {
-				Type:     schema.String,
-				Desc:     "The absolute URL to crawl. Must include an http:// or https:// scheme.",
-				Required: true,
-			},
-			"max_depth": {
-				Type:     schema.Integer,
-				Desc:     "Recursion depth for crawling same-domain links (0 for single page, 1..3 for multi-page spider crawl).",
-				Required: false,
-			},
-			"max_pages": {
-				Type:     schema.Integer,
-				Desc:     "Maximum number of pages to fetch when max_depth > 0 (default 10, max 50).",
-				Required: false,
-			},
-			"extract_type": {
-				Type:     schema.String,
-				Desc:     "Extraction format: 'content' (plain text), 'markdown' (clean article Markdown), or 'html'.",
-				Required: false,
-			},
-		}),
-	}, nil
+	return BuildToolInfo(crawlerToolName, crawlerToolDescription, crawlerArgs{})
 }
 
 // ComponentSpec describes Crawler when used as a workflow canvas component.

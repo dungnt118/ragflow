@@ -16,22 +16,27 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 
 	"go.uber.org/zap"
-
 	"gorm.io/gorm"
+
 	"ragflow/internal/agent/canvas"
 	"ragflow/internal/channels/core"
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	"ragflow/internal/permission"
+	permissionresponse "ragflow/internal/permission/response"
+	"ragflow/internal/service/billing"
 )
 
 // ChatChannelDataError represents a client/domain validation error on chat-channel operations (maps to CodeDataError).
@@ -111,7 +116,7 @@ type ChatChannelOutgoingReply struct {
 }
 
 // ChatChannelRuntimeProvider reads runtime metadata for one live chat-channel instance.
-type ChatChannelRuntimeProvider func(channelID string) (map[string]any, bool)
+type ChatChannelRuntimeProvider func(context.Context, *entity.ChatChannel) (map[string]any, bool)
 
 var (
 	chatChannelRuntimeProviderMu sync.RWMutex
@@ -132,50 +137,48 @@ func getChatChannelRuntimeProvider() ChatChannelRuntimeProvider {
 	return chatChannelRuntimeProvider
 }
 
-func (s *ChatChannelService) List(ctx context.Context, userID string) ([]*entity.ChatChannelListResponse, error) {
-	channelIDs, err := accessibleChatChannelIDs(ctx, userID, permission.OperationRead)
+func (s *ChatChannelService) List(ctx context.Context) ([]*entity.ChatChannelListResponse, error) {
+	channelScope, err := permission.NewDatabaseChecker(dao.DB).Scope(ctx, permission.ScopeQuery{
+		Kind:      permission.ResourceKindChatChannel,
+		Operation: permission.OperationRead,
+	})
 	if err != nil {
 		return nil, err
+	}
+	channelIDs := channelScope.ResourceIDs
+	if channelScope.Mode != permission.ScopeIDs {
+		channelIDs = []string{}
 	}
 	return s.chatChannelDAO.ListByIDs(ctx, dao.DB, channelIDs)
 }
 
-func normalizeOptionalTargetID(id *string) *string {
-	if id == nil {
-		return nil
-	}
-	trimmed := strings.TrimSpace(*id)
-	if trimmed == "" {
-		return nil
-	}
-	return &trimmed
-}
-
 func (s *ChatChannelService) validateChannelAgentTarget(
 	ctx context.Context,
-	userID, tenantID, agentID string,
+	tenantID, agentID string,
 	operation permission.Operation,
 ) (*entity.UserCanvas, common.ErrorCode, error) {
-	if err := CheckCanvasPermission(ctx, permission.Subject{UserID: userID}, agentID, operation); err != nil {
-		code, normalizedErr := normalizeChatChannelPermissionError(err)
+	checker := permission.NewDatabaseChecker(dao.DB)
+	ref := permission.ResourceRef{Kind: permission.ResourceKindCanvas, ID: agentID}
+	if err := checker.CheckResource(ctx, ref, operation); err != nil {
+		code, normalizedErr := permissionresponse.NormalizeHidden(err)
 		return nil, code, normalizedErr
 	}
-	if tenantID != "" && tenantID != userID {
-		if err := CheckCanvasPermission(ctx, permission.Subject{UserID: tenantID}, agentID, operation); err != nil {
-			code, normalizedErr := normalizeChatChannelPermissionError(err)
+	if tenantID != "" {
+		if err := checker.CheckResource(permission.WithIdentity(ctx, tenantID, tenantID), ref, operation); err != nil {
+			code, normalizedErr := permissionresponse.NormalizeHidden(err)
 			return nil, code, normalizedErr
 		}
 	}
 	canvasRow, err := s.userCanvasDAO.GetByID(ctx, dao.DB, agentID)
 	if err != nil {
 		if dao.IsNotFoundErr(err) || errors.Is(err, dao.ErrUserCanvasNotFound) {
-			code, permissionErr := normalizeChatChannelPermissionError(permission.ErrResourceNotFound)
+			code, permissionErr := permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 			return nil, code, permissionErr
 		}
 		return nil, common.CodeServerError, err
 	}
 	if canvasRow == nil {
-		code, permissionErr := normalizeChatChannelPermissionError(permission.ErrResourceNotFound)
+		code, permissionErr := permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 		return nil, code, permissionErr
 	}
 	if strings.TrimSpace(canvasRow.CanvasCategory) != "" && canvasRow.CanvasCategory != "agent_canvas" {
@@ -184,34 +187,52 @@ func (s *ChatChannelService) validateChannelAgentTarget(
 	return canvasRow, common.CodeSuccess, nil
 }
 
-func (s *ChatChannelService) CreateChatChannel(ctx context.Context, userID, name, channelType string, config entity.JSONMap, chatID, agentID *string) (*entity.ChatChannel, error) {
-	if strings.TrimSpace(userID) == "" {
-		return nil, permission.ErrUnauthenticated
+func (s *ChatChannelService) CreateChatChannel(ctx context.Context, name, channelType string, config entity.JSONMap, chatID, agentID *string) (*entity.ChatChannel, error) {
+	if err := permission.NewDatabaseChecker(dao.DB).CheckFeature(ctx, "chat_channel", permission.ActionEnable); err != nil {
+		return nil, err
 	}
-	tenantID, err := requireCurrentTenantID(ctx, userID)
+	if err := permission.NewDatabaseChecker(dao.DB).CheckFeature(ctx, permission.Feature("chat_channel::"+strings.TrimSpace(channelType)), permission.ActionEnable); err != nil {
+		return nil, err
+	}
+	userID := permission.UserIDFromContext(ctx)
+	tenantID, err := requireCurrentTenantID(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkFeatureAction(ctx, userID, "chat", permission.ActionWrite); err != nil {
+	if err := permission.NewDatabaseChecker(dao.DB).CheckFeature(ctx, "chat", permission.ActionWrite); err != nil {
 		return nil, err
 	}
-	chatID = normalizeOptionalTargetID(chatID)
-	agentID = normalizeOptionalTargetID(agentID)
+	if allowed, err := billing.Get().APIAuthAllowed(ctx, tenantID); !allowed {
+		if err == nil {
+			err = errors.New("access is not allowed")
+		}
+		return nil, err
+	}
+	chatID, agentID = normalizedChannelTarget(chatID), normalizedChannelTarget(agentID)
 	if chatID != nil && agentID != nil {
 		return nil, &ChatChannelDataError{Msg: "Choose either a chat assistant or an Agent, not both."}
 	}
-	if chatID != nil {
-		if err := checkChatPermission(ctx, nil, userID, *chatID, permission.OperationUse); err != nil {
-			return nil, err
-		}
+	if err := validateChannelBinding(ctx, chatID, agentID); err != nil {
+		return nil, err
+	}
+	if err := validateChannelBinding(permission.WithIdentity(ctx, tenantID, tenantID), chatID, agentID); err != nil {
+		return nil, err
+	}
+	name = strings.TrimSpace(name)
+	if err := common.ValidateNameRunes(name, common.NameLimit128); err != nil {
+		return nil, err
+	}
+	if _, err := FirstChatChannelAPIKey(ctx, tenantID); err != nil {
+		return nil, err
 	}
 	if agentID != nil {
-		if _, _, err := s.validateChannelAgentTarget(ctx, userID, tenantID, *agentID, permission.OperationUse); err != nil {
+		if _, _, err := s.validateChannelAgentTarget(ctx, tenantID, *agentID, permission.OperationUse); err != nil {
 			return nil, err
 		}
 	}
 	row := &entity.ChatChannel{
 		ID:       common.GenerateUUID(),
+		UserID:   userID,
 		TenantID: tenantID,
 		Name:     name,
 		Channel:  channelType,
@@ -225,7 +246,7 @@ func (s *ChatChannelService) CreateChatChannel(ctx context.Context, userID, name
 		if err := s.chatChannelDAO.Create(ctx, tx, row); err != nil {
 			return err
 		}
-		return grantCreatedResourceOwner(ctx, tx, userID, tenantID, permission.ResourceKindChatChannel, row.ID)
+		return permission.NewDatabaseChecker(tx).GrantResourceOwner(ctx, permission.ResourceRef{Kind: permission.ResourceKindChatChannel, ID: row.ID})
 	}); err != nil {
 		return nil, err
 	}
@@ -237,16 +258,16 @@ func (s *ChatChannelService) CreateChatChannel(ctx context.Context, userID, name
 	return created, nil
 }
 
-func (s *ChatChannelService) GetChatChannel(ctx context.Context, userID, channelID string) (*entity.ChatChannel, common.ErrorCode, error) {
-	if err := checkChatChannelPermission(ctx, userID, channelID, permission.OperationRead); err != nil {
-		code, permissionErr := normalizeChatChannelPermissionError(err)
+func (s *ChatChannelService) GetChatChannel(ctx context.Context, channelID string) (*entity.ChatChannel, common.ErrorCode, error) {
+	if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindChatChannel, ID: channelID}, permission.OperationRead); err != nil {
+		code, permissionErr := permissionresponse.NormalizeHidden(err)
 		return nil, code, permissionErr
 	}
 
 	channel, err := s.chatChannelDAO.GetByID(ctx, dao.DB, channelID)
 	if err != nil {
 		if dao.IsNotFoundErr(err) {
-			code, permissionErr := normalizeChatChannelPermissionError(permission.ErrResourceNotFound)
+			code, permissionErr := permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 			return nil, code, permissionErr
 		}
 		return nil, common.CodeServerError, err
@@ -254,18 +275,25 @@ func (s *ChatChannelService) GetChatChannel(ctx context.Context, userID, channel
 	return channel, common.CodeSuccess, nil
 }
 
-func (s *ChatChannelService) UpdateChatChannel(ctx context.Context, userID, channelID string, req map[string]interface{}) (*entity.ChatChannel, common.ErrorCode, error) {
-	if err := checkChatChannelPermission(ctx, userID, channelID, permission.OperationUpdate); err != nil {
-		code, permissionErr := normalizeChatChannelPermissionError(err)
+func (s *ChatChannelService) UpdateChatChannel(ctx context.Context, channelID string, req map[string]interface{}) (*entity.ChatChannel, common.ErrorCode, error) {
+	if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindChatChannel, ID: channelID}, permission.OperationUpdate); err != nil {
+		code, permissionErr := permissionresponse.NormalizeHidden(err)
 		return nil, code, permissionErr
 	}
 	channel, err := s.chatChannelDAO.GetByID(ctx, dao.DB, channelID)
 	if err != nil {
 		if dao.IsNotFoundErr(err) {
-			code, permissionErr := normalizeChatChannelPermissionError(permission.ErrResourceNotFound)
+			code, permissionErr := permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 			return nil, code, permissionErr
 		}
 		return nil, common.CodeServerError, err
+	}
+
+	if allowed, err := billing.Get().APIAuthAllowed(ctx, channel.TenantID); !allowed {
+		if err == nil {
+			err = errors.New("access is not allowed")
+		}
+		return nil, common.CodeForbidden, err
 	}
 
 	updates := map[string]interface{}{}
@@ -274,6 +302,10 @@ func (s *ChatChannelService) UpdateChatChannel(ctx context.Context, userID, chan
 		name, ok := value.(string)
 		if !ok {
 			return nil, common.CodeDataError, errors.New("name must be string")
+		}
+		name = strings.TrimSpace(name)
+		if err := common.ValidateNameRunes(name, common.NameLimit128); err != nil {
+			return nil, common.CodeDataError, err
 		}
 		updates["name"] = name
 	}
@@ -290,66 +322,55 @@ func (s *ChatChannelService) UpdateChatChannel(ctx context.Context, userID, chan
 		}
 	}
 
-	chatValue, hasChatKey := req["chat_id"]
-	agentValue, hasAgentKey := req["agent_id"]
-
-	var parsedChatID *string
-	if hasChatKey && chatValue != nil {
-		chatIDStr, ok := chatValue.(string)
-		if !ok {
-			return nil, common.CodeDataError, errors.New("chat_id must be string or null")
+	chatID, agentID := channel.ChatID, channel.AgentID
+	_, hasChatKey := req["chat_id"]
+	_, hasAgentKey := req["agent_id"]
+	bindingChanged := hasChatKey || hasAgentKey
+	for _, field := range []string{"chat_id", "agent_id"} {
+		if value, exists := req[field]; exists {
+			var id *string
+			if value != nil {
+				text, ok := value.(string)
+				if !ok {
+					return nil, common.CodeDataError, fmt.Errorf("%s must be string or null", field)
+				}
+				id = normalizedChannelTarget(&text)
+			}
+			if field == "chat_id" {
+				chatID = id
+			} else {
+				agentID = id
+			}
 		}
-		parsedChatID = normalizeOptionalTargetID(&chatIDStr)
 	}
-
-	var parsedAgentID *string
-	if hasAgentKey && agentValue != nil {
-		agentIDStr, ok := agentValue.(string)
-		if !ok {
-			return nil, common.CodeDataError, errors.New("agent_id must be string or null")
+	if bindingChanged {
+		if hasChatKey && !hasAgentKey && chatID != nil {
+			agentID = nil
+		} else if hasAgentKey && !hasChatKey && agentID != nil {
+			chatID = nil
 		}
-		parsedAgentID = normalizeOptionalTargetID(&agentIDStr)
-	}
-
-	if parsedChatID != nil && parsedAgentID != nil {
-		return nil, common.CodeDataError, errors.New("Choose either a chat assistant or an Agent, not both.")
-	}
-
-	if hasChatKey {
-		if parsedChatID == nil {
-			updates["chat_id"] = nil
-		} else {
-			chatID := *parsedChatID
-			if err := checkChatPermission(ctx, nil, userID, chatID, permission.OperationUse); err != nil {
-				code, normalizedErr := normalizeChatPermissionError(err)
+		if chatID != nil && agentID != nil {
+			return nil, common.CodeDataError, errors.New("chat_id and agent_id are mutually exclusive")
+		}
+		for _, bindingCtx := range []context.Context{ctx, permission.WithIdentity(ctx, channel.TenantID, channel.TenantID)} {
+			if err := validateChannelBinding(bindingCtx, chatID, agentID); err != nil {
+				code, normalizedErr := permissionresponse.NormalizeHidden(err)
 				return nil, code, normalizedErr
 			}
-			if channel.TenantID != userID {
-				if err := checkChatPermission(ctx, nil, channel.TenantID, chatID, permission.OperationUse); err != nil {
-					code, normalizedErr := normalizeChatPermissionError(err)
-					return nil, code, normalizedErr
-				}
-			}
-			updates["chat_id"] = chatID
-			updates["agent_id"] = nil
 		}
-	}
-
-	if hasAgentKey {
-		if parsedAgentID == nil {
-			if parsedChatID == nil {
-				updates["agent_id"] = nil
-			}
-		} else {
-			agentID := *parsedAgentID
-			if _, code, err := s.validateChannelAgentTarget(ctx, userID, channel.TenantID, agentID, permission.OperationUse); err != nil {
+		if agentID != nil {
+			if _, code, err := s.validateChannelAgentTarget(ctx, channel.TenantID, *agentID, permission.OperationUse); err != nil {
 				return nil, code, err
 			}
-			updates["agent_id"] = agentID
-			updates["chat_id"] = nil
 		}
+		updates["chat_id"], updates["agent_id"] = chatID, agentID
 	}
 
+	if channel.Status == 1 {
+		if _, err := FirstChatChannelAPIKey(ctx, channel.TenantID); err != nil {
+			return nil, common.CodeDataError, err
+		}
+	}
 	if len(updates) > 0 {
 		if err = s.chatChannelDAO.UpdateByID(ctx, dao.DB, channelID, channel.TenantID, updates); err != nil {
 			return nil, common.CodeDataError, err
@@ -359,7 +380,7 @@ func (s *ChatChannelService) UpdateChatChannel(ctx context.Context, userID, chan
 	updated, err := s.chatChannelDAO.GetByID(ctx, dao.DB, channelID)
 	if err != nil {
 		if dao.IsNotFoundErr(err) {
-			code, permissionErr := normalizeChatChannelPermissionError(permission.ErrResourceNotFound)
+			code, permissionErr := permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 			return nil, code, permissionErr
 		}
 		return nil, common.CodeServerError, err
@@ -368,15 +389,15 @@ func (s *ChatChannelService) UpdateChatChannel(ctx context.Context, userID, chan
 }
 
 // GetChatChannelRuntime returns the live runtime metadata for a WhatsApp chat channel.
-func (s *ChatChannelService) GetChatChannelRuntime(ctx context.Context, userID, channelID string) (map[string]any, common.ErrorCode, error) {
-	if err := checkChatChannelPermission(ctx, userID, channelID, permission.OperationUse); err != nil {
-		code, permissionErr := normalizeChatChannelPermissionError(err)
+func (s *ChatChannelService) GetChatChannelRuntime(ctx context.Context, channelID string) (map[string]any, common.ErrorCode, error) {
+	if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindChatChannel, ID: channelID}, permission.OperationUse); err != nil {
+		code, permissionErr := permissionresponse.NormalizeHidden(err)
 		return nil, code, permissionErr
 	}
 	conn, err := s.chatChannelDAO.GetByID(ctx, dao.DB, channelID)
 	if err != nil {
 		if dao.IsNotFoundErr(err) {
-			code, permissionErr := normalizeChatChannelPermissionError(permission.ErrResourceNotFound)
+			code, permissionErr := permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 			return nil, code, permissionErr
 		}
 		return nil, common.CodeServerError, err
@@ -386,65 +407,20 @@ func (s *ChatChannelService) GetChatChannelRuntime(ctx context.Context, userID, 
 		return nil, common.CodeDataError, errors.New("runtime snapshot is only available for WhatsApp")
 	}
 
+	if conn.Status != 1 {
+		return waitingRuntimeSnapshotMap(channelID), common.CodeSuccess, nil
+	}
 	if provider := getChatChannelRuntimeProvider(); provider != nil {
-		if snapshot, ok := provider(channelID); ok {
+		if snapshot, ok := provider(ctx, conn); ok {
 			return snapshot, common.CodeSuccess, nil
 		}
 	}
 	return waitingRuntimeSnapshotMap(channelID), common.CodeSuccess, nil
 }
 
-// HandleIncomingMessage routes one external channel message through the bound RAGFlow dialog.
-func (s *ChatChannelService) HandleIncomingMessage(ctx context.Context, msg ChatChannelIncomingMessage) (string, error) {
-	reply, err := s.HandleIncomingChannelMessage(ctx, msg)
-	if err != nil || reply == nil {
-		return "", err
-	}
-	return reply.Answer, nil
-}
-
-// HandleIncomingChannelMessage routes one external channel message and returns both text and optional inline rating buttons.
-func (s *ChatChannelService) HandleIncomingChannelMessage(ctx context.Context, msg ChatChannelIncomingMessage) (*ChatChannelOutgoingReply, error) {
-	if strings.TrimSpace(msg.Text) == "" {
-		return nil, nil
-	}
-
-	channel, err := s.chatChannelDAO.GetByID(ctx, dao.DB, msg.AccountID)
-	if err != nil {
-		if dao.IsNotFoundErr(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	if channel.AgentID != nil && strings.TrimSpace(*channel.AgentID) != "" {
-		return s.handleIncomingAgentMessage(ctx, channel, msg)
-	}
-	if channel.ChatID == nil || strings.TrimSpace(*channel.ChatID) == "" {
-		return nil, nil
-	}
-
-	dialog, err := s.chatDAO.GetByID(ctx, dao.DB, *channel.ChatID)
-	if err != nil {
-		if dao.IsNotFoundErr(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-
-	senderDisplay := formatChannelSenderDisplay(msg.SenderUsername, msg.SenderName, msg.SenderID, msg.ChatID)
-	channelLabel := formatChannelSessionLabel(channel.Name, msg.ChatType, msg.ChatTitle, senderDisplay)
-	session, err := s.resolveOrCreateChannelSession(ctx, dialog.ID, channel.ID, channelLabel, senderDisplay, msg)
-	if err != nil {
-		return nil, err
-	}
-
-	existingMsgs := parseMessages(session.Message)
-	effectiveText := buildContextualChannelQuery(msg, existingMsgs)
-	userMsg := buildChannelUserMessagePayload(msg, effectiveText, senderDisplay)
-
+	runCtx := permission.WithIdentity(ctx, dialog.TenantID, dialog.TenantID)
 	result, err := s.chatSessionSvc.ChatCompletions(
-		ctx,
-		dialog.TenantID,
+		runCtx,
 		dialog.ID,
 		session.ID,
 		[]map[string]interface{}{userMsg},
@@ -493,7 +469,8 @@ func (s *ChatChannelService) handleIncomingAgentMessage(
 		return nil, nil
 	}
 	agentID := strings.TrimSpace(*channel.AgentID)
-	canvasRow, _, err := s.validateChannelAgentTarget(ctx, channel.TenantID, channel.TenantID, agentID, permission.OperationRun)
+	runCtx := permission.WithIdentity(ctx, channel.TenantID, channel.TenantID)
+	canvasRow, _, err := s.validateChannelAgentTarget(runCtx, channel.TenantID, agentID, permission.OperationRun)
 	if err != nil || canvasRow == nil {
 		if err != nil && !errors.Is(err, permission.ErrResourceNotFound) && !errors.Is(err, permission.ErrPermissionDenied) {
 			common.Warn("chat channel agent validation failed", zap.String("channel_id", channel.ID), zap.String("agent_id", agentID), zap.Error(err))
@@ -528,8 +505,15 @@ func (s *ChatChannelService) handleIncomingAgentMessage(
 		agentSvc = NewAgentService()
 	}
 
-	runCtx := WithAgentSessionID(ctx, sessionID)
-	events, err := agentSvc.RunAgent(runCtx, channel.TenantID, canvasRow.ID, sessionID, "", userInput, nil)
+	runCtx = context.WithValue(runCtx, channelAgentSessionContextKey{}, channelAgentSession{
+		sessionID: sessionID,
+		targetID:  canvasRow.ID,
+		userID:    channel.TenantID,
+	})
+	runCtx = WithAgentSessionID(runCtx, sessionID)
+	runCtx = context.WithValue(runCtx, channelAgentRunContextKey{}, true)
+	runCtx = withAgentChannelName(runCtx, channel.Name)
+	events, err := agentSvc.RunAgent(runCtx, canvasRow.ID, sessionID, "", userInput, nil)
 	if err != nil {
 		common.Error("chat channel agent completion failed", err, zap.String("channel_id", channel.ID), zap.String("agent_id", canvasRow.ID))
 		return &ChatChannelOutgoingReply{Answer: "Sorry, I couldn't process your message right now."}, nil
@@ -684,13 +668,14 @@ func (s *ChatChannelService) HandleCallbackQuery(ctx context.Context, cb core.Ca
 	sessionID := s.resolveChannelCallbackSessionID(ctx, dialog.ID, channel.ID, cb.ChatID, msgID)
 	feedbackCfg := entity.ExtractFeedbackConfig(dialog.PromptConfig)
 
+	fbCtx := permission.WithIdentity(ctx, dialog.TenantID, dialog.TenantID)
 	if action == "up" || action == "dn" {
 		thumb := action == "up"
 		req := map[string]interface{}{
 			"thumbup": thumb,
 			"channel": "telegram",
 		}
-		if _, _, uErr := s.chatSessionSvc.UpdateMessageFeedback(ctx, dialog.TenantID, dialog.ID, sessionID, msgID, req); uErr != nil {
+		if _, _, uErr := s.chatSessionSvc.UpdateMessageFeedback(fbCtx, dialog.ID, sessionID, msgID, req); uErr != nil {
 			return nil, uErr
 		}
 		label := "✅ Đã đánh giá: 👍 Hữu ích"
@@ -714,7 +699,7 @@ func (s *ChatChannelService) HandleCallbackQuery(ctx context.Context, cb core.Ca
 
 		// Load existing criteria if user already completed earlier steps in this message.
 		criteriaMap := make(map[string]interface{})
-		if existingSession, sErr := s.chatSessionSvc.chatSessionDAO.GetByID(ctx, dao.DB, sessionID); sErr == nil && existingSession != nil {
+		if existingSession, sErr := s.chatSessionSvc.chatSessionDAO.GetByID(ctx, dao.DB, sessionID, dao.ConversationHistoryOptions{IncludeReference: true}); sErr == nil && existingSession != nil {
 			for _, m := range parseMessages(existingSession.Message) {
 				if stringValue(m["id"]) == msgID && stringValue(m["role"]) == "assistant" {
 					if detail, ok := m["feedback_detail"].(map[string]interface{}); ok {
@@ -742,7 +727,7 @@ func (s *ChatChannelService) HandleCallbackQuery(ctx context.Context, cb core.Ca
 			"channel":       "telegram",
 			"telegram_step": nextIdx,
 		}
-		if _, _, uErr := s.chatSessionSvc.UpdateMessageFeedback(ctx, dialog.TenantID, dialog.ID, sessionID, msgID, req); uErr != nil {
+		if _, _, uErr := s.chatSessionSvc.UpdateMessageFeedback(fbCtx, dialog.ID, sessionID, msgID, req); uErr != nil {
 			return nil, uErr
 		}
 
@@ -765,15 +750,64 @@ func (s *ChatChannelService) HandleCallbackQuery(ctx context.Context, cb core.Ca
 	return &core.CallbackResult{ToastText: "Đã ghi nhận!"}, nil
 }
 
-func (s *ChatChannelService) DeleteChatChannel(ctx context.Context, userID, channelID string) (bool, common.ErrorCode, error) {
-	if err := checkChatChannelPermission(ctx, userID, channelID, permission.OperationDelete); err != nil {
-		code, permissionErr := normalizeChatChannelPermissionError(err)
+// ChatChannelRuntimeFingerprint identifies the configuration that owns a runtime snapshot.
+func ChatChannelRuntimeFingerprint(channel string, credential map[string]any) string {
+	payload, _ := json.Marshal(map[string]any{"channel": channel, "credential": credential})
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:])
+}
+
+// Channels cannot render references. Filter every cumulative snapshot as well as
+// the final answer so split markers never reach a platform or its fallback send.
+var channelCitationPattern = regexp.MustCompile(`(?i)[\[(【]\s*\**\s*ID\s*[:：][^\[\]()【】\n]*(?:[\])】]|$)|\[[0-9\x{0660}-\x{0669}\x{06F0}-\x{06F9}]+\]`)
+var channelCitationTailPattern = regexp.MustCompile(`(?i)[\[(【]\s*\**\s*(?:I(?:D\s*)?|S(?:L(?:O(?:T\s*[0-9]*)?)?)?|[0-9\x{0660}-\x{0669}\x{06F0}-\x{06F9}]*)$|#{1,2}(?:[0-9]+\$?)?$|\bref\s*[0-9\x{0660}-\x{0669}\x{06F0}-\x{06F9}]*$`)
+
+var channelCitationWordTailPattern = regexp.MustCompile(`(?i)\br(?:e)?$`)
+
+func stripChannelCitations(text string, streaming bool) string {
+	if streaming {
+		text = channelCitationWordTailPattern.ReplaceAllString(text, "")
+	}
+	text = channelCitationTailPattern.ReplaceAllString(text, "")
+	text = stripCitations(text)
+	return channelCitationPattern.ReplaceAllString(text, "")
+}
+
+// stripChannelThink removes the <think>...</think> reasoning block from a delta. The
+// closing marker can share a delta with the answer text that follows it.
+func stripChannelThink(text string, inThink *bool) string {
+	for {
+		if *inThink {
+			idx := strings.Index(text, "</think>")
+			if idx < 0 {
+				return ""
+			}
+			text = text[idx+len("</think>"):]
+			*inThink = false
+			continue
+		}
+		idx := strings.Index(text, "<think>")
+		if idx < 0 {
+			break
+		}
+		text = text[idx+len("<think>"):]
+		*inThink = true
+	}
+	if *inThink {
+		return ""
+	}
+	return text
+}
+
+func (s *ChatChannelService) DeleteChatChannel(ctx context.Context, channelID string) (bool, common.ErrorCode, error) {
+	if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindChatChannel, ID: channelID}, permission.OperationDelete); err != nil {
+		code, permissionErr := permissionresponse.NormalizeHidden(err)
 		return false, code, permissionErr
 	}
 	channel, err := s.chatChannelDAO.GetByID(ctx, dao.DB, channelID)
 	if err != nil {
 		if dao.IsNotFoundErr(err) {
-			code, permissionErr := normalizeChatChannelPermissionError(permission.ErrResourceNotFound)
+			code, permissionErr := permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 			return false, code, permissionErr
 		}
 		return false, common.CodeServerError, err
@@ -1110,13 +1144,14 @@ func (s *ChatChannelService) handleAgentCallbackQuery(
 	parts []string,
 	cb core.CallbackQuery,
 ) (*core.CallbackResult, error) {
-	canvasRow, _, err := s.validateChannelAgentTarget(ctx, channel.TenantID, channel.TenantID, agentID, permission.OperationUse)
+	agentCtx := permission.WithIdentity(ctx, channel.TenantID, channel.TenantID)
+	canvasRow, _, err := s.validateChannelAgentTarget(agentCtx, channel.TenantID, agentID, permission.OperationUse)
 	if err != nil || canvasRow == nil {
 		return nil, errors.New("agent not found")
 	}
 
 	sessionID := s.resolveAgentChannelCallbackSessionID(ctx, canvasRow.ID, channel.ID, cb.ChatID, msgID)
-	conv, err := s.api4ConversationDAO.GetBySessionID(ctx, dao.DB, sessionID, canvasRow.ID)
+	conv, err := s.api4ConversationDAO.GetBySessionID(ctx, dao.DB, sessionID, canvasRow.ID, dao.ConversationHistoryOptions{IncludeReference: true})
 	if err != nil || conv == nil {
 		return nil, errors.New("agent session not found")
 	}

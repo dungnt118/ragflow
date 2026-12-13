@@ -112,3 +112,21 @@ func TestGetTenantsByUserIDIncludesJoinedAndInvitedOnly(t *testing.T) {
 		t.Fatalf("GetTenantIDsByUserID() = %v, want [t-joined]", activeIDs)
 	}
 }
+
+func TestGetOwnerByTenantIDUsesTenantIDWhenOwnerRowIsMissing(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	if err := db.AutoMigrate(&entity.UserTenant{}); err != nil {
+		t.Fatalf("migrate user_tenant: %v", err)
+	}
+
+	owner, err := NewUserTenantDAO().GetOwnerByTenantID(t.Context(), db, "personal-tenant")
+	if err != nil {
+		t.Fatalf("GetOwnerByTenantID() error = %v", err)
+	}
+	if owner.UserID != "personal-tenant" || owner.TenantID != "personal-tenant" {
+		t.Fatalf("GetOwnerByTenantID() = %#v, want tenant ID as the personal owner", owner)
+	}
+}

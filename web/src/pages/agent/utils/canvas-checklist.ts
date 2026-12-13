@@ -14,21 +14,17 @@
  *  limitations under the License.
  */
 
+import { Operator, RetrievalFrom } from '@/constants/agent';
 import { RAGFlowNodeType } from '@/interfaces/database/agent';
 import { filterAllUpstreamNodeIds, getNodeOutputs } from '@/utils/canvas-util';
 import { Edge } from '@xyflow/react';
 import { isEmpty, isPlainObject } from 'lodash';
-import {
-  BeginId,
-  NodeHandleId,
-  Operator,
-  RetrievalFrom,
-  VariableRegex,
-} from '../constant';
+import { BeginId, NodeHandleId, VariableRegex } from '../constant';
 import { FormSchema as ExeSQLFormSchema } from '../form/exesql-form/use-submit-form';
 import { FormSchema as ParserFormSchema } from '../form/parser-form/schema';
 import { FormSchema as VariableAssignerFormSchema } from '../form/variable-assigner-form/schema';
 import { isEmptyMessageContent } from '../utils';
+import { embeddedToolName, isPerplexityOperator } from './perplexity-tool-name';
 
 /**
  * Canvas checklist issue collection. Pure functions fed by `useCanvasChecklist`:
@@ -62,6 +58,8 @@ export type CanvasChecklistInputs = {
   editedNodeFormIds: string[];
   memoryIds?: Set<string>;
   modelValidIds?: Set<string>;
+  categorizeModelValidIds?: Set<string>;
+  scoringModelValidIds?: Set<string>;
   staleDatasetIds?: Set<string>;
   compilationTemplateGroupIds?: Set<string>;
   variables?: Record<string, any>;
@@ -100,9 +98,20 @@ const OrphanExemptOperators: string[] = [
 // Tools whose API key is required by the service, on the canvas and inside an
 // agent's tool list alike — an empty key always fails at run time.
 const ApiKeyRequiredOperators: string[] = [
+  Operator.PerplexitySearch,
   Operator.SofyaSearch,
   Operator.Search1APISearch,
+  Operator.SearchApiSearch,
+  Operator.SpecStreamSearch,
+  Operator.SpecStreamExtract,
 ];
+
+function isApiKeyRequiredOperator(value: unknown): boolean {
+  if (typeof value !== 'string') {
+    return false;
+  }
+  return ApiKeyRequiredOperators.includes(value) || isPerplexityOperator(value);
+}
 
 function collectStrings(value: unknown): string[] {
   if (typeof value === 'string') {
@@ -431,6 +440,8 @@ export function collectCanvasIssues({
   editedNodeFormIds,
   memoryIds,
   modelValidIds,
+  categorizeModelValidIds,
+  scoringModelValidIds,
   staleDatasetIds,
   compilationTemplateGroupIds,
   variables,
@@ -718,7 +729,7 @@ export function collectCanvasIssues({
       });
     }
 
-    if (ApiKeyRequiredOperators.includes(label) && !form?.api_key) {
+    if (isApiKeyRequiredOperator(label) && !form?.api_key) {
       issues.push({
         ...target,
         type: CanvasIssueType.MissingRequired,
@@ -759,9 +770,7 @@ export function collectCanvasIssues({
         const toolNode = findToolCanvasNode(edges, nodeMap, node.id);
         for (const tool of form.tools) {
           const isRetrieval = tool?.component_name === Operator.Retrieval;
-          const needsApiKey = ApiKeyRequiredOperators.includes(
-            tool?.component_name,
-          );
+          const needsApiKey = isApiKeyRequiredOperator(embeddedToolName(tool));
           // Point at the concrete tool under the concrete agent — the Tool
           // canvas node's own name is just the operator label (legacy canvases
           // even carry the raw i18n key), which says nothing about which tool
@@ -775,6 +784,20 @@ export function collectCanvasIssues({
             operatorLabel: tool.component_name ?? Operator.Tool,
           };
           issues.push(...collectSearchFilterIssues(tool?.params, toolTarget));
+          // Embedded ExeSQL tools omit `sql` (the agent writes it), which the
+          // schema allows; the connection fields are validated the same way as
+          // the standalone node.
+          if (
+            tool?.component_name === Operator.ExeSQL &&
+            !ExeSQLFormSchema.safeParse(tool.params).success
+          ) {
+            issues.push({
+              ...toolTarget,
+              type: CanvasIssueType.MissingRequired,
+              messageKey: 'flow.nodeFormInvalid',
+              blocksRun: true,
+            });
+          }
           if (isRetrieval) {
             issues.push(
               ...collectRetrievalBindingIssues(tool?.params, toolTarget, {
@@ -905,11 +928,17 @@ export function collectCanvasIssues({
       });
     }
 
+    const validModelIds =
+      label === Operator.Categorize
+        ? (categorizeModelValidIds ?? modelValidIds)
+        : label === Operator.ScoredSwitch
+          ? scoringModelValidIds
+          : modelValidIds;
     if (
-      modelValidIds &&
+      validModelIds &&
       typeof (form?.model_id ?? form?.llm_id) === 'string' &&
       (form?.model_id ?? form?.llm_id) &&
-      !modelValidIds.has(form?.model_id ?? form?.llm_id)
+      !validModelIds.has(form?.model_id ?? form?.llm_id)
     ) {
       issues.push({
         ...target,

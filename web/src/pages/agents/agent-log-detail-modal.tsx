@@ -90,7 +90,6 @@ const buildReferenceObject = (
 
   return { chunks: chunkMap, doc_aggs: docAggMap };
 };
-
 export const AgentLogDetailModal: React.FC<CustomModalProps> = ({
   isOpen,
   onClose,
@@ -148,26 +147,29 @@ export const AgentLogDetailModal: React.FC<CustomModalProps> = ({
                 )}
                 className="w-full"
               >
-                {isUserMsg && (senderLabel || msg.chat_title || msg.reply_to_message_id) && (
-                  <div className="flex justify-end items-center gap-2 text-xs text-text-secondary mb-1 pr-12">
-                    {msg.chat_title && (
-                      <span className="px-1.5 py-0.5 rounded bg-bg-card border border-border-button">
-                        Nhóm: {msg.chat_title}
-                      </span>
-                    )}
-                    {senderLabel && (
-                      <span className="font-medium text-text-primary">
-                        👤 {senderLabel}
-                      </span>
-                    )}
-                    {msg.reply_to_message_id && (
-                      <span className="opacity-80">
-                        ↩️ Reply #{msg.reply_to_message_id}
-                        {msg.reply_to_sender ? ` (${msg.reply_to_sender})` : ''}
-                      </span>
-                    )}
-                  </div>
-                )}
+                {isUserMsg &&
+                  (senderLabel || msg.chat_title || msg.reply_to_message_id) && (
+                    <div className="flex justify-end items-center gap-2 text-xs text-text-secondary mb-1 pr-12">
+                      {msg.chat_title && (
+                        <span className="px-1.5 py-0.5 rounded bg-bg-card border border-border-button">
+                          Nhóm: {msg.chat_title}
+                        </span>
+                      )}
+                      {senderLabel && (
+                        <span className="font-medium text-text-primary">
+                          👤 {senderLabel}
+                        </span>
+                      )}
+                      {msg.reply_to_message_id && (
+                        <span className="opacity-80">
+                          ↩️ Reply #{msg.reply_to_message_id}
+                          {msg.reply_to_sender
+                            ? ` (${msg.reply_to_sender})`
+                            : ''}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 <MessageItem
                   nickname={senderLabel || userInfo.nickname}
                   avatar={senderLabel ? undefined : userInfo.avatar}

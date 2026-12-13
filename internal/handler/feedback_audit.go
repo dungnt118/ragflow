@@ -102,24 +102,24 @@ func parseFeedbackAuditQuery(c *gin.Context, defaultSourceType, defaultAppID str
 func (h *ChatSessionHandler) ListUnifiedFeedbackSessions(c *gin.Context) {
 	user, code, msg := GetUser(c)
 	if code != common.CodeSuccess {
-		common.ResponseWithCodeData(c, code, nil, msg)
+		common.RespondError(c, code, msg)
 		return
 	}
 	req := parseFeedbackAuditQuery(c, "all", "")
 	auditSvc := service.NewFeedbackAuditService()
 	resp, errCode, err := auditSvc.ListFeedbackSessions(c.Request.Context(), user.ID, req)
 	if err != nil {
-		common.ErrorWithCode(c, errCode, err.Error())
+		common.RespondError(c, errCode, err.Error())
 		return
 	}
-	common.SuccessWithData(c, resp, "success")
+	common.RespondSuccess(c, resp, "success")
 }
 
 // ListChatFeedbackSessions GET /api/v1/chats/:chat_id/feedback-sessions
 func (h *ChatSessionHandler) ListChatFeedbackSessions(c *gin.Context) {
 	user, code, msg := GetUser(c)
 	if code != common.CodeSuccess {
-		common.ResponseWithCodeData(c, code, nil, msg)
+		common.RespondError(c, code, msg)
 		return
 	}
 	chatID := c.Param("chat_id")
@@ -127,17 +127,17 @@ func (h *ChatSessionHandler) ListChatFeedbackSessions(c *gin.Context) {
 	auditSvc := service.NewFeedbackAuditService()
 	resp, errCode, err := auditSvc.ListFeedbackSessions(c.Request.Context(), user.ID, req)
 	if err != nil {
-		common.ErrorWithCode(c, errCode, err.Error())
+		common.RespondError(c, errCode, err.Error())
 		return
 	}
-	common.SuccessWithData(c, resp, "success")
+	common.RespondSuccess(c, resp, "success")
 }
 
 // ListAgentFeedbackSessions GET /api/v1/agents/:canvas_id/feedback-sessions
 func (h *AgentHandler) ListAgentFeedbackSessions(c *gin.Context) {
 	user, code, msg := GetUser(c)
 	if code != common.CodeSuccess {
-		common.ResponseWithCodeData(c, code, nil, msg)
+		common.RespondError(c, code, msg)
 		return
 	}
 	canvasID := c.Param("canvas_id")
@@ -145,8 +145,8 @@ func (h *AgentHandler) ListAgentFeedbackSessions(c *gin.Context) {
 	auditSvc := service.NewFeedbackAuditService()
 	resp, errCode, err := auditSvc.ListFeedbackSessions(c.Request.Context(), user.ID, req)
 	if err != nil {
-		common.ErrorWithCode(c, errCode, err.Error())
+		common.RespondError(c, errCode, err.Error())
 		return
 	}
-	common.SuccessWithData(c, resp, "success")
+	common.RespondSuccess(c, resp, "success")
 }

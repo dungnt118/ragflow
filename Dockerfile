@@ -85,6 +85,14 @@ RUN --mount=type=bind,from=infiniflow/ragflow_deps:latest,source=/huggingface.co
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+# The Noto Sans CJK SC font is now pre-baked into infiniflow/ragflow_deps:latest
+# (downloaded + verified by deps/download_deps.py) instead of being curl'd from
+# GitHub at main-image build time. gopdf reads it at runtime from
+# /usr/local/share/fonts/truetype/noto/NotoSansCJKsc-VF.ttf (pdf_writer.go).
+RUN --mount=type=bind,from=infiniflow/ragflow_deps:latest,source=/NotoSansCJKsc-VF.ttf,target=/tmp/NotoSansCJKsc-VF.ttf \
+    mkdir -p /usr/local/share/fonts/truetype/noto && \
+    cp /tmp/NotoSansCJKsc-VF.ttf /usr/local/share/fonts/truetype/noto/NotoSansCJKsc-VF.ttf
+
 # Setup apt
 RUN --mount=type=cache,id=ragflow_apt,target=/var/cache/apt,sharing=locked \
     if [ "$NEED_MIRROR" == "1" ]; then \
@@ -98,11 +106,7 @@ RUN --mount=type=cache,id=ragflow_apt,target=/var/cache/apt,sharing=locked \
     echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache && \
     chmod 1777 /tmp && \
     apt update && \
-    apt --no-install-recommends install -y ca-certificates curl vim unzip iproute2 fonts-dejavu fontconfig && \
-    mkdir -p /usr/local/share/fonts/truetype/noto && \
-    curl --retry 5 --retry-delay 2 --retry-all-errors -fsSL \
-        -o /usr/local/share/fonts/truetype/noto/NotoSansCJKsc-VF.ttf \
-        https://github.com/notofonts/noto-cjk/raw/main/Sans/Variable/TTF/NotoSansCJKsc-VF.ttf && \
+    apt --no-install-recommends install -y ca-certificates curl vim unzip iproute2 fonts-dejavu fonts-crosextra-carlito fonts-liberation fontconfig && \
     fc-cache -f && \
     rm -rf /var/lib/apt/lists/* && apt-get clean
 
@@ -132,7 +136,7 @@ RUN --mount=type=cache,id=ragflow_apt,target=/var/cache/apt,sharing=locked \
     apt-get autoremove -y && \
     rm -rf /var/lib/apt/lists/* && apt-get clean
 
-ARG NGINX_VERSION=1.31.3-1~noble
+ARG NGINX_VERSION=1.31.10-1~noble
 RUN --mount=type=cache,id=ragflow_apt,target=/var/cache/apt,sharing=locked \
     apt -o Acquire::Retries=5 update && \
     apt -o Acquire::Retries=5 install -y --no-install-recommends gnupg && \
@@ -175,6 +179,14 @@ RUN --mount=type=bind,source=.git,target=/ragflow/.git \
     echo "$version_info" > /ragflow/VERSION
 
 
+
+# Native static-lib cache supplied by CI as a named build context
+# (--build-context native-libs=<host cache dir>). Named contexts take priority
+# over stages, so the host cache wins when passed. With no context this empty
+# stage keeps go-builder's bind mount valid and build.sh falls back to its
+# auto-download path — local builds and the GitHub-hosted release builds have
+# no mounted cache.
+FROM scratch AS native-libs
 
 # ── go-builder stage ──
 FROM runner-${TARGETARCH} AS go-builder
@@ -220,55 +232,56 @@ RUN --mount=type=cache,id=ragflow_gomod,target=/root/.cache/gomod,sharing=locked
     done; \
     if [ "$ok" -ne 1 ]; then echo "go mod download failed after 5 attempts" >&2; exit 1; fi
 
-# Fetch and unpack native static libraries (office_oxide, pdfium, pdf_oxide,
-# onnxruntime) into ${HOME}/ragflow-native-libs before copying source so code
-# edits keep this layer cached and upstream runner image drift never breaks builds.
-ARG ORT_VERSION=1.29.0
-ARG ORT_RELEASE_TAG=onnxruntime-v1.29.0-patch2
-ARG PDFIUM_STATIC_VERSION=7809
-ARG PDF_OXIDE_VERSION=0.3.73
-RUN --mount=type=cache,id=ragflow_native_archives,target=/tmp/native_archives,sharing=locked \
-    set -euo pipefail; \
-    arch="$(uname -m)"; \
-    case "$arch" in \
-      x86_64|amd64) oo_asset="native-linux-x86_64.tar.gz"; pdfium_asset="pdfium-linux-x64-static.tgz"; pdf_oxide_asset="pdf_oxide-go-ffi-linux-amd64.tar.gz"; ort_target="linux-x86_64"; ort_arch="x64" ;; \
-      aarch64|arm64) oo_asset="native-linux-aarch64.tar.gz"; pdfium_asset="pdfium-linux-arm64-static.tgz"; pdf_oxide_asset="pdf_oxide-go-ffi-linux-arm64.tar.gz"; ort_target="linux-aarch64"; ort_arch="aarch64" ;; \
-      *) echo "Unsupported arch: $arch" >&2; exit 1 ;; \
-    esac; \
-    oo_ver="$(grep -m1 -E '^[[:space:]]*github.com/yfedoseev/office_oxide/go[[:space:]]+v' go.mod | sed -E 's/.*v([0-9][^[:space:]]*).*/\1/')"; \
-    mkdir -p "${HOME}/ragflow-native-libs/office_oxide" "${HOME}/ragflow-native-libs/pdfium-static" "${HOME}/ragflow-native-libs/pdf_oxide" "${HOME}/ragflow-native-libs/onnxruntime/static_lib"; \
-    fetch_if_missing() { \
-      local url="$1" dest="$2"; \
-      if [ ! -s "$dest" ]; then \
-        curl --retry 5 --retry-delay 2 --retry-all-errors -fsSL -o "${dest}.tmp" "$url" && mv "${dest}.tmp" "$dest"; \
-      fi; \
-    }; \
-    fetch_if_missing "https://github.com/yfedoseev/office_oxide/releases/download/v${oo_ver}/${oo_asset}" "/tmp/native_archives/${oo_asset}"; \
-    tar -xzf "/tmp/native_archives/${oo_asset}" -C "${HOME}/ragflow-native-libs/office_oxide"; \
-    fetch_if_missing "https://github.com/kognitos/pdfium-static/releases/download/chromium%2F${PDFIUM_STATIC_VERSION}/${pdfium_asset}" "/tmp/native_archives/${pdfium_asset}"; \
-    tar -xzf "/tmp/native_archives/${pdfium_asset}" -C "${HOME}/ragflow-native-libs/pdfium-static"; \
-    fetch_if_missing "https://github.com/yfedoseev/pdf_oxide/releases/download/v${PDF_OXIDE_VERSION}/${pdf_oxide_asset}" "/tmp/native_archives/${pdf_oxide_asset}"; \
-    tar -xzf "/tmp/native_archives/${pdf_oxide_asset}" -C "${HOME}/ragflow-native-libs/pdf_oxide"; \
-    ort_zip="onnxruntime-v${ORT_VERSION}-${ort_target}.zip"; \
-    fetch_if_missing "https://github.com/infiniflow/ragflow-build/releases/download/${ORT_RELEASE_TAG}/${ort_zip}" "/tmp/native_archives/${ort_zip}"; \
-    stage_dir="$(mktemp -d)"; \
-    unzip -q "/tmp/native_archives/${ort_zip}" -d "$stage_dir"; \
-    extracted_dir="$(find "$stage_dir" -mindepth 1 -maxdepth 1 -type d | head -1)"; \
-    mv "$extracted_dir" "${HOME}/ragflow-native-libs/onnxruntime/static_lib/onnxruntime-linux-${ort_arch}-static_lib-${ORT_VERSION}-glibc2_28"; \
-    rm -rf "$stage_dir"
-
 COPY internal internal
 COPY cmd cmd
-COPY build.sh ./
+COPY build.sh build_ee.sh ./
+COPY tools/scripts tools/scripts
 COPY Dockerfile ./
+
+# ONNX Runtime static archives are provisioned by build.sh from the versioned
+# user cache at ONNXRUNTIME_STATIC_PREFIX (${RAGFLOW_NATIVE_LIBS_DIR:-$HOME/
+# ragflow-native-libs}/onnxruntime/static_lib). There is NO /opt pre-bake: CI
+# supplies the host cache as a named build context (--build-context
+# native-libs=<dir>), and builds without a host cache let build.sh fall back to
+# _ensure_native_libs_installed, which runs `uv run
+# tools/scripts/download_dev_deps.py`. That downloader fetches the native
+# archives on demand and self-creates its deps/ workdir when absent (see
+# download_dev_deps.py::ensure_deps_dir), so it no longer crashes on a bare
+# go-builder checkout. These .a files are consumed at link time only and do NOT
+# enter the final image (only the compiled /ragflow/bin is COPY --from=go-builder).
+# ARG ORT_VERSION stays because build.sh's check_ort_version_consistency greps it
+# to cross-check the pinned ORT release against internal/common/environments.go.
+ARG ORT_VERSION=1.29.0
+
+# CI sets this to 1 so a missing --build-context fails instead of silently
+# falling back to downloading the native archives from GitHub.
+ARG NATIVE_LIBS_REQUIRED=0
 
 RUN git config --global safe.directory "*" && \
     cd /ragflow && ./build.sh --cpp
 
+# Persist downloaded native static archives across local rebuilds via BuildKit cache
+# when no explicit --build-context native-libs is supplied.
 RUN --mount=type=cache,id=ragflow_gomod,target=/root/.cache/gomod,sharing=locked \
     --mount=type=cache,id=ragflow_gobuild,target=/root/.cache/gobuild \
-    GOMODCACHE=/root/.cache/gomod GOCACHE=/root/.cache/gobuild \
-    git config --global safe.directory "*" && \
+    --mount=type=cache,id=ragflow_native_libs,target=/root/ragflow-native-libs,sharing=locked \
+    --mount=type=bind,from=native-libs,target=/ragflow/.native-libs,rw \
+    set -euo pipefail; \
+    export GOMODCACHE=/root/.cache/gomod GOCACHE=/root/.cache/gobuild; \
+    git config --global safe.directory "*"; \
+    NATIVE_LIBS_CONTEXT_PASSED=1; \
+    for lib in office_oxide pdfium-static pdf_oxide onnxruntime; do \
+      [ -d "/ragflow/.native-libs/${lib}" ] || NATIVE_LIBS_CONTEXT_PASSED=0; \
+    done; \
+    if [ "${NATIVE_LIBS_CONTEXT_PASSED}" = "1" ]; then \
+      export RAGFLOW_NATIVE_LIBS_DIR=/ragflow/.native-libs; \
+    elif [ "${NATIVE_LIBS_REQUIRED:-0}" = "1" ]; then \
+      echo "ERROR: --build-context native-libs=<host cache dir> was not passed." >&2; \
+      echo "       Re-run with the native static-lib cache from the build host." >&2; \
+      exit 1; \
+    else \
+      export RAGFLOW_NATIVE_LIBS_DIR=/root/ragflow-native-libs; \
+    fi; \
     ./build.sh --go
 
 
@@ -297,6 +310,7 @@ RUN rm -f /etc/nginx/sites-enabled/default
 
 COPY conf conf
 COPY internal/agent/templates agent/templates
+COPY internal/rag/res/ner.json internal/rag/res/synonym.json ./internal/rag/res/
 
 # Wiki page-structure presets read at runtime by the Go backend
 # (CompilationTemplateService.LoadWikiPresets).

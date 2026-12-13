@@ -587,7 +587,7 @@ export const SessionFeedbackAuditView: React.FC<
                 onClick={
                   defaultSourceType === 'chat'
                     ? navigateToChatList
-                    : navigateToAgents
+                    : () => navigateToAgents()
                 }
               >
                 {defaultSourceType === 'chat'

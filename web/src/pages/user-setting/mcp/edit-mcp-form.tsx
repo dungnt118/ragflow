@@ -109,11 +109,14 @@ export function EditMcpForm({
   form,
   onOk,
   onConfigFieldChange,
+  readOnly = false,
 }: IModalProps<any> & {
   form: UseFormReturn<any>;
   onConfigFieldChange: (kind: 'endpoint' | 'policy' | 'secret') => void;
+  readOnly?: boolean;
 }) {
   const { t } = useTranslation();
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const FormSchema = useBuildFormSchema();
   const authMode = useWatch({ control: form.control, name: 'auth_mode' });
 
@@ -185,6 +188,7 @@ export function EditMcpForm({
                   placeholder={t('common.mcp.namePlaceholder')}
                   {...field}
                   autoComplete="off"
+                  disabled={readOnly}
                 />
               </FormControl>
               <FormMessage />
@@ -202,6 +206,7 @@ export function EditMcpForm({
                   placeholder={t('common.mcp.urlPlaceholder')}
                   {...field}
                   autoComplete="off"
+                  disabled={readOnly}
                   onChange={handleEndpointInputChange(field.onChange)}
                 />
               </FormControl>
@@ -219,6 +224,7 @@ export function EditMcpForm({
                 <SelectWithSearch
                   {...field}
                   options={ServerTypeOptions}
+                  disabled={readOnly}
                   onChange={handleServerTypeChange(field.onChange)}
                 />
               </FormControl>
@@ -250,6 +256,7 @@ export function EditMcpForm({
                 <SelectWithSearch
                   value={field.value || 'static'}
                   options={AuthModeOptions}
+                  disabled={readOnly}
                   onChange={handleAuthModeChange(field.onChange)}
                 />
               </FormControl>
@@ -278,6 +285,7 @@ export function EditMcpForm({
                         placeholder="Authorization"
                         {...field}
                         autoComplete="off"
+                        disabled={readOnly}
                         onChange={handleTargetHeaderChange(field.onChange)}
                       />
                     </FormControl>
@@ -295,6 +303,7 @@ export function EditMcpForm({
                       <SelectWithSearch
                         value={field.value || 'passthrough'}
                         options={AuthSchemeOptions}
+                        disabled={readOnly}
                         onChange={handleAuthModeChange(field.onChange)}
                       />
                     </FormControl>
@@ -326,6 +335,7 @@ export function EditMcpForm({
                       {...field}
                       autoComplete="off"
                       type="password"
+                      disabled={readOnly}
                     />
                   </FormControl>
                   <FormMessage />
@@ -346,6 +356,7 @@ export function EditMcpForm({
                     {...field}
                     autoComplete="off"
                     type="password"
+                    disabled={readOnly}
                     onChange={handleSecretChange(field.onChange)}
                   />
                 </FormControl>

@@ -16,6 +16,7 @@ import {
 
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
+import { useEnterpriseAdminNav } from '@/ee/pages/admin/layouts/navigation-private';
 import { cn } from '@/lib/utils';
 import { Routes } from '@/routes';
 import { getSystemVersion, logout } from '@/services/admin-service';
@@ -35,6 +36,8 @@ const AdminNavigationLayout = () => {
     queryKey: ['admin/version'],
     queryFn: async () => (await getSystemVersion())?.data?.data?.version,
   });
+
+  const enterpriseNav = useEnterpriseAdminNav();
 
   const navItems = useMemo(
     () => [
@@ -76,6 +79,16 @@ const AdminNavigationLayout = () => {
     [t],
   );
 
+  const visibleNavItems = useMemo(
+    () => [
+      ...navItems.filter(
+        ({ path }) => !enterpriseNav.hiddenPaths.includes(path),
+      ),
+      ...enterpriseNav.items,
+    ],
+    [navItems, enterpriseNav.items, enterpriseNav.hiddenPaths],
+  );
+
   const logoutMutation = useMutation({
     mutationKey: ['adminLogout'],
     mutationFn: async () => {
@@ -94,21 +107,21 @@ const AdminNavigationLayout = () => {
 
   const renderNavContent = (onItemClick?: () => void) => (
     <>
-      <div className="flex items-center mb-6">
-        <img className="size-8 mr-5" src="/logo.svg" alt="logo" />
+      <div className="flex shrink-0 items-center mb-6">
+        <img className="mr-5 size-8" src="/logo.svg" alt="logo" />
         <span className="text-xl font-bold">{t('admin.title')}</span>
       </div>
 
-      <nav>
+      <nav className="flex-1 min-h-0 overflow-y-auto">
         <ul className="space-y-4">
-          {navItems.map((it) => (
+          {visibleNavItems.map((it) => (
             <li key={it.path}>
               <NavLink
                 to={it.path}
                 onClick={onItemClick}
                 className={({ isActive }) =>
                   cn(
-                    'px-4 py-3 rounded-lg',
+                    'px-4 py-3 rounded-xl',
                     'text-base w-full flex items-center justify-start text-text-secondary',
                     'hover:bg-bg-card focus:bg-bg-card focus-visible:bg-bg-card',
                     'hover:text-text-primary focus:text-text-primary focus-visible:text-text-primary',
@@ -128,7 +141,7 @@ const AdminNavigationLayout = () => {
         </ul>
       </nav>
 
-      <div className="mt-auto space-y-4">
+      <div className="mt-auto shrink-0 space-y-4">
         <div className="flex justify-between items-center">
           <span className="leading-none text-xs text-accent-primary">
             {version}
@@ -171,7 +184,7 @@ const AdminNavigationLayout = () => {
       </div>
 
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex w-72 mr-6 shrink-0 flex-col gap-6">
+      <aside className="hidden md:flex w-72 min-h-0 mr-6 shrink-0 flex-col gap-6">
         {renderNavContent()}
       </aside>
 

@@ -17,12 +17,8 @@
 package agentic_rag
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,33 +26,19 @@ import (
 
 	"go.uber.org/zap"
 
+	"ragflow/internal/agentic_rag/decisionhead"
 	"ragflow/internal/common"
-	"ragflow/internal/rag/decisionhead"
+	"ragflow/internal/entity/models"
+	"ragflow/internal/utility"
 )
 
-// The decision-model backend answers the filter's per-passage question over
-// HTTP instead of with the local decision head. The two are the same model family
-// — same question types, same noul/choice/score vocabulary, same instructions
-// and criteria fields — and the head is a distillation of it, so the swap is a
-// change of judge, not of question.
-//
-// What it buys, measured on the same 68 labelled passages
-// (plans/20261016-decision-model-judge-task.md §9):
-//
-//	judge                     precision  recall
-//	local head (threshold 0.9)     0.62     0.36
-//	MiniMax-M2                    1.00     0.17   (says NO to nearly everything)
-//	MiniMax-M3                    0.75     0.43
-//	decision model, relevance     0.80     0.71   <- this backend
-//
-// and, decisively, the head does not react to a passage that states what is
-// missing (0.978 with the sentence, 0.979 without) while this one does
-// (0.71 -> 0.01), which is the difference between "judged the form" and
-// "judged the content".
+// The decision backend asks the selected provider to judge passage relevance.
+// The retained thresholds come from the original judge's calibration; a new
+// provider needs its own evaluation before those operating points are assumed.
 
 // decisionRelevanceTemplates are the four phrasings asked per passage, mean
 // averaged. They are the decision contract's own relevance wording
-// (internal/rag/decisionhead/contract.go relevanceTemplates["en"]) and are verbatim on
+// (internal/agentic_rag/decisionhead/contract.go relevanceTemplates["en"]) and are verbatim on
 // purpose: the calibration that produced the 0.80/0.71 operating point used
 // these exact sentences, and the head can be asked the same ones.
 //
@@ -97,8 +79,6 @@ var decisionStepTemplates = []string{
 }
 
 const (
-	defaultDecisionURL   = "https://maas.qianwenaiapi.com/compatible-mode/v1/systemone"
-	defaultDecisionModel = "decision-model-preview"
 	// defaultDecisionPhrasings is one, not all four.
 	//
 	// Each extra phrasing costs one more question in the batch request, so four
@@ -113,15 +93,15 @@ const (
 	defaultDecisionTimeoutMS = 8000
 )
 
-// decisionBackend is the client. One per process: the filter asks about one
-// passage at a time and the endpoint is stateless.
+// decisionBackend holds one configured judge and its failure breaker.
 type decisionBackend struct {
-	url      string
-	key      string
-	model    string
-	minProb  float64
-	maxChars int
-	client   *http.Client
+	url       string
+	key       string
+	model     string
+	minProb   float64
+	maxChars  int
+	driver    models.ModelDriver
+	apiConfig *models.APIConfig
 	// breaker switches the gate off when the endpoint stops answering: past a
 	// few consecutive failures the verdicts are all "keep" anyway, so the only
 	// thing still being paid for is the timeout, per passage.
@@ -149,8 +129,12 @@ func decisionBackendFromEnv() *decisionBackend {
 			common.WarnCtx(context.Background(), "agentic_rag: decision backend selected without a key, filter disabled")
 			return
 		}
-		url := envStringDefault(common.EnvDecisionURL, defaultDecisionURL)
-		model := envStringDefault(common.EnvDecisionModel, defaultDecisionModel)
+		url := strings.TrimSpace(common.GetEnv(common.EnvDecisionURL))
+		model := strings.TrimSpace(common.GetEnv(common.EnvDecisionModel))
+		if url == "" || model == "" {
+			common.WarnCtx(context.Background(), "agentic_rag: decision backend requires an explicit URL and model, filter disabled")
+			return
+		}
 		b := newDecisionBackend(url, key, model)
 		common.InfoCtx(context.Background(), "agentic_rag: decision backend ready",
 			zap.String("endpoint", url),
@@ -181,10 +165,11 @@ func newDecisionBackend(url, key, model string) *decisionBackend {
 		model:    model,
 		minProb:  envFloatDefault(common.EnvDecisionMinProb, defaultDecisionMinProb),
 		maxChars: envIntDefault(common.EnvDecisionMaxChars, defaultDecisionMaxChars),
-		client: &http.Client{
-			Timeout: time.Duration(envIntDefault(common.EnvDecisionTimeoutMS, defaultDecisionTimeoutMS)) * time.Millisecond,
-		},
-		breaker: newDecisionBreaker(),
+		// This configuration supplies the complete endpoint, including any
+		// custom path, rather than the provider's base URL.
+		driver:    models.NewSystemOneModel(map[string]string{"default": url}, models.URLSuffix{Decision: "/"}),
+		apiConfig: &models.APIConfig{ApiKey: new(key)},
+		breaker:   newDecisionBreaker(),
 	}
 }
 
@@ -201,10 +186,7 @@ func (b *decisionBackend) split(text string) []string {
 	// The cap applies here too: this segment is what gets sent, and a passage
 	// taller than the cap must not reach the endpoint whole just because it
 	// arrived through the sub-segment path.
-	if len([]rune(text)) > b.maxChars {
-		return []string{string([]rune(text)[:b.maxChars])}
-	}
-	return []string{text}
+	return []string{utility.TruncateRunes(text, b.maxChars)}
 }
 
 // splitWhole mirrors decisionhead.SplitWhole's contract — one segment, the text the
@@ -264,9 +246,7 @@ func (b *decisionBackend) judge(ctx context.Context, question string, segments [
 		texts := make([]string, 0, end-start)
 		for i := start; i < end; i++ {
 			text := out[i].Segment
-			if len([]rune(text)) > b.maxChars {
-				text = string([]rune(text)[:b.maxChars])
-			}
+			text = utility.TruncateRunes(text, b.maxChars)
 			texts = append(texts, text)
 		}
 		sent := time.Now()
@@ -330,28 +310,6 @@ func (b *decisionBackend) batchSize(intent string) int {
 	return n
 }
 
-// decisionQuestion is one entry of the request's questions map.
-type decisionQuestion struct {
-	Type         string `json:"type"`
-	Instructions string `json:"instructions"`
-}
-
-// decisionAnswer is one entry of the response's answers map. The value of a
-// noul question arrives under a key named after its type, hence the pointer:
-// an absent field and a zero probability are different things, and 0.0 is a
-// legitimate "certainly not relevant".
-type decisionAnswer struct {
-	Type string   `json:"type"`
-	Noul *float64 `json:"noul"`
-}
-
-type decisionResponse struct {
-	Answers map[string]decisionAnswer `json:"answers"`
-	Usage   struct {
-		InputTokens int `json:"input_tokens"`
-	} `json:"usage"`
-}
-
 // ask sends one passage and returns the mean of the templates' probabilities.
 //
 // All four phrasings go in ONE request: the endpoint takes one state and a map
@@ -367,7 +325,7 @@ type decisionResponse struct {
 // 17 → 400 `ValidationError: questions: 17 exceeds the limit of 16`. The cap is
 // on questions, not passages, which is why asking several phrasings per passage
 // divides the batch (4 phrasings → 4 passages).
-const decisionMaxQuestions = 16
+const decisionMaxQuestions = models.MaxDecisionQuestions
 
 // batchResult is one request's outcome, indexed like the passages it carried.
 // A passage may come back without a noul value while others in the same request
@@ -417,55 +375,30 @@ func (b *decisionBackend) askBatch(ctx context.Context, question, intent string,
 	}
 	templates := phrasingsFor(intent)
 	step := strings.TrimSpace(intent) != ""
-	questions := make(map[string]decisionQuestion, len(passages)*len(templates))
+	questions := make(map[string]models.Question, len(passages)*len(templates))
 	for i, passage := range passages {
 		for j, tpl := range templates {
 			instr := fmt.Sprintf(tpl, question)
 			if step {
 				instr = fmt.Sprintf(tpl, intent, question)
 			}
-			questions[fmt.Sprintf("p%d_t%d", i, j)] = decisionQuestion{
-				Type:         "noul",
+			questions[fmt.Sprintf("p%d_t%d", i, j)] = models.Noul{
 				Instructions: instr + "\n\nEvidence:\n" + passage,
 			}
 		}
 	}
-	payload := map[string]any{
-		"model":     b.model,
-		"state":     map[string]string{"passage": ""},
-		"questions": questions,
-	}
-	body, err := json.Marshal(payload)
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(envIntDefault(common.EnvDecisionTimeoutMS, defaultDecisionTimeoutMS))*time.Millisecond)
+	defer cancel()
+	parsed, err := b.driver.Decide(ctx, &b.model, &models.DecideRequest{
+		State: map[string]string{"passage": ""}, Questions: questions,
+	}, b.apiConfig, nil)
 	if err != nil {
-		return res, fmt.Errorf("encode request: %w", err)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.url, bytes.NewReader(body))
-	if err != nil {
-		return res, fmt.Errorf("build request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+b.key)
-
-	resp, err := b.client.Do(req)
-	if err != nil {
-		return res, fmt.Errorf("post: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return res, fmt.Errorf("read body: %w", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return res, fmt.Errorf("http %d: %s", resp.StatusCode, firstRunes(string(raw), 200))
-	}
-	var parsed decisionResponse
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return res, fmt.Errorf("decode response: %w", err)
+		return res, err
 	}
 	sums := make([]float64, len(passages))
 	counts := make([]int, len(passages))
 	for key, answer := range parsed.Answers {
-		if answer.Noul == nil {
+		if answer.Type != "noul" || answer.Noul == nil {
 			continue
 		}
 		var i, j int
@@ -490,7 +423,7 @@ func (b *decisionBackend) askBatch(ctx context.Context, question, intent string,
 	if answered == 0 {
 		// Every passage came back without a noul value: a body we cannot read is
 		// a failure, not a verdict of zero.
-		return res, fmt.Errorf("no noul answers in response: %s", firstRunes(string(raw), 200))
+		return res, fmt.Errorf("no noul answers in response")
 	}
 	res.tokens = parsed.Usage.InputTokens
 	return res, nil
@@ -510,19 +443,11 @@ func (b *decisionBackend) ask(ctx context.Context, question, intent, passage str
 // firstRunes is the error-message slice: enough of a body to see what came
 // back, never enough to flood a log line.
 func firstRunes(s string, n int) string {
-	r := []rune(strings.TrimSpace(s))
-	if len(r) <= n {
-		return string(r)
+	trimmed := strings.TrimSpace(s)
+	if truncated := utility.TruncateRunes(trimmed, n); truncated != trimmed {
+		return truncated + "..."
 	}
-	return string(r[:n]) + "..."
-}
-
-// envStringDefault reads a string env var.
-func envStringDefault(name, def string) string {
-	if v := strings.TrimSpace(common.GetEnv(name)); v != "" {
-		return v
-	}
-	return def
+	return trimmed
 }
 
 // envFloatDefault reads a float env var, returning def when unset or

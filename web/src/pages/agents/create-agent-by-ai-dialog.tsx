@@ -16,8 +16,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { AgentCategory } from '@/constants/agent';
 import { useNavigatePage } from '@/hooks/logic-hooks/navigate-hooks';
 import {
+  useCreateAgent,
   useGenerateAgentByAI,
-  useSetAgent,
 } from '@/hooks/use-agent-request';
 import { IModalProps } from '@/interfaces/common';
 import {
@@ -171,7 +171,7 @@ export function CreateAgentByAIDialog({ hideModal }: CreateAgentByAIDialogProps)
   const { navigateToAgent } = useNavigatePage();
 
   const { loading: generating, generateAgentByAI } = useGenerateAgentByAI();
-  const { loading: creating, setAgent } = useSetAgent();
+  const { loading: creating, createAgent } = useCreateAgent();
 
   const [previewResult, setPreviewResult] =
     useState<IGenerateAgentByAIResponse | null>(null);
@@ -273,7 +273,7 @@ export function CreateAgentByAIDialog({ hideModal }: CreateAgentByAIDialogProps)
       (previewResult.canvas_category as AgentCategory) ||
       AgentCategory.AgentCanvas;
 
-    const ret = await setAgent({
+    const ret = await createAgent({
       title: finalTitle,
       description: finalDescription,
       canvas_category: targetCategory,
@@ -285,10 +285,10 @@ export function CreateAgentByAIDialog({ hideModal }: CreateAgentByAIDialogProps)
       navigateToAgent(ret.data.id, targetCategory)();
     }
   }, [
+    createAgent,
     hideModal,
     navigateToAgent,
     previewResult,
-    setAgent,
     watchedDescription,
     watchedTitle,
   ]);

@@ -32,7 +32,7 @@ import (
 func TestBotHandler_EnforceBotScopeSetsHeaderAcrossAllAgentbotRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	stub := &stubBotService{
-		agentbotInputsFn: func(ctx context.Context, userID, agentID string) (string, string, string, string, map[string]any, common.ErrorCode, error) {
+		agentbotInputsFn: func(ctx context.Context, agentID string) (string, string, string, string, map[string]any, common.ErrorCode, error) {
 			return "Agent", "", "Hi", "conversational", map[string]any{}, common.CodeSuccess, nil
 		},
 	}

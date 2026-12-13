@@ -75,6 +75,9 @@ func createServiceTestDialog(t *testing.T, db *gorm.DB, id, tenantID, name strin
 
 func createServiceTestChannel(t *testing.T, db *gorm.DB, channel *entity.ChatChannel) *entity.ChatChannel {
 	t.Helper()
+	if channel.Channel == "" {
+		channel.Channel = "telegram"
+	}
 
 	if err := db.Create(channel).Error; err != nil {
 		t.Fatalf("failed to create chat channel: %v", err)
@@ -84,6 +87,10 @@ func createServiceTestChannel(t *testing.T, db *gorm.DB, channel *entity.ChatCha
 
 func createServiceTestMembership(t *testing.T, db *gorm.DB, userID, tenantID string) {
 	t.Helper()
+	tenant := entity.Tenant{ID: tenantID, ParserIDs: ""}
+	if err := db.Where("id = ?", tenantID).FirstOrCreate(&tenant).Error; err != nil {
+		t.Fatalf("failed to create Tenant: %v", err)
+	}
 
 	status := "1"
 	member := &entity.UserTenant{
@@ -100,15 +107,15 @@ func createServiceTestMembership(t *testing.T, db *gorm.DB, userID, tenantID str
 
 func TestChatChannelServiceCreateAndList(t *testing.T) {
 	db := setupChatChannelServiceTestDB(t)
+	createChatChannelTestAPIKey(t, db, "tenant-1")
 	createServiceTestDialog(t, db, "dialog-1", "tenant-1", "Assistant A")
 
 	svc := NewChatChannelService()
 	chatID := "dialog-1"
 
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "tenant-1", "tenant-1")
 	channel, err := svc.CreateChatChannel(
 		ctx,
-		"tenant-1",
 		"bot-a",
 		"dingtalk",
 		entity.JSONMap{"token": "abc"},
@@ -125,7 +132,7 @@ func TestChatChannelServiceCreateAndList(t *testing.T) {
 		t.Fatalf("unexpected created channel: %+v", channel)
 	}
 
-	list, err := svc.List(ctx, "tenant-1")
+	list, err := svc.List(ctx)
 	if err != nil {
 		t.Fatalf("List failed: %v", err)
 	}
@@ -149,8 +156,9 @@ func TestChatChannelServiceGetChatChannelAllowsJoinedTenant(t *testing.T) {
 	})
 	createServiceTestMembership(t, db, "user-2", "tenant-1")
 
-	ctx := t.Context()
-	channel, code, err := NewChatChannelService().GetChatChannel(ctx, "user-2", "cc-1")
+	ctx := serviceTestContext(t, "user-2", "tenant-1")
+	grantServiceTestResource(t, "tenant-1", "dialog", "cc-1", "user-2", testResourcePermissionRead)
+	channel, code, err := NewChatChannelService().GetChatChannel(ctx, "cc-1")
 	if err != nil {
 		t.Fatalf("GetChatChannel failed: %v", err)
 	}
@@ -172,7 +180,9 @@ func TestChatChannelServiceListUsesPermissionScope(t *testing.T) {
 	})
 	createServiceTestMembership(t, db, "user-2", "tenant-1")
 
-	channels, err := NewChatChannelService().List(t.Context(), "user-2")
+	ctx := serviceTestContext(t, "user-2", "tenant-1")
+	grantServiceTestResource(t, "tenant-1", "dialog", "channel-team", "user-2", testResourcePermissionRead)
+	channels, err := NewChatChannelService().List(ctx)
 	if err != nil {
 		t.Fatalf("List() failed: %v", err)
 	}
@@ -183,6 +193,7 @@ func TestChatChannelServiceListUsesPermissionScope(t *testing.T) {
 
 func TestChatChannelServiceUpdateChatChannelSuccess(t *testing.T) {
 	db := setupChatChannelServiceTestDB(t)
+	createChatChannelTestAPIKey(t, db, "tenant-1")
 	createServiceTestDialog(t, db, "dialog-1", "tenant-1", "Assistant A")
 	createServiceTestDialog(t, db, "dialog-2", "tenant-1", "Assistant B")
 	chatID := "dialog-1"
@@ -196,8 +207,8 @@ func TestChatChannelServiceUpdateChatChannelSuccess(t *testing.T) {
 		Status:   1,
 	})
 
-	ctx := t.Context()
-	updated, code, err := NewChatChannelService().UpdateChatChannel(ctx, "tenant-1", "cc-1", map[string]interface{}{
+	ctx := serviceTestContext(t, "tenant-1", "tenant-1")
+	updated, code, err := NewChatChannelService().UpdateChatChannel(ctx, "cc-1", map[string]interface{}{
 		"name":    "bot-b",
 		"config":  map[string]interface{}{"token": "new"},
 		"chat_id": "dialog-2",
@@ -219,6 +230,45 @@ func TestChatChannelServiceUpdateChatChannelSuccess(t *testing.T) {
 	}
 }
 
+func TestChatChannelServiceCreateRejectsOverlongName(t *testing.T) {
+	setupChatChannelServiceTestDB(t)
+	_, err := NewChatChannelService().CreateChatChannel(
+		serviceTestContext(t, "tenant-1", "tenant-1"),
+		strings.Repeat("a", common.NameLimit128+1),
+		"dingtalk",
+		entity.JSONMap{},
+		nil,
+		nil,
+	)
+	if err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Fatalf("CreateChatChannel overlong name error = %v, want length error", err)
+	}
+}
+
+func TestChatChannelServiceUpdateRejectsOverlongName(t *testing.T) {
+	db := setupChatChannelServiceTestDB(t)
+	createServiceTestChannel(t, db, &entity.ChatChannel{
+		ID:       "cc-overlong",
+		TenantID: "tenant-1",
+		Name:     "bot-a",
+		Channel:  "wecom",
+		Config:   entity.JSONMap{},
+		Status:   1,
+	})
+
+	_, code, err := NewChatChannelService().UpdateChatChannel(
+		serviceTestContext(t, "tenant-1", "tenant-1"),
+		"cc-overlong",
+		map[string]interface{}{"name": strings.Repeat("a", common.NameLimit128+1)},
+	)
+	if err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Fatalf("UpdateChatChannel overlong name error = %v, want length error", err)
+	}
+	if code != common.CodeDataError {
+		t.Fatalf("UpdateChatChannel code = %v, want CodeDataError", code)
+	}
+}
+
 func TestChatChannelServiceUpdateChatChannelRejectsCrossTenantDialog(t *testing.T) {
 	db := setupChatChannelServiceTestDB(t)
 	createServiceTestDialog(t, db, "dialog-2", "tenant-2", "Assistant B")
@@ -231,15 +281,15 @@ func TestChatChannelServiceUpdateChatChannelRejectsCrossTenantDialog(t *testing.
 		Status:   1,
 	})
 
-	ctx := t.Context()
-	_, code, err := NewChatChannelService().UpdateChatChannel(ctx, "tenant-1", "cc-1", map[string]interface{}{
+	ctx := serviceTestContext(t, "tenant-1", "tenant-1")
+	_, code, err := NewChatChannelService().UpdateChatChannel(ctx, "cc-1", map[string]interface{}{
 		"chat_id": "dialog-2",
 	})
 	if code != common.CodeNotFound {
 		t.Fatalf("expected hidden not-found error, got %v", code)
 	}
-	if !errors.Is(err, permission.ErrPermissionDenied) {
-		t.Fatalf("expected permission denial, got %v", err)
+	if err == nil {
+		t.Fatalf("expected cross-tenant dialog to be hidden, got %v", err)
 	}
 }
 
@@ -257,7 +307,7 @@ func TestChatChannelServiceUpdateChatChannelRequiresChannelOwnerAccess(t *testin
 	createServiceTestMembership(t, db, "user-1", "tenant-1")
 	createServiceTestMembership(t, db, "user-1", "tenant-2")
 
-	_, code, err := NewChatChannelService().UpdateChatChannel(t.Context(), "user-1", "cc-1", map[string]interface{}{
+	_, code, err := NewChatChannelService().UpdateChatChannel(serviceTestContext(t, "user-1", "tenant-1", "tenant-1"), "cc-1", map[string]interface{}{
 		"chat_id": "dialog-2",
 	})
 	if code != common.CodeNotFound || !errors.Is(err, permission.ErrPermissionDenied) {
@@ -267,6 +317,10 @@ func TestChatChannelServiceUpdateChatChannelRequiresChannelOwnerAccess(t *testin
 
 func TestChatChannelServiceDeleteChatChannel(t *testing.T) {
 	db := setupChatChannelServiceTestDB(t)
+	if err := db.Create(&entity.User{ID: "user-2", Nickname: "member", Email: "user-2@test.com"}).Error; err != nil {
+		t.Fatalf("create non-owner user: %v", err)
+	}
+	createServiceTestMembership(t, db, "user-2", "tenant-2")
 	createServiceTestChannel(t, db, &entity.ChatChannel{
 		ID:       "cc-1",
 		TenantID: "tenant-1",
@@ -278,10 +332,10 @@ func TestChatChannelServiceDeleteChatChannel(t *testing.T) {
 
 	svc := NewChatChannelService()
 
-	ctx := t.Context()
-	deleted, code, err := svc.DeleteChatChannel(ctx, "user-2", "cc-1")
-	if code != common.CodeNotFound || !errors.Is(err, permission.ErrPermissionDenied) {
-		t.Fatalf("expected hidden permission denial, got code=%v err=%v", code, err)
+	ctx := permission.WithIdentity(t.Context(), "user-2", "tenant-2")
+	deleted, code, err := svc.DeleteChatChannel(ctx, "cc-1")
+	if code != common.CodeNotFound || err == nil {
+		t.Fatalf("expected hidden resource-not-found response, got code=%v err=%v", code, err)
 	}
 	if err == nil {
 		t.Fatal("expected authorization error")
@@ -290,7 +344,7 @@ func TestChatChannelServiceDeleteChatChannel(t *testing.T) {
 		t.Fatal("expected delete to be rejected")
 	}
 
-	deleted, code, err = svc.DeleteChatChannel(ctx, "tenant-1", "cc-1")
+	deleted, code, err = svc.DeleteChatChannel(serviceTestContext(t, "tenant-1", "tenant-1"), "cc-1")
 	if err != nil {
 		t.Fatalf("DeleteChatChannel failed: %v", err)
 	}
@@ -328,6 +382,9 @@ func TestGetOrCreateForChannelNamesFromFirstQueryAndChannelName(t *testing.T) {
 	}
 	if session.DialogID != "dialog-1" {
 		t.Fatalf("unexpected dialog id: %s", session.DialogID)
+	}
+	if session.Source != entity.ChatSessionSourceChatChannel {
+		t.Fatalf("source=%q, want %q", session.Source, entity.ChatSessionSourceChatChannel)
 	}
 	if session.Name == nil || *session.Name != "(channel: Discord 客服) 你好，帮我查一下退款政策" {
 		t.Fatalf("unexpected session name: %v", session.Name)
@@ -601,6 +658,7 @@ func createServiceTestCanvas(t *testing.T, db *gorm.DB, id, userID, title, categ
 	uc := &entity.UserCanvas{
 		ID:             id,
 		UserID:         userID,
+		TenantID:       new(userID),
 		Title:          &tStr,
 		Permission:     "me",
 		CanvasType:     &cType,
@@ -615,6 +673,7 @@ func createServiceTestCanvas(t *testing.T, db *gorm.DB, id, userID, title, categ
 
 func TestChatChannelServiceAgentBindingMutualExclusionAndAntiIDOR(t *testing.T) {
 	db := setupChatChannelServiceTestDB(t)
+	createChatChannelTestAPIKey(t, db, "tenant-1")
 	createServiceTestDialog(t, db, "dialog-1", "tenant-1", "Assistant A")
 	createServiceTestCanvas(t, db, "agent-1", "tenant-1", "Agent QLTN", "agent_canvas", entity.JSONMap{})
 	createServiceTestCanvas(t, db, "agent-other", "tenant-2", "Foreign Agent", "agent_canvas", entity.JSONMap{})
@@ -622,18 +681,18 @@ func TestChatChannelServiceAgentBindingMutualExclusionAndAntiIDOR(t *testing.T) 
 	createServiceTestCanvas(t, db, "dataflow-other", "tenant-2", "Foreign Dataflow", "dataflow_canvas", entity.JSONMap{})
 
 	svc := NewChatChannelService()
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "tenant-1", "tenant-1")
 
 	// 1. Create with both chat_id and agent_id -> must reject with ChatChannelDataError
 	chatID := "dialog-1"
 	agentID := "agent-1"
-	if _, err := svc.CreateChatChannel(ctx, "tenant-1", "bot-both", "telegram", entity.JSONMap{}, &chatID, &agentID); err == nil {
+	if _, err := svc.CreateChatChannel(ctx, "bot-both", "telegram", entity.JSONMap{}, &chatID, &agentID); err == nil {
 		t.Fatal("expected mutual exclusion error when both chat_id and agent_id are set")
 	}
 
 	// 2. Create with agent_id and whitespace chat_id -> normalizes whitespace to nil and succeeds
 	blankChat := "   "
-	ch, err := svc.CreateChatChannel(ctx, "tenant-1", "Thần Nông FAQ-Bot", "telegram", entity.JSONMap{"bot_token": "tg"}, &blankChat, &agentID)
+	ch, err := svc.CreateChatChannel(ctx, "Thần Nông FAQ-Bot", "telegram", entity.JSONMap{"bot_token": "tg"}, &blankChat, &agentID)
 	if err != nil {
 		t.Fatalf("CreateChatChannel with agent_id failed: %v", err)
 	}
@@ -642,7 +701,7 @@ func TestChatChannelServiceAgentBindingMutualExclusionAndAntiIDOR(t *testing.T) 
 	}
 
 	// 3. List returns agent_id and agent_name
-	list, err := svc.List(ctx, "tenant-1")
+	list, err := svc.List(ctx)
 	if err != nil {
 		t.Fatalf("List failed: %v", err)
 	}
@@ -651,7 +710,7 @@ func TestChatChannelServiceAgentBindingMutualExclusionAndAntiIDOR(t *testing.T) 
 	}
 
 	// 4. Switch from Agent to Chat Assistant -> clears agent_id = nil
-	updated, code, err := svc.UpdateChatChannel(ctx, "tenant-1", ch.ID, map[string]interface{}{
+	updated, code, err := svc.UpdateChatChannel(ctx, ch.ID, map[string]interface{}{
 		"chat_id": "dialog-1",
 	})
 	if err != nil || code != common.CodeSuccess {
@@ -662,7 +721,7 @@ func TestChatChannelServiceAgentBindingMutualExclusionAndAntiIDOR(t *testing.T) 
 	}
 
 	// 5. Switch from Chat Assistant back to Agent -> clears chat_id = nil
-	updated, code, err = svc.UpdateChatChannel(ctx, "tenant-1", ch.ID, map[string]interface{}{
+	updated, code, err = svc.UpdateChatChannel(ctx, ch.ID, map[string]interface{}{
 		"agent_id": "agent-1",
 	})
 	if err != nil || code != common.CodeSuccess {
@@ -673,28 +732,28 @@ func TestChatChannelServiceAgentBindingMutualExclusionAndAntiIDOR(t *testing.T) 
 	}
 
 	// 6. Anti-IDOR: Cross-tenant agent_canvas -> CodeNotFound
-	if _, code, err = svc.UpdateChatChannel(ctx, "tenant-1", ch.ID, map[string]interface{}{
+	if _, code, err = svc.UpdateChatChannel(ctx, ch.ID, map[string]interface{}{
 		"agent_id": "agent-other",
 	}); code != common.CodeNotFound || !errors.Is(err, permission.ErrPermissionDenied) {
 		t.Fatalf("expected CodeNotFound for cross-tenant agent, got code=%v err=%v", code, err)
 	}
 
 	// 7. Anti-IDOR order: Cross-tenant dataflow_canvas -> MUST return CodeNotFound (permission check before category check)
-	if _, code, err = svc.UpdateChatChannel(ctx, "tenant-1", ch.ID, map[string]interface{}{
+	if _, code, err = svc.UpdateChatChannel(ctx, ch.ID, map[string]interface{}{
 		"agent_id": "dataflow-other",
 	}); code != common.CodeNotFound || !errors.Is(err, permission.ErrPermissionDenied) {
 		t.Fatalf("expected CodeNotFound for cross-tenant dataflow canvas (no category oracle), got code=%v err=%v", code, err)
 	}
 
 	// 8. Own dataflow_canvas -> CodeDataError ("Can't find this Agent!")
-	if _, code, err = svc.UpdateChatChannel(ctx, "tenant-1", ch.ID, map[string]interface{}{
+	if _, code, err = svc.UpdateChatChannel(ctx, ch.ID, map[string]interface{}{
 		"agent_id": "dataflow-1",
 	}); code != common.CodeDataError || err == nil || !strings.Contains(err.Error(), "Can't find this Agent!") {
 		t.Fatalf("expected CodeDataError 'Can't find this Agent!' for own dataflow_canvas, got code=%v err=%v", code, err)
 	}
 
 	// 9. Unbind Agent by passing agent_id: "" -> clears agent_id = nil
-	updated, code, err = svc.UpdateChatChannel(ctx, "tenant-1", ch.ID, map[string]interface{}{
+	updated, code, err = svc.UpdateChatChannel(ctx, ch.ID, map[string]interface{}{
 		"agent_id": "",
 	})
 	if err != nil || code != common.CodeSuccess || updated.AgentID != nil {
@@ -704,7 +763,7 @@ func TestChatChannelServiceAgentBindingMutualExclusionAndAntiIDOR(t *testing.T) 
 
 func TestChatChannelServiceHandleIncomingAgentMessageMultiTurnAndFeedback(t *testing.T) {
 	db := setupChatChannelServiceTestDB(t)
-	ctx := t.Context()
+	ctx := serviceTestContext(t, "tenant-1", "tenant-1")
 
 	dsl := map[string]any{
 		"globals": map[string]any{},
@@ -871,7 +930,7 @@ func TestChatChannelServiceHandleIncomingAgentMessageMultiTurnAndFeedback(t *tes
 
 	// DeleteAgent cleanup: deleting the bound agent must unlink chat_channel.agent_id = NULL
 	agentSvc := NewAgentService()
-	if err := agentSvc.DeleteAgent(ctx, "tenant-1", "agent-qltn"); err != nil {
+	if err := agentSvc.DeleteAgent(ctx, "agent-qltn"); err != nil {
 		t.Fatalf("DeleteAgent failed: %v", err)
 	}
 	chAfter, err := dao.NewChatChannel().GetByID(ctx, db, "cc-tg-agent")
@@ -880,5 +939,21 @@ func TestChatChannelServiceHandleIncomingAgentMessageMultiTurnAndFeedback(t *tes
 	}
 	if chAfter.AgentID != nil {
 		t.Fatalf("expected chat_channel.agent_id to be nil after DeleteAgent, got %v", chAfter.AgentID)
+	}
+}
+
+func TestStripChannelThink(t *testing.T) {
+	inThink := false
+	if got := stripChannelThink("<think>", &inThink); got != "" || !inThink {
+		t.Fatalf("opening marker = %q inThink=%t, want an empty drop", got, inThink)
+	}
+	if got := stripChannelThink("still thinking", &inThink); got != "" || !inThink {
+		t.Fatalf("reasoning text = %q, want it dropped", got)
+	}
+	if got := stripChannelThink("</think>Answer", &inThink); got != "Answer" || inThink {
+		t.Fatalf("closing marker = %q inThink=%t, want the trailing answer", got, inThink)
+	}
+	if got := stripChannelThink("plain", &inThink); got != "plain" {
+		t.Fatalf("plain text = %q, want plain", got)
 	}
 }

@@ -24,7 +24,7 @@ import (
 	"ragflow/internal/tokenizer"
 )
 
-// Embed embeds req after cutting every text to what this model accepts,
+// Embed splits req at the effective input-count limit, cuts every text to what this model accepts,
 // and retries with a smaller budget if the provider still rejects an input as over
 // its window. It is the embedding counterpart of RerankModel.Rerank, which cuts its
 // documents the same way for the same reason.
@@ -54,9 +54,50 @@ func (m *EmbeddingModel) Embed(ctx context.Context, req EmbedRequest, embeddingC
 	if m == nil || m.ModelDriver == nil {
 		return nil, fmt.Errorf("embedding model: driver is nil")
 	}
+	usage = usageFor(m.info, usage)
 	if len(req.Texts) == 0 {
 		return []EmbeddingData{}, nil
 	}
+	usage = prepareModelUsage(ctx, usage, m.info, m.ModelName, "embedding")
+	batchSize := m.ResolveBatchSize()
+	if len(req.Texts) <= batchSize {
+		return m.embedBatch(ctx, req, embeddingConfig, usage)
+	}
+	out := make([]EmbeddingData, 0, len(req.Texts))
+	var inputTokens, outputTokens, totalTokens int
+	for start := 0; start < len(req.Texts); start += batchSize {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		batch := req
+		batch.Texts = req.Texts[start:min(start+batchSize, len(req.Texts))]
+		var batchUsage *common.ModelUsage
+		if usage != nil {
+			copy := *usage
+			copy.InputTokens, copy.OutputTokens, copy.TotalTokens = 0, 0, 0
+			copy.Recorded = false
+			batchUsage = &copy
+		}
+		embeds, err := m.embedBatch(ctx, batch, embeddingConfig, batchUsage)
+		if usage != nil && batchUsage != nil {
+			inputTokens += batchUsage.InputTokens
+			outputTokens += batchUsage.OutputTokens
+			totalTokens += batchUsage.TotalTokens
+			*usage = *batchUsage
+			usage.InputTokens, usage.OutputTokens, usage.TotalTokens = inputTokens, outputTokens, totalTokens
+		}
+		if err != nil {
+			return nil, err
+		}
+		for i := range embeds {
+			embeds[i].Index += start
+		}
+		out = append(out, embeds...)
+	}
+	return out, nil
+}
+
+func (m *EmbeddingModel) embedBatch(ctx context.Context, req EmbedRequest, embeddingConfig *EmbeddingConfig, usage *common.ModelUsage) ([]EmbeddingData, error) {
 	tokenizerID, quotaKey := m.ResolveTokenizerID(), m.QuotaKey()
 	if err := tokenizer.RefuseUnavailableCounter(tokenizerID, quotaKey); err != nil {
 		return nil, err
@@ -77,6 +118,7 @@ func (m *EmbeddingModel) Embed(ctx context.Context, req EmbedRequest, embeddingC
 			if len(embeds) != len(req.Texts) {
 				return nil, fmt.Errorf("embedding model: unexpected embedding count: got %d, want %d", len(embeds), len(req.Texts))
 			}
+			finalizeEmbeddingUsage(usage, req.Texts, embeds)
 			return embeds, nil
 		}
 		if !tokenizer.IsOverLimitError(err) {
@@ -94,7 +136,11 @@ func (m *EmbeddingModel) Embed(ctx context.Context, req EmbedRequest, embeddingC
 	// they had. A failure here is reported as isolation's own - it names the input and
 	// the floor it reached, while the batch rejection above says only "the whole
 	// request was too big".
-	return m.embedIsolating(ctx, req, embeddingConfig, usage, counter, cal, calKey, maxTokens, window)
+	embeds, err := m.embedIsolating(ctx, req, embeddingConfig, usage, counter, cal, calKey, maxTokens, window)
+	if err == nil {
+		finalizeEmbeddingUsage(usage, req.Texts, embeds)
+	}
+	return embeds, err
 }
 
 // embedCut trims every text to budget and performs exactly one embedding call.
@@ -113,21 +159,37 @@ func (m *EmbeddingModel) embedCut(ctx context.Context, req EmbedRequest, embeddi
 // floor fails the call.
 func (m *EmbeddingModel) embedIsolating(ctx context.Context, req EmbedRequest, embeddingConfig *EmbeddingConfig, usage *common.ModelUsage, counter tokenizer.Counter, cal *tokenizer.Calibration, calKey string, maxTokens, window int) ([]EmbeddingData, error) {
 	out := make([]EmbeddingData, len(req.Texts))
+	var inputTokens, outputTokens, totalTokens int
 	for i, text := range req.Texts {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		single := req
 		single.Texts = []string{text}
+		var itemUsage *common.ModelUsage
+		if usage != nil {
+			cp := *usage
+			cp.InputTokens, cp.OutputTokens, cp.TotalTokens = 0, 0, 0
+			cp.Recorded = false
+			itemUsage = &cp
+		}
 		var lastErr error
 		fitted := false
 		for _, budget := range tokenizer.OverLimitLadderToFloor(window) {
-			embeds, err := m.embedCut(ctx, single, embeddingConfig, usage, counter, budget)
+			embeds, err := m.embedCut(ctx, single, embeddingConfig, itemUsage, counter, budget)
 			if err == nil {
 				if len(embeds) != 1 {
 					return nil, fmt.Errorf("embedding input %d: driver returned %d embeddings for one text", i, len(embeds))
 				}
+				if usage != nil && itemUsage != nil {
+					inputTokens += itemUsage.InputTokens
+					outputTokens += itemUsage.OutputTokens
+					totalTokens += itemUsage.TotalTokens
+					*usage = *itemUsage
+					usage.InputTokens, usage.OutputTokens, usage.TotalTokens = inputTokens, outputTokens, totalTokens
+				}
 				out[i], fitted = embeds[0], true
+				out[i].Index = i
 				break
 			}
 			if !tokenizer.IsOverLimitError(err) {

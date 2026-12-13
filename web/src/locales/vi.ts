@@ -13,6 +13,7 @@ export default {
       next: 'Tiếp theo',
       create: 'Tạo mới',
       edit: 'Sửa',
+      configuration: 'Cấu hình',
       upload: 'Tải lên',
       english: 'Tiếng Anh',
       portugueseBr: 'Tiếng Bồ Đào Nha (Brazil)',
@@ -44,6 +45,48 @@ export default {
       nextPage: 'Tới',
       previousPage: 'Lùi',
       owner: 'Chủ sở hữu',
+      confirm: 'Xác nhận',
+      back: 'Quay lại',
+      noResults: 'Không tìm thấy kết quả',
+      selectPlaceholder: 'Chọn giá trị',
+      selectAll: 'Chọn tất cả',
+      deleteThem: 'Bạn có chắc chắn muốn xóa chúng không?',
+      removeIt: 'Bạn có chắc chắn muốn gỡ bỏ không?',
+      removeThem: 'Bạn có chắc chắn muốn gỡ bỏ chúng không?',
+      yes: 'Có',
+      no: 'Không',
+      top: 'Top {{top}}',
+      renameDescription: 'Nhập tên mới cho mục này.',
+      stop: 'Dừng',
+      resume: 'Tiếp tục',
+      nameSlashError: 'Tên không được chứa "/"',
+      descriptionPlaceholder: 'Nhập mô tả',
+      descriptionMaxLength: 'Mô tả tối đa {{max}} ký tự.',
+      createdAt: 'Tạo lúc',
+      readOnly: 'Chỉ đọc',
+      viewMore: 'Xem thêm',
+      viewLess: 'Thu gọn',
+      clear: 'Xóa sạch',
+      previous: 'Trước',
+      add: 'Thêm',
+      remove: 'Gỡ bỏ',
+      search: 'Tìm kiếm',
+      reset: 'Đặt lại',
+      noDataFound: 'Không tìm thấy dữ liệu.',
+      searchOrEnterToAdd: 'Tìm kiếm hoặc nhấn Enter để thêm',
+      noData: 'Không có dữ liệu',
+      promptPlaceholder: 'Vui lòng nhập hoặc gõ / để chèn nhanh biến.',
+      selected: 'Đã chọn',
+      seeAll: 'Xem tất cả',
+      bulkOperate: 'Thao tác hàng loạt',
+      running: 'Đang chạy...',
+      mcp: {
+        namePlaceholder: 'Máy chủ MCP của tôi',
+        nameRequired:
+          'Phải dài từ 1–64 ký tự và chỉ chứa chữ cái, số, dấu gạch ngang và gạch dưới.',
+        urlPlaceholder: 'https://api.example.com/v1/mcp',
+        tokenPlaceholder: 'VD: eyJhbGciOiJIUzI1Ni...',
+      },
     },
     login: {
       login: 'Đăng nhập',
@@ -77,6 +120,40 @@ export default {
       fileManager: 'Quản lý tệp',
       flow: 'Agent',
       search: 'Tìm kiếm',
+      skills: 'Kỹ năng',
+      welcome: 'Chào mừng đến với',
+      dataset: 'Kho tri thức',
+      memories: 'Bộ nhớ',
+      discord: 'Discord',
+      github: 'GitHub',
+      help: 'Trợ giúp',
+    },
+    home: {
+      banner: 'Cập nhật nổi bật',
+      slide: 'Trang {{number}}',
+      recents: 'Gần đây',
+      noRecents: 'Chưa có ứng dụng nào gần đây',
+      templates: 'Mẫu dựng sẵn',
+      loading: 'Đang tải mẫu...',
+      noTemplates: 'Chưa có mẫu nào',
+    },
+    sidebar: {
+      context: 'Ngữ cảnh',
+      application: 'Ứng dụng',
+      studio: 'Studio',
+      library: 'Thư viện',
+      integrations: 'Tích hợp',
+      team: 'Nhóm',
+      mcp: 'MCP',
+      theme: 'Giao diện',
+      darkTheme: 'Giao diện tối',
+      lightTheme: 'Giao diện sáng',
+      systemTheme: 'Theo hệ thống',
+      docs: 'Tài liệu',
+      language: 'Ngôn ngữ',
+      version: 'Phiên bản',
+      collapseSidebar: 'Thu gọn thanh bên',
+      expandSidebar: 'Mở rộng thanh bên',
     },
     knowledgeList: {
       welcome: 'Chào mừng trở lại',
@@ -92,9 +169,9 @@ export default {
       reselectParserAfterUploadHint:
         'Tiếp tục tải lên, hệ thống sẽ tự động chuyển các tệp này sang cấu hình phân tích tích hợp được hỗ trợ.',
       dataset: 'Dữ liệu',
-      testing: 'Kiểm tra truy hồi',
+      retrievalTesting: 'Truy hồi',
+      testing: 'Truy hồi',
       files: 'Các tệp',
-      configuration: 'Cấu hình',
       name: 'Tên',
       namePlaceholder: 'Vui lòng nhập tên!',
       doc: 'Tài liệu',
@@ -118,7 +195,7 @@ export default {
       processDuration: 'Thời gian xử lý',
       progressMsg: 'Thông báo tiến trình',
       testingDescription:
-        'Thực hiện kiểm tra truy hồi để kiểm tra xem RAGFlow có thể phục hồi nội dung mong muốn cho LLM không.Vui lòng lưu ý rằng các thay đổi được thực hiện ở đây sẽ không được lưu tự động. Nếu bạn điều chỉnh các cài đặt mặc định ở đây, chẳng hạn như trọng số tương tự của từ khóa, hãy đảm bảo rằng bạn cập nhật các cài đặt liên quan theo cách đồng bộ trong cài đặt trợ lý trò chuyện hoặc cài đặt toán tử thu hồi.',
+        'Thực hiện truy hồi để kiểm tra xem RAGFlow có thể phục hồi nội dung mong muốn cho LLM không.Vui lòng lưu ý rằng các thay đổi được thực hiện ở đây sẽ không được lưu tự động. Nếu bạn điều chỉnh các cài đặt mặc định ở đây, chẳng hạn như trọng số tương tự của từ khóa, hãy đảm bảo rằng bạn cập nhật các cài đặt liên quan theo cách đồng bộ trong cài đặt trợ lý trò chuyện hoặc cài đặt toán tử thu hồi.',
       similarityThreshold: 'Ngưỡng tương đồng',
       similarityThresholdTip:
         'Trong quá trình truy hồi, RAGFlow sử dụng kết hợp giữa độ tương đồng từ khóa có trọng số và độ tương đồng cosin vectơ có trọng số, hoặc kết hợp giữa độ tương đồng từ khóa có trọng số và điểm tái xếp hạng có trọng số khi một mô hình tái xếp hạng được chọn. Tham số này đặt ngưỡng tương đồng giữa truy vấn của người dùng và các đoạn. Mọi đoạn có điểm tương đồng thấp hơn ngưỡng này sẽ bị loại khỏi kết quả. Theo mặc định, ngưỡng được đặt thành 20. Điều này có nghĩa là chỉ những đoạn có điểm tương đồng kết hợp từ 20 trở lên mới được truy hồi. Nếu trọng số tương đồng vectơ được đặt thành 0, ngưỡng này không được áp dụng.',
@@ -154,9 +231,6 @@ export default {
       layoutRecognize: 'Nhận dạng bố cục',
       layoutRecognizeTip:
         'Sử dụng các mô hình trực quan để phân tích bố cục nhằm xác định tốt hơn cấu trúc tài liệu, tìm vị trí của tiêu đề, khối văn bản, hình ảnh và bảng. Nếu không có tính năng này, chỉ có thể lấy được văn bản thuần của PDF. Để biết thêm thông tin, hãy xem https://ragflow.io/docs/dataset_configuration#document-parsing-configuration.',
-      taskPageSize: 'Kích thước trang tác vụ',
-      taskPageSizeMessage: 'Vui lòng nhập kích thước trang tác vụ của bạn!',
-      taskPageSizeTip: `Nếu sử dụng nhận dạng bố cục, tệp PDF sẽ được chia thành các nhóm trang liên tiếp. Phân tích bố cục sẽ được thực hiện song song giữa các nhóm để tăng tốc độ xử lý. 'Kích thước trang tác vụ' xác định kích thước của các nhóm. Kích thước trang càng lớn, khả năng chia tách văn bản liên tục giữa các trang thành các khối khác nhau càng thấp.`,
       addPage: 'Thêm trang',
       greaterThan: 'Giá trị hiện tại phải lớn hơn!',
       greaterThanPrevious: 'Giá trị hiện tại phải lớn hơn giá trị trước đó!',
@@ -174,8 +248,6 @@ export default {
       topK: 'Top-K',
       topKTip: `Sử dụng cùng với Rerank model, thiết lập này xác định số lượng đoạn văn cần gửi đến mô hình reranking được chỉ định.`,
       delimiter: 'Dấu phân cách cho phân đoạn văn bản',
-      html4excel: 'Excel sang HTML',
-      html4excelTip: `Sử dụng cùng với phương pháp cắt khúc General. Khi chưa được bật, tệp bảng tính (XLSX, XLS (Excel 97-2003)) sẽ được phân tích theo dòng thành các cặp khóa-giá trị. Khi bật, tệp bảng tính sẽ được phân tích thành bảng HTML. Nếu bảng gốc vượt quá 12 dòng, hệ thống sẽ tự động chia thành nhiều bảng HTML mỗi 12 dòng. Để biết thêm thông tin, vui lòng xem https://ragflow.io/docs/dataset_configuration#other-format-processing-configuration.`,
       autoKeywords: 'Từ khóa tự động',
       autoKeywordsTip: `Tự động trích xuất N từ khóa cho mỗi khối để tăng thứ hạng của chúng trong các truy vấn chứa các từ khóa đó. Lưu ý rằng các token bổ sung sẽ được tiêu thụ bởi mô hình trò chuyện được chỉ định trong "Cài đặt mô hình hệ thống". Bạn có thể kiểm tra hoặc cập nhật các từ khóa đã thêm cho một khối từ danh sách khối. Để biết chi tiết, vui lòng xem https://ragflow.io/docs/dataset_configuration#content-enhancement-configuration.`,
       autoQuestions: 'Câu hỏi tự động',
@@ -189,10 +261,24 @@ export default {
       deleteDocumentConfirmContent:
         'Tài liệu này được liên kết với đồ thị tri thức. Sau khi xóa, các thông tin về nút và quan hệ liên quan sẽ bị xóa theo, nhưng đồ thị sẽ không được cập nhật ngay lập tức. Việc cập nhật đồ thị được thực hiện trong quá trình phân tích tài liệu mới chứa tác vụ trích xuất đồ thị tri thức.',
       documentMetaTips: `<p>Dữ liệu meta ở định dạng Json (không thể tìm kiếm). Nó sẽ được thêm vào prompt cho LLM nếu bất kỳ đoạn nào của tài liệu này được đưa vào prompt.</p> <p>Ví dụ:</p> <b>Dữ liệu meta là:</b><br> <code> { "Author": "Alex Dowson", "Date": "2024-11-12" } </code><br><b>Prompt sẽ là:</b><br> <p>Tài liệu: the_name_of_document</p> <p>Tác giả: Alex Dowson</p> <p>Ngày: 2024-11-12</p> <p>Các đoạn liên quan như sau:</p> <ul> <li> Đây là nội dung của đoạn...</li> <li> Đây là nội dung của đoạn...</li> </ul>`,
+      subbarFiles: 'Tệp tài liệu',
+      overview: 'Nhật ký',
+      created: 'Đã tạo',
+      cancelParsingTasks: 'Hủy tác vụ phân tích',
+      filesParsing: '{{count}} tệp đang phân tích',
+      filesPending: '{{count}} tệp đang chờ',
+      cancelParsingConfirmTitle: 'Hủy phân tích',
+      cancelParsingConfirm:
+        'Hủy phân tích đối với {{count}} tệp đang xử lý?',
+      cancelPendingConfirm:
+        'Gỡ bỏ {{count}} tệp đang chờ khỏi hàng đợi phân tích?',
+      cancelTasksSuccess: 'Đã hủy {{count}} tác vụ phân tích',
     },
     knowledgeConfiguration: {
       parsingMode: 'Chế độ phân tích',
-      builtInSuffix: ' (built in)',
+      builtInSuffix: ' (dựng sẵn)',
+      builtInPipelines:
+        'Quy trình xử lý tài liệu dựng sẵn (Built-in Pipelines)',
       imageTableContextWindow: 'Cửa sổ ngữ cảnh hình ảnh & bảng',
       imageTableContextWindowTip:
         'Trích xuất N token văn bản phía trên và phía dưới hình ảnh và bảng để cung cấp bối cảnh phong phú hơn.',
@@ -376,12 +462,25 @@ export default {
       paddleocrApiUrlPlaceholder:
         'Ví dụ: https://paddleocr-server.com/layout-parsing',
       paddleocrAccessToken: 'Token truy cập AI Studio',
-      paddleocrAccessTokenTip: 'Token truy cập cho API PaddleOCR (tùy chọn)',
-      paddleocrAccessTokenPlaceholder: 'Token AI Studio của bạn (tùy chọn)',
+      paddleocrAccessTokenTip: 'Token truy cập cho API PaddleOCR',
+      paddleocrAccessTokenPlaceholder: 'Token AI Studio của bạn',
       paddleocrAlgorithm: 'Thuật toán PaddleOCR',
       paddleocrAlgorithmTip: 'Thuật toán được sử dụng để xử lý PaddleOCR',
       paddleocrSelectAlgorithm: 'Chọn thuật toán',
       paddleocrModelNamePlaceholder: 'Ví dụ: paddleocr-môi-trường-1',
+      dataSourceSyncFailedBanner:
+        'Nguồn dữ liệu bị lỗi đồng bộ: {{names}}. Hệ thống vẫn tự động lên lịch thử lại, vui lòng kiểm tra cấu hình hoặc log.',
+      dataSourceSyncStoppedBanner:
+        'Nguồn dữ liệu đang tạm dừng/ngừng đồng bộ: {{names}}.',
+      viewDataSourceSettings: 'Cấu hình',
+      parserOptionUnavailableMessage:
+        'Trình phân tích hoặc phiên bản pipeline đã chọn không còn khả dụng. Vui lòng chọn lại.',
+      applyParserSettingsTitle:
+        'Áp dụng cấu hình phân tích cho các tệp hiện có?',
+      parserSettingsApplied:
+        'Đã áp dụng cấu hình phân tích. Vui lòng phân tích lại tệp thủ công để cập nhật nội dung.',
+      parserSettingsApplyFailed:
+        'Đã lưu cài đặt kho tri thức, nhưng các tệp hiện có chưa được cập nhật. Chọn “Có” để thử lại.',
     },
     chunk: {
       chunk: 'Khối',
@@ -512,7 +611,10 @@ export default {
       partialTitle: 'Nhúng một phần',
       extensionTitle: 'Phần mở rộng Chrome',
       tokenError: 'Vui lòng tạo Token API trước tiên!',
-      searching: 'đang tìm kiếm...',
+      searching: 'Đang tìm kiếm dữ liệu...',
+      typingIndicator: 'Đang soạn câu trả lời...',
+      thinking: 'Đang suy nghĩ',
+      thought: 'Quá trình suy luận',
       parsing: 'Phân tích cú pháp',
       uploading: 'Đang tải lên',
       uploadFailed: 'Tải lên thất bại',
@@ -542,6 +644,14 @@ export default {
         'Hiển thị siêu dữ liệu tài liệu (tiêu đề, số trang, ngày tải lên, v.v.) bên cạnh các đoạn văn bản được truy xuất',
       metadataFields: 'Trường siêu dữ liệu',
       metadataFieldsTip: 'Chọn các trường siêu dữ liệu hiển thị với mỗi đoạn',
+      conversations: 'Hội thoại',
+      multipleModels: 'Đa mô hình',
+      chatSetting: 'Cài đặt trò chuyện',
+      cancel: 'Hủy',
+      batchDeleteSessions: 'Xóa nhiều phiên hội thoại',
+      deleteSelectedConfirm: 'Bạn có chắc chắn muốn xóa {{count}} phiên đã chọn?',
+      addPhotosAndFiles: 'Thêm ảnh và tệp',
+      feedbackLogs: 'Nhật ký & Đánh giá',
     },
     setting: {
       profile: 'Hồ sơ',
@@ -610,7 +720,7 @@ export default {
         'LLM trò chuyện mặc định mà tất cả các cơ sở kiến thức mới tạo sẽ sử dụng.',
       embeddingModel: 'Mô hình nhúng',
       embeddingModelTip:
-        'Mô hình nhúng mặc định cho từng cơ sở tri thức mới được tạo. Nếu bạn không tìm thấy mô hình nhúng từ danh sách thả xuống, hãy kiểm tra xem bạn có đang sử dụng phiên bản RAGFlow slim (không bao gồm các mô hình nhúng) hay không, hoặc kiểm tra trang Nhà cung cấp mô hình để xem nhà cung cấp mô hình của bạn có hỗ trợ mô hình này không.',
+        'Mô hình nhúng mặc định cho từng cơ sở tri thức mới được tạo. Nếu bạn không tìm thấy mô hình nhúng từ danh sách thả xuống, kiểm tra trang Nhà cung cấp mô hình để xem nhà cung cấp mô hình của bạn có hỗ trợ mô hình này không.',
       img2txtModel: 'Mô hình img2txt',
       img2txtModelTip:
         'Mô hình img2txt mặc định cho mỗi cơ sở tri thức mới được tạo. Nó mô tả một bức tranh hoặc video. Nếu bạn không thể tìm thấy mô hình từ danh sách thả xuống, hãy kiểm tra trang Nhà cung cấp mô hình để xem nhà cung cấp mô hình của bạn có hỗ trợ mô hình này không.',
@@ -637,7 +747,7 @@ export default {
         apiUrl: 'URL API PaddleOCR',
         apiUrlPlaceholder: 'Ví dụ: https://paddleocr-server.com/layout-parsing',
         accessToken: 'Token truy cập AI Studio',
-        accessTokenPlaceholder: 'Token AI Studio của bạn (tùy chọn)',
+        accessTokenPlaceholder: 'Token AI Studio của bạn',
         algorithm: 'Thuật toán PaddleOCR',
         selectAlgorithm: 'Chọn thuật toán',
         modelNamePlaceholder: 'Ví dụ: paddleocr-from-env-1',
@@ -749,6 +859,222 @@ export default {
         'Nếu nhà cung cấp mô hình của bạn không có trong danh sách nhưng tuyên bố tương thích với "OpenAI", hãy chọn thẻ OpenAI-API-compatible để thêm mô hình liên quan.',
       dingtalkAITableDescription:
         'Kết nối với Dingtalk AI Table và đồng bộ hóa bản ghi từ một bảng được chỉ định.',
+      githubDescription:
+        'Kết nối GitHub để đồng bộ thư mục tài liệu, mã nguồn, Pull Requests và Issues phục vụ truy xuất.',
+      dataSourceIncludeDocsAndCodeFiles:
+        'Bao gồm Tệp trong Repository (Tài liệu / Mã nguồn)',
+      dataSourceFieldBranch: 'Nhánh (Branch)',
+      dataSourceFieldBranchTip:
+        'Nhánh cần đồng bộ tệp (ví dụ: main). Để trống để dùng nhánh mặc định của repository.',
+      dataSourceOptionEntireRepository: 'Toàn bộ Repository',
+      dataSourceOptionSpecificFolder: 'Thư mục chỉ định',
+      dataSourceOptionXApiKey: 'X-API-KEY (Tiêu đề Header)',
+      dataSourceOptionApiKeyHeader: 'Khóa API (Header tùy chỉnh)',
+      dataSourceFieldFolderPath: 'Đường dẫn thư mục (Folder Path)',
+      dataSourceFieldFolderPathTip:
+        'Đường dẫn thư mục tương đối trong repository cần đồng bộ đệ quy (ví dụ: docs hoặc docs/api). Mọi tệp sẽ tự động được gắn meta_fields.web_url trỏ tới GitHub và tự động lập chỉ mục khi liên kết Dataset.',
+      dataSourceGithubSyncScopeTip:
+        'Chọn "Thư mục chỉ định" để chỉ đồng bộ một thư mục cụ thể (như docs/) hoặc "Toàn bộ Repository" để đồng bộ toàn bộ tệp tài liệu/mã nguồn hợp lệ trong repository.',
+      dataSourceGithubAtLeastOneSourceRequired:
+        'Vui lòng bật ít nhất một trong: Pull Requests, Issues, hoặc Tệp trong Repository.',
+      githubWorkflowGuideButton: 'Hướng dẫn GitHub Actions CI/CD',
+      githubWorkflowGuideModalTitle:
+        'Hướng dẫn tích hợp GitHub Actions CI/CD → RAGFlow API',
+      githubWorkflowGuideModalSubtitle:
+        'Sử dụng mẫu GitHub Actions Workflow bên dưới nếu bạn muốn mỗi khi push commit lên GitHub sẽ tự động đẩy tệp tài liệu qua RAGFlow REST API v1 và kích hoạt phân đoạn ngay lập tức.',
+      githubWorkflowGuideStep1Title:
+        'Bước 1: Cấu hình Repository Secrets trên GitHub',
+      githubWorkflowGuideStep1Desc:
+        'Trong repository GitHub của bạn, truy cập Settings → Secrets and variables → Actions → New repository secret và thêm 2 biến sau:',
+      githubWorkflowGuideSecretApiKeyDesc:
+        'Khóa API của RAGFlow (tạo tại mục Cài đặt người dùng → API trong RAGFlow).',
+      githubWorkflowGuideSecretDatasetIdDesc:
+        'ID của Dataset đích (lấy từ đường dẫn /dataset/files/<dataset_id>).',
+      githubWorkflowGuideStep2Title:
+        'Bước 2: Tạo tệp Workflow (.github/workflows/sync-ragflow.yml)',
+      githubWorkflowGuideStep2Desc:
+        'Đoạn mã YAML bên dưới đã được điền sẵn theo cấu hình trên form của bạn và thực hiện đồng bộ Idempotent (xóa bản ghi cũ trùng tên, tải bản mới lên và gọi API kích hoạt phân đoạn):',
+      githubWorkflowGuideCopyButton: 'Sao chép YAML Workflow',
+      githubWorkflowGuideCopied: 'Đã sao chép vào bộ nhớ tạm!',
+      githubWorkflowGuideNativeSyncNote:
+        'Mẹo: Bạn cũng có thể bật trực tiếp tùy chọn "Bao gồm Tệp trong Repository (Tài liệu / Mã nguồn)" ngay trên màn hình cấu hình này và liên kết với Dataset (bật Auto-Parse) — hệ thống sẽ tự động kéo (Pull) và lập chỉ mục thư mục chỉ định mà không cần dựng CI/CD.',
+      sitemapDescription:
+        'Kết nối tệp sitemap.xml công khai (hoặc bật mở rộng liên kết trang) để đồng bộ các trang web và tài liệu PDF vào Kho tri thức.',
+      dataSourceFieldSitemapUrl: 'Đường dẫn Sitemap (Sitemap URL)',
+      sitemapUrlTip:
+        'URL của tệp sitemap.xml hoặc sitemap index cần thu thập (ví dụ: https://example.com/sitemap.xml). Nếu website có sitemap.xml bị thiếu đường dẫn (như một số trang Nuxt/Next.js chỉ có 1 URL trang chủ), hãy bật tùy chọn "Mở rộng quét liên kết trang" bên dưới hoặc dùng nguồn dữ liệu "Web Crawler (Spider)".',
+      dataSourceFieldUrlFilter: 'Bộ lọc URL (Regex tùy chọn)',
+      dataSourceFieldUrlExcludeFilter: 'Bộ lọc loại trừ URL (Regex tùy chọn)',
+      sitemapUrlFilterTip:
+        'Biểu thức chính quy (Regex) tùy chọn. Chỉ các URL khớp với mẫu này mới được lập chỉ mục (ví dụ: ^https://example\\.com/docs/ để chỉ lấy phần tài liệu).',
+      sitemapUrlExcludeFilterTip:
+        'Biểu thức chính quy (Regex) tùy chọn. Các URL khớp mẫu này sẽ bị bỏ qua, bao gồm cả liên kết PDF tìm thấy trong trang (ví dụ: /(tags|archive)/ để loại trừ các mục không cần thiết).',
+      sitemapFollowPageLinks:
+        'Mở rộng quét liên kết HTML & SSR từ các trang trong Sitemap',
+      sitemapFollowPageLinksTip:
+        'Bật tùy chọn này khi tệp sitemap.xml của website bị thiếu bài viết (ví dụ: chỉ liệt kê mỗi trang chủ). Hệ thống sẽ tự động quét thêm các thẻ <a href> và dữ liệu SSR Hydration (__NUXT_DATA__, __NEXT_DATA__) bên trong các trang để thu thập đầy đủ các bài viết cùng tên miền.',
+      sitemapMaxPageDepth: 'Độ sâu mở rộng liên kết trang (Max Page Depth)',
+      sitemapMaxPageDepthTip:
+        'Số cấp độ liên kết tối đa sẽ đi theo từ các URL gốc trong Sitemap (khuyên dùng: 1 hoặc 2).',
+      dataSourceFieldFollowPdfLinks: 'Thu thập cả tệp PDF đính kèm trong trang',
+      sitemapFollowPdfLinksTip:
+        'Tự động phát hiện và tải về các tệp tài liệu .pdf được dẫn link bên trong các trang HTML.',
+      dataSourceFieldRestrictPdfToDomain: 'Chỉ tải PDF thuộc cùng tên miền',
+      sitemapRestrictPdfToDomainTip:
+        'Chỉ tải các tệp PDF nằm trên cùng tên miền (domain) với website đang quét.',
+      dataSourceFieldUserAgent: 'User-Agent tùy chỉnh',
+      sitemapUserAgentTip:
+        'Chuỗi định danh trình duyệt (User-Agent) gửi kèm mỗi yêu cầu HTTP. Để trống để dùng mặc định.',
+      dataSourceFieldBatchSize: 'Kích thước lô đồng bộ (Batch Size)',
+      sitemapBatchSizeTip:
+        'Số lượng trang được tải và đẩy vào hàng đợi xử lý trong mỗi lô (mặc định: 10).',
+      webCrawlerDescription:
+        'Trình thu thập dữ liệu Website & CMS thông minh (Spider): tự động khám phá liên kết đa tầng (BFS), hỗ trợ cả Website HTML truyền thống lẫn các cổng CMS hiện đại dùng Nuxt 3 / Next.js / Vue / React SSR (như cms.demego.vn) không có Sitemap đầy đủ.',
+      webCrawlerStartUrl: 'URL Bắt đầu (Start URL)',
+      webCrawlerStartUrlTip:
+        'Nhập địa chỉ trang chủ, cổng tài liệu hướng dẫn (CMS/Docs) hoặc chuyên mục gốc cần thu thập (ví dụ: https://cms.demego.vn/). Trình thu thập sẽ xuất phát từ URL này để khám phá các bài viết con.',
+      webCrawlerCrawlMode: 'Cơ chế Thu thập & Loại Website (Crawl Mode)',
+      webCrawlerModeAuto:
+        'Tự động thông minh (Khuyên dùng - Kết hợp HTML + SSR/Nuxt/Next + Sitemap)',
+      webCrawlerModeHtmlLinks:
+        'Website HTML / CMS truyền thống (WordPress, Wiki, Docs tĩnh - Quét thẻ <a href>)',
+      webCrawlerModeSsrSpa:
+        'Website Nuxt 3 / Next.js / Vue / React SSR (Như cms.demego.vn - Quét Hydration JSON + API)',
+      webCrawlerModeSitemapHybrid:
+        'Ưu tiên Sitemap XML kết hợp mở rộng liên kết bài viết (Sitemap Hybrid)',
+      webCrawlerCrawlModeTip:
+        'Hướng dẫn chọn cơ chế phù hợp với từng loại Website:\n' +
+        '• Tự động thông minh (auto - Khuyên dùng): Tự động thử Sitemap, quét liên kết <a href>, đồng thời giải mã dữ liệu ngầm SSR (__NUXT_DATA__, __NEXT_DATA__) và API phân trang (/api/posts). Xử lý tốt mọi loại website.\n' +
+        '• Website HTML truyền thống (html_links): Phù hợp với WordPress, Joomla, Docusaurus, GitBook hoặc trang tĩnh có đầy đủ thẻ <a href="..."> trên menu/danh mục.\n' +
+        '• Website Nuxt 3 / Next.js / SSR SPA (ssr_spa): Thiết kế chuyên biệt cho các cổng CMS hiện đại (ví dụ: https://cms.demego.vn/) nơi sitemap.xml chỉ có 1 URL trang chủ và danh sách bài viết nằm trong payload JSON Hydration hoặc API phân trang.\n' +
+        '• Sitemap Hybrid (sitemap_hybrid): Đọc danh sách từ /sitemap.xml trước, sau đó tiếp tục đi theo các liên kết bài viết phát hiện trên từng trang.',
+      webCrawlerExtractStrategy:
+        'Chiến lược Bóc tách Nội dung (Extraction Strategy)',
+      webCrawlerExtractClean:
+        'Bài viết sạch - Tự động lọc bỏ Menu/Sidebar/Header/Footer lặp lại (Khuyên dùng cho RAG)',
+      webCrawlerExtractFull:
+        'Toàn bộ trang - Giữ nguyên toàn bộ văn bản trên trang HTML',
+      webCrawlerExtractStrategyTip:
+        '• Bài viết sạch (article_clean - Khuyên dùng): Tập trung trích xuất khối nội dung chính (<article>, <main>, .post-content) và loại bỏ thanh điều hướng (<nav>, <aside>, <footer>). Giúp ngăn chặn tình trạng menu 200-300 mục bị lặp lại ở mọi bài viết làm nhiễu kết quả tìm kiếm Vector RAG.\n' +
+        '• Toàn bộ trang (full_page): Giữ lại toàn bộ chữ hiển thị trên trang (phù hợp với trang Landing Page không dùng thẻ ngữ nghĩa <article>/<main>).',
+      webCrawlerMaxDepth: 'Độ sâu Quét liên kết (Max Depth)',
+      webCrawlerMaxDepthTip:
+        'Số bước nhảy liên kết tối đa tính từ URL Bắt đầu (0 = chỉ lấy đúng 1 trang Start URL; 1 = lấy Start URL + toàn bộ bài viết dẫn link trực tiếp từ trang chủ; 2..3 = quét sâu vào các danh mục con). Với các trang CMS như cms.demego.vn, đặt từ 1 đến 2 là thu thập trọn vẹn 100% bài viết.',
+      webCrawlerMaxPages: 'Giới hạn Số trang Tối đa (Max Pages)',
+      webCrawlerMaxPagesTip:
+        'Số lượng bài viết/trang tối đa cho phép thu thập trong một phiên đồng bộ (từ 1 đến 5000, mặc định: 300) nhằm kiểm soát thời gian và tài nguyên.',
+      webCrawlerSameDomainOnly:
+        'Chỉ quét các trang thuộc cùng tên miền (Same Domain Only)',
+      webCrawlerSameDomainOnlyTip:
+        'Khi bật (mặc định), trình thu thập chỉ đi theo các đường dẫn nằm trong cùng domain với URL Bắt đầu và tự động bỏ qua các liên kết trỏ ra mạng xã hội hoặc website bên ngoài.',
+      webCrawlerUrlFilter: 'Bộ lọc URL Cho phép - Regex (Include Filter)',
+      webCrawlerUrlFilterTip:
+        'Tùy chọn: Nhập biểu thức chính quy (Regex) để CHỈ thu thập các đường dẫn khớp mẫu (ví dụ: ^https://cms\\.demego\\.vn/quan-ly-.*). Để trống để lấy toàn bộ bài viết.',
+      webCrawlerExcludeUrlFilter:
+        'Bộ lọc URL Loại trừ - Regex (Exclude Filter)',
+      webCrawlerExcludeUrlFilterTip:
+        'Tùy chọn: Nhập biểu thức chính quy (Regex) để BỎ QUA các đường dẫn không cần thiết như trang đăng nhập, giỏ hàng, quản trị (ví dụ: /(login|register|admin|cart|tag/)).',
+      webCrawlerCrawlDelayMs: 'Độ trễ giữa các lần tải trang (ms)',
+      webCrawlerCrawlDelayMsTip:
+        'Thời gian nghỉ (tính bằng mili-giây) giữa 2 lần tải trang liên tiếp để tránh làm quá tải máy chủ đích hoặc bị chặn Rate-Limit (mặc định: 100ms).',
+      searchDataSource: 'Tìm kiếm nguồn dữ liệu...',
+      noDataSourceFound: 'Không tìm thấy nguồn dữ liệu phù hợp',
+      dataSourcePruneFreq: 'Chu kỳ dọn dẹp (Prune Freq)',
+      dataSourcePruneFreqTip:
+        'Khoảng thời gian định kỳ (tính bằng phút) để hệ thống tự động kiểm tra và dọn dẹp các tệp/bài viết đã bị xóa trên nguồn gốc. Giúp đồng bộ hóa trạng thái tài liệu và giữ cơ sở tri thức luôn sạch sẽ.',
+      dataSourceRefreshFreq: 'Chu kỳ làm mới (Refresh Freq)',
+      dataSourceRefreshFreqTip:
+        'Khoảng thời gian định kỳ (tính bằng phút) để hệ thống tự động kiểm tra và quét nội dung mới. Đối với Web Crawler và Website, nên đặt từ 360 phút (6 tiếng) trở lên để tránh gửi yêu cầu liên tục làm nghẽn mạng hoặc quá tải máy chủ đích.',
+      dataSourceTimeoutSecs: 'Thời gian chờ tối đa (Timeout Secs)',
+      dataSourceTimeoutSecsTip:
+        'Thời gian chạy tối đa cho một phiên quét đồng bộ (tính bằng giây). Nếu phiên thu thập vượt quá giới hạn này, tiến trình sẽ tự động dừng để giải phóng tài nguyên hệ thống (mặc định: 1740 giây ~ 29 phút).',
+      syncDeletedFiles: 'Đồng bộ tệp đã xóa',
+      syncDeletedFilesTip:
+        'Khi bật, hệ thống sẽ tự động xóa các tài liệu trong cơ sở tri thức nếu bài viết hoặc tệp tương ứng trên website/nguồn gốc bị xóa hoặc không còn tồn tại.',
+      fetchNow: 'Đồng bộ ngay',
+      fetchNowSuccess: 'Đã kích hoạt tác vụ đồng bộ thành công!',
+      saveBeforeFetch: 'Vui lòng lưu cấu hình trước khi đồng bộ thủ công.',
+      saveChanges: 'Lưu thay đổi',
+      runningTaskConflictTitle: 'Tiến trình đồng bộ đang hoạt động',
+      runningTaskConflictDesc:
+        'Hệ thống phát hiện đang có tiến trình đồng bộ dữ liệu đang chạy. Bạn muốn áp dụng cấu hình vừa chỉnh sửa như thế nào?',
+      applyNextCycleOption: 'Áp dụng từ chu kỳ tiếp theo (Khuyên dùng)',
+      applyNextCycleDesc:
+        'Giữ nguyên tiến trình hiện tại để hoàn thành nốt công việc, không bị gián đoạn hay mất dữ liệu. Cấu hình mới sẽ có hiệu lực từ chu kỳ quét kế tiếp.',
+      restartNowOption: 'Hủy và khởi động lại ngay',
+      restartNowDesc:
+        'Dừng ngay chu kỳ đồng bộ đang chạy dở và bắt đầu chu kỳ quét mới ngay lập tức với cấu hình mới.',
+      conflictModalCancel: 'Hủy bỏ',
+      conflictModalConfirm: 'Xác nhận áp dụng',
+      dataSourceFieldDetailUrl: 'URL Chi tiết - Template (Tùy chọn)',
+      dataSourceFieldDetailResponsePath: 'Đường dẫn dữ liệu chi tiết',
+      dataSourceFieldTitleField: 'Trường Tiêu đề tài liệu',
+      dataSourceFieldContentFormat: 'Định dạng nội dung',
+      dataSourceOptionContentFormatText: 'Văn bản thuần (.txt)',
+      dataSourceOptionContentFormatMarkdown: 'HTML sang Markdown (.md)',
+      dataSourceFieldContentTemplate: 'Mẫu nội dung (Tùy chọn)',
+      dataSourceFieldPageParam: 'Tham số trang (Page Param)',
+      dataSourceFieldPageSizeParam: 'Tham số kích thước trang (Page Size Param)',
+      dataSourceFieldPageSize: 'Số mục mỗi trang (Page Size)',
+      restApiDetailUrlTip:
+        'Tùy chọn: Mẫu endpoint để lấy chi tiết từng mục (ví dụ: https://api.example.com/posts/{_id}). Các biến dạng {_id} sẽ được thay bằng giá trị từ danh sách.',
+      restApiDetailResponsePathTip:
+        'Tùy chọn: Tên trường hoặc JSONPath để bóc tách object chi tiết từ phản hồi Detail URL (để trống nếu dữ liệu nằm ở root hoặc trong data/post/item).',
+      restApiTitleFieldTip:
+        'Tùy chọn: Đường dẫn trường trong mỗi mục dùng làm tiêu đề/tên tệp tài liệu (ví dụ: title.vi).',
+      restApiContentFormatTip:
+        'Chọn HTML sang Markdown (.md) khi nội dung API chứa thẻ HTML để giữ nguyên tiêu đề, bảng biểu và liên kết.',
+      restApiContentTemplateTip:
+        'Tùy chọn: Mẫu định dạng nội dung tài liệu bằng biến {tên_trường} (dấu chấm trong đường dẫn đổi thành gạch dưới, ví dụ: {title_vi}, {content_vi}).',
+      tokenUsage: 'AI Token & Chi phí (FinOps)',
+      settings: 'Cài đặt',
+      account: 'Tài khoản',
+      profilePage: 'Hồ sơ',
+      preferences: 'Tùy chọn',
+      displayLanguage: 'Ngôn ngữ hiển thị',
+      editName: 'Chỉnh sửa tên',
+      editTimeZone: 'Chỉnh sửa múi giờ',
+      editPassword: 'Đổi mật khẩu',
+      credentialClearToRemove: 'Xóa trống trường này để gỡ thông tin xác thực đã lưu',
+      modelTypeFilter: 'Lọc theo loại mô hình',
+      noChangesToSave: 'Không có thay đổi nào để lưu',
+      moreActions: 'Thao tác khác',
+      availableModels: 'Mô hình khả dụng',
+      addInstanceText: 'Thêm phiên bản',
+      noInstancesConfigured: 'Chưa có phiên bản nào được cấu hình',
+      empty: 'Không có dữ liệu',
+      search: 'Tìm kiếm',
+      availableSources: 'Nguồn dữ liệu khả dụng',
+      availableSourcesDescription: 'Chọn một nguồn dữ liệu để thêm',
+      datasourceDescription: 'Quản lý nguồn dữ liệu và kết nối của bạn',
+      dataSources: 'Nguồn dữ liệu',
+      chatChannels: 'Kênh chat',
+      chatChannelsDescription: 'Quản lý bot và thông tin xác thực kênh chat',
+      dataSourceFieldName: 'Tên',
+      dataSourceFieldSource: 'Nguồn',
+      addDataSourceModalTitle: 'Thêm nguồn dữ liệu {{name}}',
+      dataSourceTestConnection: 'Kiểm tra kết nối',
+      dataSourceTestSuccess: 'Kiểm tra kết nối nguồn dữ liệu thành công.',
+      dataSourceTestFailed:
+        'Kiểm tra kết nối nguồn dữ liệu thất bại. Vui lòng kiểm tra lại cấu hình và nhật ký.',
+      scoringModel: 'Chấm điểm',
+      scoringModelTip:
+        'Mô hình mặc định cho Scored Switch. Chỉ hiển thị các mô hình thuộc loại scoring.',
+      modelTypes: {
+        decision: 'Quyết định',
+        scoring: 'Chấm điểm',
+      },
+      dataSourceCategories: {
+        knowledgeAndLearning: 'Tri thức & Học tập',
+        fileStorage: 'Lưu trữ tệp',
+        objectStorage: 'Lưu trữ đối tượng (Object Storage)',
+        messagingAndEmail: 'Tin nhắn & Email',
+        developmentAndProjectManagement: 'Phát triển & Quản lý dự án',
+        businessApplications: 'Ứng dụng doanh nghiệp',
+        databasesAndApis: 'Cơ sở dữ liệu & API',
+        webAndSocial: 'Web & Mạng xã hội',
+        other: 'Khác',
+      },
     },
     message: {
       registered: 'Đã đăng ký!',
@@ -807,8 +1133,13 @@ export default {
       uploadLimit:
         'Kích thước tệp không được vượt quá 10M và tổng số tệp không được vượt quá 128',
       destinationFolder: 'Thư mục đích',
+      largeDownloadWarningTitle: 'Cảnh báo dung lượng tải xuống lớn',
+      largeDownloadWarningContent:
+        'Tổng dung lượng tải xuống ({{size}}) vượt quá 15MB. Quá trình nén và tải xuống có thể mất nhiều thời gian chờ đợi. Bạn có muốn tiếp tục không?',
     },
     flow: {
+      historyVersion: 'Phiên bản',
+      setting: 'Cài đặt',
       cite: 'Hiển thị trích dẫn',
       citeTip: 'Mẹo dẫn nguồn',
       name: 'Tên',
@@ -838,6 +1169,16 @@ export default {
       retrievalDescription: `Một thành phần truy xuất thông tin từ một cơ sở kiến thức được chỉ định và trả về 'Phản hồi trống' nếu không tìm thấy thông tin. Đảm bảo chọn đúng cơ sở kiến thức.`,
       generateDescription: `Một thành phần nhắc LLM tạo phản hồi. Đảm bảo lời nhắc được đặt chính xác.`,
       categorizeDescription: `Một thành phần sử dụng LLM để phân loại đầu vào của người dùng thành các danh mục được xác định trước. Đảm bảo bạn chỉ định tên, mô tả và ví dụ cho mỗi danh mục, cùng với thành phần tiếp theo tương ứng.`,
+      scoredSwitchQuestionRequired: 'Mỗi câu hỏi bổ sung cần hướng dẫn',
+      scoredSwitchLevelMinimum: 'Thêm ít nhất hai mức',
+      scoredSwitchFieldMinimum: 'Thêm ít nhất một trường',
+      scoredSwitchFieldNameInvalid:
+        'Tên trường phải bắt đầu bằng chữ cái hoặc dấu gạch dưới',
+      scoredSwitchListItemsRequired: 'Danh sách cần kiểu mục',
+      scoredSwitchEstimateBoundsRequired:
+        'Ước lượng cần giá trị nhỏ nhất và lớn nhất',
+      scoredSwitchForecastRequired: 'Dự báo cần khoảng xa và khoảng cách',
+      scoredSwitchDecimalsRange: 'Số chữ số thập phân phải từ 0 đến 6',
       relevantDescription: `Một thành phần sử dụng LLM để đánh giá xem đầu ra phía thượng nguồn có liên quan đến truy vấn mới nhất của người dùng hay không. Đảm bảo bạn chỉ định thành phần tiếp theo cho mỗi kết quả đánh giá.`,
       rewriteQuestionDescription: `Một thành phần tinh chỉnh truy vấn của người dùng nếu không thể truy xuất thông tin liên quan từ cơ sở kiến thức. Nó lặp lại quá trình này cho đến khi đạt đến giới hạn lặp trên được xác định trước. Đảm bảo phía thượng nguồn của nó là 'Liên quan' và phía hạ nguồn là 'Truy xuất'.`,
       messageDescription:
@@ -1236,14 +1577,14 @@ export default {
       authCode: 'Mật khẩu SMTP / mật khẩu ứng dụng',
       senderName: 'Tên hiển thị người gửi',
       jsonUploadContentErrorMessage: 'lỗi tệp json',
-      contentTip: 'content: Nội dung email (Tùy chọn)',
-      subjectTip: 'subject: Tiêu đề email (Tùy chọn)',
+      contentTip: 'content: Nội dung email',
+      subjectTip: 'subject: Tiêu đề email',
       jsonUploadTypeErrorMessage: 'Vui lòng tải lên tệp json',
       dynamicParameters: 'Tham số động',
       emailSubject: 'Tiêu đề email',
       ccEmail: 'Email CC',
       toEmailTip: 'to_email: Email người nhận (Bắt buộc)',
-      ccEmailTip: 'cc_email: Email CC (Tùy chọn)',
+      ccEmailTip: 'cc_email: Email CC',
       iteration: 'Khối lặp',
       iterationDescription: `Thành phần này trước tiên chia đầu vào thành mảng bằng "dấu phân cách". Thực hiện các bước thao tác tương tự trên các phần tử trong mảng theo trình tự cho đến khi tất cả các kết quả được xuất ra, có thể được hiểu là bộ xử lý hàng loạt tác vụ. Ví dụ: trong nút lặp lại bản dịch văn bản dài, nếu tất cả nội dung được nhập vào nút LLM, có thể đạt đến giới hạn hội thoại duy nhất. Trước tiên, nút ngược dòng có thể chia văn bản dài thành nhiều mảnh và hợp tác với nút lặp đi lặp lại để thực hiện dịch hàng loạt trên mỗi phân đoạn để tránh đạt đến giới hạn tin nhắn LLM cho một cuộc hội thoại.`,
       delimiterTip: `Dấu phân cách này được sử dụng để chia văn bản đầu vào thành nhiều đoạn văn bản, tiếng vang sẽ được thực hiện dưới dạng mục đầu vào của mỗi lần lặp.`,
@@ -1261,11 +1602,150 @@ export default {
         'Sử dụng lời nhắc hệ thống để mô tả nhiệm vụ cho LLM, chỉ định cách nó nên phản hồi và phác thảo các yêu cầu khác nhau. Lời nhắc hệ thống thường được sử dụng kết hợp với các khóa (biến), đóng vai trò là các đầu vào dữ liệu khác nhau cho LLM. Sử dụng dấu gạch chéo `/` hoặc nút (x) để hiển thị các khóa cần sử dụng.',
       promptMessage: 'Nhắc nhở là bắt buộc',
       runningHintText: 'đang chạy...🕞',
-      canvasCategory: 'Danh mục canvas',
+      agentCategory: 'Danh mục canvas',
       tags: 'Thẻ',
       created: 'Đã tạo',
       id: 'ID',
       logTitle: 'Tiêu đề',
+      agents: 'Danh sách Agent & Pipeline',
+      recommended: 'Đề xuất nổi bật',
+      agent: 'Agent thông minh',
+      customerSupport: 'Chăm sóc khách hàng',
+      marketing: 'Marketing & Nội dung',
+      consumerApp: 'Ứng dụng tiện ích',
+      ingestionPipeline: 'Quy trình nạp dữ liệu (Ingestion Pipeline)',
+      other: 'Khác',
+      createFromBlank: 'Tạo từ trang trắng',
+      createFromTemplate: 'Tạo từ mẫu dựng sẵn',
+      importJsonFile: 'Nhập tệp JSON',
+      duplicate: 'Nhân bản',
+      copyOfAgentName: '{{name}} (Bản sao)',
+      ceateAgent: 'Luồng Agent (Workflow)',
+      createPipeline: 'Quy trình nạp dữ liệu (Ingestion Pipeline)',
+      createIngestionPipeline: 'Tạo quy trình nạp dữ liệu (Ingestion Pipeline)',
+      createWorkflow: 'Tạo luồng Agent (Workflow)',
+      chooseAgentType: 'Chọn loại luồng muốn khởi tạo',
+      retrievalDatasetRequired: 'Vui lòng chọn ít nhất một cơ sở tri thức',
+      retrievalMemoryRequired: 'Vui lòng chọn bộ nhớ trước',
+      retrievalTemplateDatasetHint:
+        'Mẫu này chứa {{num}} bước truy xuất (Retrieval) chưa gắn Dataset. Hãy chọn Dataset bên dưới để tự động gắn vào toàn bộ các bước.',
+      retrievalTemplateMemoryHint:
+        'Mẫu này chứa {{num}} bước truy xuất chưa gắn Bộ nhớ (Memory). Hãy chọn bộ nhớ bên dưới để áp dụng.',
+      createByAI: 'Tạo bằng AI (AI Brain)',
+      createByAITitle: 'Kiến trúc sư AI Brain — Tạo Agent & Pipeline từ mô tả',
+      createByAIDescription:
+        'Mô tả nhu cầu nghiệp vụ của bạn bằng ngôn ngữ tự nhiên. AI Brain sẽ tự động phân tích, lựa chọn các Action Node tối ưu trong hệ sinh thái RAGFlow, thiết lập Prompt/Cấu hình và dàn trang đồ thị hoàn chỉnh.',
+      aiPromptLabel: 'Mô tả bài toán hoặc quy trình bạn muốn xây dựng',
+      aiPromptPlaceholder:
+        'Ví dụ: Xây dựng trợ lý CSKH tự động phân loại câu hỏi kỹ thuật và khiếu nại đơn hàng. Nếu là câu hỏi kỹ thuật thì tra cứu Dataset hướng dẫn sử dụng để trả lời; nếu là khiếu nại thì gửi email cảnh báo cho bộ phận quản lý...',
+      aiPromptRequired:
+        'Vui lòng nhập mô tả nhu cầu của bạn (ít nhất 10 ký tự)',
+      aiCategoryLabel: 'Loại luồng mục tiêu',
+      aiCategoryAuto: 'Tự động nhận diện (AI quyết định)',
+      aiCategoryAgent: 'Agent Workflow (Chat / Tác vụ thông minh / Đa công cụ)',
+      aiCategoryDataflow: 'Ingestion Pipeline (Bóc tách & làm giàu Dataset)',
+      aiQuickPromptsLabel: 'Gợi ý kịch bản mẫu (Nhấp để điền nhanh)',
+      aiGeneratePreviewBtn: 'Phân tích & Xem trước Kiến trúc',
+      aiDirectCreateBtn: 'Tạo & Mở ngay (1-Click)',
+      aiGeneratingText:
+        'AI Brain đang thiết kế kiến trúc Node & kết nối DSL...',
+      aiCreatingText: 'Đang khởi tạo và mở Canvas...',
+      aiPreviewSectionTitle: 'Kiến trúc đề xuất bởi AI Brain',
+      aiPreviewNodesCount: '{{count}} Action Nodes được cấu hình tự động',
+      aiFallbackNotice:
+        'Hệ thống đã sử dụng bộ tổng hợp kiến trúc thông minh theo quy tắc (Rule-based Smart Synthesizer) do mô hình LLM chưa sẵn sàng hoặc phản hồi chậm.',
+      aiConfirmCreateBtn: 'Tạo & Mở trên Canvas',
+      aiReGenerateBtn: 'Phân tích lại',
+      aiModelOptionalHint:
+        'Tùy chọn: Chọn mô hình LLM ưu tiên cho các Node suy luận (để trống sẽ tự động lấy mô hình mặc định của hệ thống).',
+      aiDatasetOptionalHint:
+        'Tùy chọn: Chọn sẵn các Dataset nếu luồng của bạn cần tra cứu tri thức nội bộ (Node Retrieval).',
+      saveDraft: 'Lưu nháp',
+      captureModelInputs: 'Ghi lại đầu vào mô hình',
+      captureModelInputsHint:
+        'Chạy thử sẽ thực thi Agent và các công cụ của nó. Mở rộng hoặc sao chép đầu vào đã ghi sẽ không chạy lại.',
+      modelInputs: 'Đầu vào mô hình',
+      modelInputSummary: 'Số bản ghi: {{count}} · Lần gọi bỏ qua: {{omittedCount}}',
+      noModelInputs: 'Không ghi nhận lần gọi mô hình nào trong lượt chạy này.',
+      modelInputsUnavailable: 'Không có dữ liệu đầu vào mô hình cho lượt chạy này.',
+      testRunError: 'Chạy thử thất bại ({{code}}): {{message}}',
+      jsonUploadCategoryMismatch:
+        'Loại tệp JSON không khớp với tab hiện tại. Vui lòng chuyển sang tab tương ứng rồi nhập lại.',
+      createDialogDescription: 'Hoàn tất biểu mẫu để tiếp tục.',
+      createCompilationOperator: 'Tạo toán tử biên dịch',
+      canvas: 'Canvas',
+      highlight: 'Đánh dấu',
+      highlightTip: 'Đánh dấu từ khóa khớp trong các đoạn truy hồi.',
+      version: {
+        label: 'Phiên bản Pipeline',
+        latest: 'Phiên bản mới nhất',
+        noPublished: 'Chưa có phiên bản phát hành',
+        filterByAlias: 'Lọc theo bí danh',
+        alias: 'Bí danh',
+        addAlias: 'Thêm bí danh',
+        editAlias: 'Sửa bí danh',
+        editAliasDescription: 'Đặt bí danh dễ nhớ cho phiên bản này.',
+        outdated:
+          'Phiên bản pipeline đang cấu hình không phải mới nhất và sẽ không tự động cập nhật.',
+        delete: 'Xóa phiên bản',
+        deleteConfirmTitle: 'Xóa phiên bản này?',
+        deleteConfirmContent:
+          'Xóa phiên bản đang gắn với kho tri thức sẽ làm tệp không phân tích được. Hành động này không thể hoàn tác.',
+        deleteAgentConfirmContent:
+          'Nếu Agent này đang được nhúng hoặc phục vụ lưu lượng ngoài, việc xóa phiên bản phát hành mới nhất sẽ làm gián đoạn dịch vụ.',
+        restore: 'Khôi phục thành bản nháp hiện tại',
+        restoreConfirmTitle: 'Khôi phục phiên bản này làm Agent hiện tại?',
+        restoreConfirmContent:
+          'DSL hiện tại sẽ được thay thế bằng phiên bản này. Lưu lại để tạo phiên bản mới.',
+      },
+      webhook: {
+        endpoint: 'Endpoint',
+        testEndpoint: 'Kiểm tra endpoint',
+        personalUrl: 'Webhook URL cá nhân',
+        credentialDescription:
+          'Bất kỳ ai có URL này đều có thể chạy Agent dưới quyền của bạn. Hãy giữ bí mật.',
+        createCredential: 'Tạo hoặc xoay vòng URL',
+        revokeCredential: 'Thu hồi URL của tôi',
+        credentialCreated:
+          'Đã tạo Webhook URL. Hãy sao chép và lưu lại ngay; nó sẽ không hiển thị lại sau khi rời trang.',
+        credentialRevoked: 'Đã thu hồi Webhook URL.',
+        credentialRequestFailed: 'Không thể cập nhật Webhook URL.',
+        revokeCredentialTitle: 'Thu hồi Webhook URL của bạn?',
+        revokeCredentialDescription:
+          'Các yêu cầu dùng URL này sẽ ngừng hoạt động. Bạn có thể tạo URL mới bất kỳ lúc nào.',
+      },
+    },
+    explore: {
+      title: 'Khởi chạy',
+      sessions: 'Hội thoại',
+      newSession: 'Phiên mới',
+      newSessionLabel: 'Bắt đầu cuộc hội thoại mới',
+      deleteSession: 'Xóa phiên',
+      searchSessions: 'Tìm kiếm phiên...',
+      noSessionSelected: 'Vui lòng chọn hoặc tạo một phiên mới',
+      noSessionsFound: 'Không tìm thấy phiên nào',
+      createFirstSession: 'Tạo phiên đầu tiên',
+      deleteSelectedConfirm: 'Bạn có chắc chắn muốn xóa {{count}} phiên?',
+      batchDeleteSessions: 'Xóa phiên',
+    },
+    mcp: {
+      mcpServers: 'Máy chủ MCP',
+      customizeTheListOfMcpServers: 'Tùy chỉnh danh sách máy chủ MCP của bạn',
+      bulkManage: 'Quản lý hàng loạt',
+      exitBulkManage: 'Thoát quản lý hàng loạt',
+      import: 'Nhập',
+      export: 'Xuất',
+      selected: 'Đã chọn',
+      addMCP: 'Thêm MCP',
+      editMCP: 'Chỉnh sửa MCP',
+      url: 'URL',
+      serverType: 'Loại máy chủ',
+      toolsAvailable: 'công cụ khả dụng',
+      cachedTools: 'công cụ đã lưu bộ nhớ đệm',
+    },
+    empty: {
+      noMCP: 'Chưa có máy chủ MCP nào',
+      addNow: 'Thêm ngay',
     },
     footer: {
       profile: 'All rights reserved @ React',

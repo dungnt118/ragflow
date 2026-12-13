@@ -27,7 +27,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/eino-contrib/jsonschema"
 	"gorm.io/gorm"
+
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
@@ -40,9 +42,9 @@ import (
 const (
 	mcpServerTypeSSE            = "sse"
 	mcpServerTypeStreamableHTTP = "streamable-http"
-	mcpServerNameLimit          = 255
 	mcpServerPreviewID          = "preview"
 	defaultMCPFetchTimeoutSec   = 10
+	mcpPermissionBatchSize      = 256
 	mcpServerDateFormat         = "2006-01-02T15:04:05"
 	maskedMCPSecret             = "********"
 )
@@ -88,6 +90,9 @@ type UpdateMCPServerRequest map[string]json.RawMessage
 // MCPServerListItem is an MCP server item in the list response.
 type MCPServerListItem struct {
 	ID                 string         `json:"id"`
+	UserID             string         `json:"user_id"`
+	TenantID           string         `json:"tenant_id"`
+	Nickname           string         `json:"nickname"`
 	Name               string         `json:"name"`
 	ServerType         string         `json:"server_type"`
 	URL                string         `json:"url"`
@@ -107,7 +112,12 @@ type ListMCPServersResponse struct {
 const maxMCPFetchTimeoutSec = 60
 
 // CreateMCPServer creates an MCP server in the caller's owned tenant.
-func (s *MCPService) CreateMCPServer(ctx context.Context, userID string, req CreateMCPServerRequest) (*CreateMCPServerResponse, common.ErrorCode, error) {
+func (s *MCPService) CreateMCPServer(ctx context.Context, req CreateMCPServerRequest) (*CreateMCPServerResponse, common.ErrorCode, error) {
+	userID := permission.UserIDFromContext(ctx)
+	if userID == "" {
+		code, normalized := permissionresponse.Normalize(permission.ErrUnauthenticated)
+		return nil, code, normalized
+	}
 	if req.Timeout < 0 || req.Timeout > maxMCPFetchTimeoutSec {
 		return nil, common.CodeDataError, errors.New("invalid timeout")
 	}
@@ -115,24 +125,24 @@ func (s *MCPService) CreateMCPServer(ctx context.Context, userID string, req Cre
 		return nil, common.CodeDataError, errors.New("unsupported MCP server type")
 	}
 
-	if req.Name == "" || len([]byte(req.Name)) > mcpServerNameLimit {
-		return nil, common.CodeDataError, fmt.Errorf("Invalid MCP name or length is %d which is large than 255.", len([]byte(req.Name)))
+	if err := common.ValidateNameRunes(req.Name, common.NameLimit255); err != nil {
+		return nil, common.CodeDataError, err
 	}
 	if req.URL == "" {
 		return nil, common.CodeDataError, errors.New("invalid url")
 	}
 
-	tenantID, err := requireCurrentTenantID(ctx, userID)
+	tenantID, err := requireCurrentTenantID(ctx)
 	if err != nil {
 		code, normalized := permissionresponse.Normalize(err)
 		return nil, code, normalized
 	}
-	if err := checkFeatureAction(ctx, userID, "mcp", permission.ActionWrite); err != nil {
+	if err := permission.NewDatabaseChecker(dao.DB).CheckFeature(ctx, "mcp", permission.ActionWrite); err != nil {
 		code, normalized := permissionresponse.Normalize(err)
 		return nil, code, normalized
 	}
 
-	name, err := common.UniqueName(req.Name, mcpServerNameLimit, func(candidate string) (bool, error) {
+	name, err := common.UniqueName(req.Name, common.NameLimit255, func(candidate string) (bool, error) {
 		return s.mcpServerDAO.ExistsByNameAndTenant(ctx, dao.DB, candidate, tenantID)
 	})
 	if err != nil {
@@ -143,6 +153,9 @@ func (s *MCPService) CreateMCPServer(ctx context.Context, userID string, req Cre
 	headers := safeJSONMap(req.Headers)
 	variables := safeJSONMap(req.Variables)
 	delete(variables, "tools")
+	if _, err := prepareMCPAuthConfig(req.URL, nil, variables, headers); err != nil {
+		return nil, common.CodeDataError, err
+	}
 
 	tools, err := fetchMCPTools(ctx, req.URL, req.ServerType, headers, variables, req.Timeout)
 	if err != nil {
@@ -153,6 +166,7 @@ func (s *MCPService) CreateMCPServer(ctx context.Context, userID string, req Cre
 	server := &entity.MCPServer{
 		ID:          common.GenerateUUID(),
 		Name:        req.Name,
+		UserID:      userID,
 		TenantID:    tenantID,
 		URL:         req.URL,
 		ServerType:  req.ServerType,
@@ -165,9 +179,9 @@ func (s *MCPService) CreateMCPServer(ctx context.Context, userID string, req Cre
 		if err := s.mcpServerDAO.CreateMCPServer(ctx, tx, server); err != nil {
 			return err
 		}
-		return grantCreatedResourceOwner(ctx, tx, userID, tenantID, permission.ResourceKindMCPServer, server.ID)
+		return permission.NewDatabaseChecker(tx).GrantResourceOwner(ctx, permission.ResourceRef{Kind: permission.ResourceKindMCPServer, ID: server.ID})
 	}); err != nil {
-		return nil, common.CodeDataError, errors.New("failed to create MCP server")
+		return nil, common.CodeDataError, fmt.Errorf("failed to create MCP server: %w", err)
 	}
 
 	return &CreateMCPServerResponse{
@@ -209,19 +223,180 @@ func fetchMCPTools(ctx context.Context, url, serverType string, headers, variabl
 		timeoutSeconds = defaultMCPFetchTimeoutSec
 	}
 	timeout := time.Duration(timeoutSeconds * float64(time.Second))
+	policy := mcpclient.ExtractAuthPolicy(variables)
+	if policy.Mode == mcpclient.AuthModeDynamic && !server.MCPDynamicAuthEnabled() {
+		return nil, mcpclient.ErrMCPDynamicAuthDisabled
+	}
 
 	tools, err := mcpclient.FetchTools(ctx, mcpclient.FetchOptions{
 		URL:               url,
 		ServerType:        serverType,
 		Headers:           jsonMapHeaderValues(headers),
-		Variables:         jsonMapStringValues(variables),
+		Variables:         mcpclient.ExtractTemplateVariables(variables),
+		AuthPolicy:        policy,
 		Timeout:           timeout,
 		AllowPrivateHosts: server.MCPAllowPrivateHosts(),
+		RequireHTTPS:      server.MCPDynamicAuthRequireHTTPS(),
+		AllowedHosts:      server.MCPDynamicAuthAllowedHosts(),
 	})
 	if err != nil {
 		return nil, err
 	}
 	return toolsAsMap(tools), nil
+}
+
+func prepareMCPAuthConfig(url string, existingPolicy *mcpclient.AuthPolicy, variables, headers entity.JSONMap) (mcpclient.AuthPolicy, error) {
+	policy := mcpclient.AuthPolicy{
+		Mode:         mcpclient.AuthModeStatic,
+		TargetHeader: mcpclient.DefaultTargetHeader,
+		Scheme:       mcpclient.AuthSchemePassthrough,
+	}
+	rawPolicy, hasPolicyKey := variables["auth_policy"]
+	if hasPolicyKey && rawPolicy != nil {
+		parsed, err := mcpclient.ParseAuthPolicy(variables)
+		if err != nil {
+			return mcpclient.AuthPolicy{}, err
+		}
+		policy = parsed
+	} else if existingPolicy != nil {
+		policy = *existingPolicy
+		if policy.Mode == "" {
+			policy.Mode = mcpclient.AuthModeStatic
+		}
+		if policy.TargetHeader == "" {
+			policy.TargetHeader = mcpclient.DefaultTargetHeader
+		}
+		if policy.Scheme == "" {
+			policy.Scheme = mcpclient.AuthSchemePassthrough
+		}
+	}
+
+	if policy.Mode == mcpclient.AuthModeDynamic {
+		if !server.MCPDynamicAuthEnabled() {
+			return mcpclient.AuthPolicy{}, mcpclient.ErrMCPDynamicAuthDisabled
+		}
+		if err := mcpclient.ValidateDynamicServerURL(url, server.MCPDynamicAuthAllowedHosts(), server.MCPDynamicAuthRequireHTTPS()); err != nil {
+			return mcpclient.AuthPolicy{}, err
+		}
+		purgeDynamicMCPStaticCredentials(variables, headers, policy.TargetHeader)
+		variables["auth_policy"] = authPolicyAsJSONMap(policy)
+	} else if hasPolicyKey && rawPolicy != nil {
+		variables["auth_policy"] = authPolicyAsJSONMap(policy)
+	}
+	return policy, nil
+}
+
+func authPolicyAsJSONMap(policy mcpclient.AuthPolicy) map[string]interface{} {
+	out := map[string]interface{}{
+		"mode":          string(policy.Mode),
+		"target_header": policy.TargetHeader,
+		"scheme":        string(policy.Scheme),
+	}
+	if policy.AuthScope != "" {
+		out["auth_scope"] = policy.AuthScope
+	}
+	return out
+}
+
+func purgeDynamicMCPStaticCredentials(variables, headers entity.JSONMap, targetHeader string) {
+	if variables != nil {
+		delete(variables, "authorization_token")
+	}
+	if headers != nil {
+		for k := range headers {
+			if strings.EqualFold(k, targetHeader) {
+				delete(headers, k)
+			}
+		}
+	}
+}
+
+func canPreserveExistingToolsOnDynamicToggle(
+	ctx context.Context,
+	req UpdateMCPServerRequest,
+	serverURL, serverType string,
+	oldServer *entity.MCPServer,
+	newHeaders, newVariables entity.JSONMap,
+	policy mcpclient.AuthPolicy,
+	existingTools interface{},
+) bool {
+	if policy.Mode != mcpclient.AuthModeDynamic || mcpclient.HasRuntimeAuth(ctx) {
+		return false
+	}
+	if strings.TrimSpace(oldServer.URL) != serverURL || oldServer.ServerType != serverType {
+		return false
+	}
+	existingMap, ok := existingTools.(map[string]interface{})
+	if !ok || len(existingMap) == 0 {
+		return false
+	}
+	if _, hasHeadersReq := req["headers"]; hasHeadersReq {
+		oldHeaders := jsonMapHeaderValues(oldServer.Headers)
+		newHeaderVals := jsonMapHeaderValues(newHeaders)
+		deleteHeaderCI(oldHeaders, policy.TargetHeader)
+		deleteHeaderCI(newHeaderVals, policy.TargetHeader)
+		deleteHeaderCI(oldHeaders, mcpclient.DefaultTargetHeader)
+		deleteHeaderCI(newHeaderVals, mcpclient.DefaultTargetHeader)
+		if !maps.Equal(oldHeaders, newHeaderVals) {
+			return false
+		}
+	}
+	oldVars := mcpclient.ExtractTemplateVariables(oldServer.Variables)
+	newVars := mcpclient.ExtractTemplateVariables(newVariables)
+	delete(oldVars, "authorization_token")
+	delete(newVars, "authorization_token")
+	return maps.Equal(oldVars, newVars)
+}
+
+func deleteHeaderCI(headers map[string]string, target string) {
+	for k := range headers {
+		if strings.EqualFold(k, target) {
+			delete(headers, k)
+		}
+	}
+}
+
+const (
+	maxImportedMCPToolsCount = 200
+	maxImportedMCPToolsBytes = 512 * 1024
+	maxImportedMCPToolName   = 128
+)
+
+func validateImportedMCPToolsSnapshot(raw interface{}) (map[string]interface{}, error) {
+	rawMap, ok := raw.(map[string]interface{})
+	if !ok || len(rawMap) == 0 {
+		return nil, errors.New("dynamic MCP import without runtime header requires a non-empty 'tools' snapshot map")
+	}
+	if len(rawMap) > maxImportedMCPToolsCount {
+		return nil, fmt.Errorf("imported 'tools' snapshot exceeds %d tools limit", maxImportedMCPToolsCount)
+	}
+	encoded, err := json.Marshal(rawMap)
+	if err != nil {
+		return nil, fmt.Errorf("invalid imported 'tools' snapshot: %w", err)
+	}
+	if len(encoded) > maxImportedMCPToolsBytes {
+		return nil, fmt.Errorf("imported 'tools' snapshot exceeds %d bytes limit", maxImportedMCPToolsBytes)
+	}
+	for toolName, item := range rawMap {
+		if strings.TrimSpace(toolName) == "" || len(toolName) > maxImportedMCPToolName {
+			return nil, fmt.Errorf("invalid imported MCP tool name %q", toolName)
+		}
+		itemMap, ok := item.(map[string]interface{})
+		if !ok {
+			return nil, fmt.Errorf("imported MCP tool %q must be an object", toolName)
+		}
+		if rawSchema, hasSchema := itemMap["inputSchema"]; hasSchema && rawSchema != nil {
+			schemaBytes, err := json.Marshal(rawSchema)
+			if err != nil {
+				return nil, fmt.Errorf("imported MCP tool %q has invalid inputSchema: %w", toolName, err)
+			}
+			var parsed jsonschema.Schema
+			if err := json.Unmarshal(schemaBytes, &parsed); err != nil {
+				return nil, fmt.Errorf("imported MCP tool %q inputSchema is invalid JSON Schema: %w", toolName, err)
+			}
+		}
+	}
+	return rawMap, nil
 }
 
 func jsonMapStringValues(values entity.JSONMap) map[string]string {
@@ -367,9 +542,9 @@ func importedMCPHeaders(raw interface{}) (map[string]string, map[string]interfac
 	return headers, values, true
 }
 
-func (s *MCPService) GetMCPServer(ctx context.Context, userID, mcpID string) (*entity.MCPServer, common.ErrorCode, error) {
-	if err := checkMCPServerPermission(ctx, userID, mcpID, permission.OperationRead); err != nil {
-		code, normalized := normalizeMCPServerPermissionError(err)
+func (s *MCPService) GetMCPServer(ctx context.Context, mcpID string) (*entity.MCPServer, common.ErrorCode, error) {
+	if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindMCPServer, ID: mcpID}, permission.OperationRead); err != nil {
+		code, normalized := permissionresponse.NormalizeHidden(err)
 		return nil, code, normalized
 	}
 	server, err := s.mcpServerDAO.GetByID(ctx, dao.DB, mcpID)
@@ -377,14 +552,14 @@ func (s *MCPService) GetMCPServer(ctx context.Context, userID, mcpID string) (*e
 		return nil, common.CodeServerError, fmt.Errorf("failed to get MCP server %s: %w", mcpID, err)
 	}
 	if server == nil {
-		code, normalized := normalizeMCPServerPermissionError(permission.ErrResourceNotFound)
+		code, normalized := permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 		return nil, code, normalized
 	}
 	return server, common.CodeSuccess, nil
 }
 
-func (s *MCPService) ExportMCPServer(ctx context.Context, userID, mcpID string) (*ExportMCPServerResponse, common.ErrorCode, error) {
-	server, code, err := s.GetMCPServer(ctx, userID, mcpID)
+func (s *MCPService) ExportMCPServer(ctx context.Context, mcpID string) (*ExportMCPServerResponse, common.ErrorCode, error) {
+	server, code, err := s.GetMCPServer(ctx, mcpID)
 	if err != nil {
 		return nil, code, err
 	}
@@ -392,9 +567,9 @@ func (s *MCPService) ExportMCPServer(ctx context.Context, userID, mcpID string) 
 }
 
 // UpdateMCPServer updates an MCP server the caller can manage.
-func (s *MCPService) UpdateMCPServer(ctx context.Context, userID, mcpID string, req UpdateMCPServerRequest) (*entity.MCPServer, common.ErrorCode, error) {
-	if err := checkMCPServerPermission(ctx, userID, mcpID, permission.OperationUpdate); err != nil {
-		code, normalized := normalizeMCPServerPermissionError(err)
+func (s *MCPService) UpdateMCPServer(ctx context.Context, mcpID string, req UpdateMCPServerRequest) (*entity.MCPServer, common.ErrorCode, error) {
+	if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindMCPServer, ID: mcpID}, permission.OperationUpdate); err != nil {
+		code, normalized := permissionresponse.NormalizeHidden(err)
 		return nil, code, normalized
 	}
 	server, err := s.mcpServerDAO.GetByID(ctx, dao.DB, mcpID)
@@ -402,7 +577,7 @@ func (s *MCPService) UpdateMCPServer(ctx context.Context, userID, mcpID string, 
 		return nil, common.CodeServerError, fmt.Errorf("failed to get MCP server %s: %w", mcpID, err)
 	}
 	if server == nil {
-		code, normalized := normalizeMCPServerPermissionError(permission.ErrResourceNotFound)
+		code, normalized := permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 		return nil, code, normalized
 	}
 
@@ -426,8 +601,10 @@ func (s *MCPService) UpdateMCPServer(ctx context.Context, userID, mcpID string, 
 		serverName = value
 		serverNameProvided = true
 	}
-	if serverName != "" && len([]byte(serverName)) > mcpServerNameLimit {
-		return nil, common.CodeDataError, fmt.Errorf("Invalid MCP name or length is %d which is large than 255.", len([]byte(serverName)))
+	if serverName != "" {
+		if err := common.ValidateNameRunes(serverName, common.NameLimit255); err != nil {
+			return nil, common.CodeDataError, err
+		}
 	}
 	if serverNameProvided {
 		available, err := common.NameAvailable(server.Name, serverName, func(candidate string) (bool, error) {
@@ -471,12 +648,20 @@ func (s *MCPService) UpdateMCPServer(ctx context.Context, userID, mcpID string, 
 	if variables == nil {
 		variables = entity.JSONMap{}
 	}
+	existingPolicy := mcpclient.ExtractAuthPolicy(server.Variables)
+	policy, err := prepareMCPAuthConfig(serverURL, &existingPolicy, variables, headers)
+	if err != nil {
+		return nil, common.CodeDataError, err
+	}
 	if err := restoreMCPMaskedCredentials(server, serverURL, headers, variables); err != nil {
 		return nil, common.CodeDataError, err
 	}
 	existingTools := server.Variables["tools"]
 	delete(variables, "tools")
 	needsRefresh := serverURLProvided || serverTypeProvided || headerOrVariablesChanged(req)
+	if needsRefresh && canPreserveExistingToolsOnDynamicToggle(ctx, req, serverURL, serverType, server, headers, variables, policy, existingTools) {
+		needsRefresh = false
+	}
 	if needsRefresh {
 		timeoutSeconds, err := optionalFloat64(req, "timeout", defaultMCPFetchTimeoutSec)
 		if err != nil {
@@ -523,7 +708,7 @@ func (s *MCPService) UpdateMCPServer(ctx context.Context, userID, mcpID string, 
 		return nil, common.CodeServerError, fmt.Errorf("failed to fetch updated MCP server %s: %w", mcpID, err)
 	}
 	if updatedServer == nil {
-		code, normalized := normalizeMCPServerPermissionError(permission.ErrResourceNotFound)
+		code, normalized := permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 		return nil, code, normalized
 	}
 	return updatedServer, common.CodeSuccess, nil
@@ -540,24 +725,36 @@ func headerOrVariablesChanged(req UpdateMCPServerRequest) bool {
 }
 
 // ListMCPServers lists MCP servers belonging to a tenant the caller can use.
-func (s *MCPService) ListMCPServers(ctx context.Context, userID, requestedTenantID string, ids []string, keywords string, page, pageSize int, orderby string, desc bool) (*ListMCPServersResponse, common.ErrorCode, error) {
+func (s *MCPService) ListMCPServers(ctx context.Context, requestedTenantID, accessUserID string, ids []string, keywords string, page, pageSize int, orderby string, desc bool) (*ListMCPServersResponse, common.ErrorCode, error) {
 	tenantID := strings.TrimSpace(requestedTenantID)
 	if tenantID == "" {
 		var err error
-		tenantID, err = requireCurrentTenantID(ctx, userID)
+		tenantID, err = requireCurrentTenantID(ctx)
 		if errors.Is(err, permission.ErrMembershipNotFound) {
 			return &ListMCPServersResponse{MCPServers: []*MCPServerListItem{}}, common.CodeSuccess, nil
 		}
 		if err != nil {
-			code, normalized := normalizeMCPServerPermissionError(err)
+			code, normalized := permissionresponse.NormalizeHidden(err)
 			return nil, code, normalized
 		}
-	} else if err := permission.NewDatabaseChecker(dao.DB).CheckTenant(ctx, permission.Subject{UserID: userID}, tenantID, permission.TenantMember); err != nil {
-		code, normalized := normalizeMCPServerPermissionError(err)
+	} else if err := permission.NewDatabaseChecker(dao.DB).CheckTenant(ctx, tenantID, permission.TenantMember); err != nil {
+		code, normalized := permissionresponse.NormalizeHidden(err)
 		return nil, code, normalized
 	}
 
-	servers, total, err := s.mcpServerDAO.ListMCPServers(ctx, dao.DB, tenantID, ids, keywords, orderby, desc)
+	checker := permission.NewDatabaseChecker(dao.DB)
+	queryScope, err := queryScopeForAccessUser(ctx, checker, permission.ScopeQuery{
+		TenantID:  tenantID,
+		Kind:      permission.ResourceKindMCPServer,
+		Operation: permission.OperationUse,
+	}, accessUserID)
+	if err != nil {
+		code, normalized := permissionresponse.NormalizeHidden(err)
+		return nil, code, normalized
+	}
+	servers, total, err := s.mcpServerDAO.ListMCPServers(ctx, dao.DB, tenantID, ids, keywords, orderby, desc, page, pageSize, func(query *gorm.DB) *gorm.DB {
+		return queryScope.Apply(query)
+	})
 	if err != nil {
 		var orderbyErr *dao.InvalidMCPServerOrderByError
 		if errors.As(err, &orderbyErr) {
@@ -565,28 +762,46 @@ func (s *MCPService) ListMCPServers(ctx context.Context, userID, requestedTenant
 		}
 		return nil, common.CodeServerError, err
 	}
-	if servers == nil {
-		servers = []*entity.MCPServer{}
-	}
-	servers = paginateMCPServers(servers, page, pageSize)
 
-	items := make([]*MCPServerListItem, 0, len(servers))
-	checker := permission.NewDatabaseChecker(dao.DB)
-	for _, server := range servers {
-		access, err := checker.ResolveAccess(ctx, permission.Subject{UserID: userID, TenantID: tenantID}, permission.ResourceRef{
-			Kind: permission.ResourceKindMCPServer,
-			ID:   server.ID,
-		})
+	permissionMasks := make(map[string]int32)
+	for offset := 0; offset < len(servers); offset += mcpPermissionBatchSize {
+		end := min(offset+mcpPermissionBatchSize, len(servers))
+		refs := make([]permission.ResourceRef, 0, end-offset)
+		for _, server := range servers[offset:end] {
+			refs = append(refs, permission.ResourceRef{Kind: permission.ResourceKindMCPServer, ID: server.ID})
+		}
+		accesses, err := checker.ResolveAccesses(ctx, refs)
 		if err != nil {
-			code, normalized := normalizeMCPServerPermissionError(err)
+			code, normalized := permissionresponse.NormalizeHidden(err)
 			return nil, code, normalized
+		}
+		for _, ref := range refs {
+			access, ok := accesses[ref]
+			if !ok || !access.Allows(permission.OperationUse) {
+				continue
+			}
+			permissionMasks[ref.ID] = access.PermissionMask
+		}
+	}
+	items := make([]*MCPServerListItem, 0, len(servers))
+	for _, server := range servers {
+		permissionMask, ok := permissionMasks[server.ID]
+		if !ok {
+			continue
 		}
 		variables := server.Variables
 		if variables == nil {
 			variables = entity.JSONMap{}
 		}
+		nickname := ""
+		if server.Nickname != nil {
+			nickname = *server.Nickname
+		}
 		items = append(items, &MCPServerListItem{
 			ID:                 server.ID,
+			UserID:             server.UserID,
+			TenantID:           server.TenantID,
+			Nickname:           nickname,
 			Name:               server.Name,
 			ServerType:         server.ServerType,
 			URL:                server.URL,
@@ -594,7 +809,7 @@ func (s *MCPService) ListMCPServers(ctx context.Context, userID, requestedTenant
 			Variables:          MCPVariablesForResponse(variables),
 			CreateDate:         formatMCPServerDate(server.CreateDate),
 			UpdateDate:         formatMCPServerDate(server.UpdateDate),
-			OperatorPermission: access.PermissionMask,
+			OperatorPermission: permissionMask,
 		})
 	}
 
@@ -605,9 +820,9 @@ func (s *MCPService) ListMCPServers(ctx context.Context, userID, requestedTenant
 }
 
 // DeleteMCPServer deletes an MCP server the caller can manage.
-func (s *MCPService) DeleteMCPServer(ctx context.Context, userID, mcpID string) (bool, common.ErrorCode, error) {
-	if err := checkMCPServerPermission(ctx, userID, mcpID, permission.OperationDelete); err != nil {
-		code, normalized := normalizeMCPServerPermissionError(err)
+func (s *MCPService) DeleteMCPServer(ctx context.Context, mcpID string) (bool, common.ErrorCode, error) {
+	if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindMCPServer, ID: mcpID}, permission.OperationDelete); err != nil {
+		code, normalized := permissionresponse.NormalizeHidden(err)
 		return false, code, normalized
 	}
 	server, err := s.mcpServerDAO.GetByID(ctx, dao.DB, mcpID)
@@ -615,7 +830,7 @@ func (s *MCPService) DeleteMCPServer(ctx context.Context, userID, mcpID string) 
 		return false, common.CodeServerError, fmt.Errorf("failed to get MCP server %s: %w", mcpID, err)
 	}
 	if server == nil {
-		code, normalized := normalizeMCPServerPermissionError(permission.ErrResourceNotFound)
+		code, normalized := permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 		return false, code, normalized
 	}
 
@@ -624,7 +839,7 @@ func (s *MCPService) DeleteMCPServer(ctx context.Context, userID, mcpID string) 
 		return false, common.CodeServerError, err
 	}
 	if !deleted {
-		code, normalized := normalizeMCPServerPermissionError(permission.ErrResourceNotFound)
+		code, normalized := permissionresponse.NormalizeHidden(permission.ErrResourceNotFound)
 		return false, code, normalized
 	}
 
@@ -704,13 +919,17 @@ type ImportResult struct {
 }
 
 // ImportServers bulk-imports MCP servers from a {"mcpServers": {name: config}} map.
-func (s *MCPService) ImportServers(ctx context.Context, userID string, servers map[string]map[string]interface{}, timeoutSeconds float64) ([]ImportResult, error) {
-	tenantID, err := requireCurrentTenantID(ctx, userID)
+func (s *MCPService) ImportServers(ctx context.Context, servers map[string]map[string]interface{}, timeoutSeconds float64) ([]ImportResult, error) {
+	userID := permission.UserIDFromContext(ctx)
+	if userID == "" {
+		return nil, permission.ErrUnauthenticated
+	}
+	tenantID, err := requireCurrentTenantID(ctx)
 	if err != nil {
 		_, normalized := permissionresponse.Normalize(err)
 		return nil, normalized
 	}
-	if err := checkFeatureAction(ctx, userID, "mcp", permission.ActionWrite); err != nil {
+	if err := permission.NewDatabaseChecker(dao.DB).CheckFeature(ctx, "mcp", permission.ActionWrite); err != nil {
 		_, normalized := permissionresponse.Normalize(err)
 		return nil, normalized
 	}
@@ -727,8 +946,8 @@ func (s *MCPService) ImportServers(ctx context.Context, userID string, servers m
 			results = append(results, ImportResult{Server: serverName, Success: false, Message: "Missing required fields (type or url)"})
 			continue
 		}
-		if serverName == "" || len([]byte(serverName)) > mcpServerNameLimit {
-			results = append(results, ImportResult{Server: serverName, Success: false, Message: fmt.Sprintf("Invalid MCP name or length is %d which is large than 255.", len(serverName))})
+		if err := common.ValidateNameRunes(serverName, common.NameLimit255); err != nil {
+			results = append(results, ImportResult{Server: serverName, Success: false, Message: err.Error()})
 			continue
 		}
 		if !isValidMCPServerType(stype) {
@@ -749,6 +968,7 @@ func (s *MCPService) ImportServers(ctx context.Context, userID string, servers m
 			}
 			variables[k] = v
 		}
+		rawImportedTools := config["tools"]
 		delete(variables, "tools")
 
 		// Headers can be provided either as a top-level "headers" map
@@ -784,26 +1004,47 @@ func (s *MCPService) ImportServers(ctx context.Context, userID string, servers m
 				headerVals["Authorization"] = "Bearer ${authorization_token}"
 			}
 		}
-		stringVars := jsonMapStringValues(entity.JSONMap(variables))
-
-		mcpCtx, cancel := context.WithTimeout(ctx, timeout)
-		tools, fetchErr := mcpclient.FetchTools(mcpCtx, mcpclient.FetchOptions{
-			URL:               url,
-			ServerType:        stype,
-			Headers:           headers,
-			Variables:         stringVars,
-			Timeout:           timeout,
-			AllowPrivateHosts: server.MCPAllowPrivateHosts(),
-		})
-		cancel()
-		if fetchErr != nil {
-			results = append(results, ImportResult{Server: baseName, Success: false, Message: fetchErr.Error()})
+		policy, policyErr := prepareMCPAuthConfig(url, nil, entity.JSONMap(variables), entity.JSONMap(headerVals))
+		if policyErr != nil {
+			results = append(results, ImportResult{Server: baseName, Success: false, Message: policyErr.Error()})
 			continue
 		}
-		variables["tools"] = toolsAsMap(tools)
+		if policy.Mode == mcpclient.AuthModeDynamic {
+			deleteHeaderCI(headers, policy.TargetHeader)
+		}
+		stringVars := mcpclient.ExtractTemplateVariables(entity.JSONMap(variables))
+
+		if policy.Mode == mcpclient.AuthModeDynamic && !mcpclient.HasRuntimeAuth(ctx) {
+			validatedTools, snapErr := validateImportedMCPToolsSnapshot(rawImportedTools)
+			if snapErr != nil {
+				results = append(results, ImportResult{Server: baseName, Success: false, Message: snapErr.Error()})
+				continue
+			}
+			variables["tools"] = validatedTools
+		} else {
+			mcpCtx, cancel := context.WithTimeout(ctx, timeout)
+			tools, fetchErr := mcpclient.FetchTools(mcpCtx, mcpclient.FetchOptions{
+				URL:               url,
+				ServerType:        stype,
+				Headers:           headers,
+				Variables:         stringVars,
+				AuthPolicy:        policy,
+				Timeout:           timeout,
+				AllowPrivateHosts: server.MCPAllowPrivateHosts(),
+				RequireHTTPS:      server.MCPDynamicAuthRequireHTTPS(),
+				AllowedHosts:      server.MCPDynamicAuthAllowedHosts(),
+			})
+			cancel()
+			if fetchErr != nil {
+				results = append(results, ImportResult{Server: baseName, Success: false, Message: fetchErr.Error()})
+				continue
+			}
+			variables["tools"] = toolsAsMap(tools)
+		}
 
 		server := &entity.MCPServer{
 			ID:         common.GenerateUUID(),
+			UserID:     userID,
 			TenantID:   tenantID,
 			Name:       newName,
 			URL:        url,
@@ -815,7 +1056,7 @@ func (s *MCPService) ImportServers(ctx context.Context, userID string, servers m
 			if err := s.mcpServerDAO.CreateMCPServer(ctx, tx, server); err != nil {
 				return err
 			}
-			return grantCreatedResourceOwner(ctx, tx, userID, tenantID, permission.ResourceKindMCPServer, server.ID)
+			return permission.NewDatabaseChecker(tx).GrantResourceOwner(ctx, permission.ResourceRef{Kind: permission.ResourceKindMCPServer, ID: server.ID})
 		}); err != nil {
 			results = append(results, ImportResult{Server: serverName, Success: false, Message: "Failed to create MCP server."})
 			continue
@@ -831,7 +1072,7 @@ func (s *MCPService) ImportServers(ctx context.Context, userID string, servers m
 }
 
 func (s *MCPService) nextAvailableMCPName(ctx context.Context, base, tenantID string) (string, error) {
-	return common.UniqueName(base, mcpServerNameLimit, func(candidate string) (bool, error) {
+	return common.UniqueName(base, common.NameLimit255, func(candidate string) (bool, error) {
 		return s.mcpServerDAO.ExistsByNameAndTenant(ctx, dao.DB, candidate, tenantID)
 	})
 }
@@ -847,7 +1088,7 @@ type TestServerRequest struct {
 }
 
 // TestServer opens a live MCP session and returns the tools the server advertises.
-func (s *MCPService) TestServer(ctx context.Context, userID, mcpID string, req *TestServerRequest) ([]map[string]interface{}, error) {
+func (s *MCPService) TestServer(ctx context.Context, mcpID string, req *TestServerRequest) ([]map[string]interface{}, error) {
 	if req == nil || req.URL == "" {
 		return nil, fmt.Errorf("%w: Invalid MCP url", ErrMCPInvalidURL)
 	}
@@ -855,28 +1096,43 @@ func (s *MCPService) TestServer(ctx context.Context, userID, mcpID string, req *
 		return nil, ErrMCPInvalidType
 	}
 	if mcpID != mcpServerPreviewID {
-		if err := checkMCPServerPermission(ctx, userID, mcpID, permission.OperationUpdate); err != nil {
-			_, normalized := normalizeMCPServerPermissionError(err)
+		if err := permission.NewDatabaseChecker(dao.DB).CheckResource(ctx, permission.ResourceRef{Kind: permission.ResourceKindMCPServer, ID: mcpID}, permission.OperationUpdate); err != nil {
+			_, normalized := permissionresponse.NormalizeHidden(err)
 			return nil, normalized
 		}
 	}
+	preview := *req
+	preview.Variables = maps.Clone(req.Variables)
+	if preview.Variables == nil {
+		preview.Variables = map[string]interface{}{}
+	}
+	preview.Headers = maps.Clone(req.Headers)
+	if preview.Headers == nil {
+		preview.Headers = map[string]interface{}{}
+	}
+	req = &preview
+
+	policy, policyErr := prepareMCPAuthConfig(req.URL, nil, entity.JSONMap(req.Variables), entity.JSONMap(req.Headers))
+	if policyErr != nil {
+		return nil, policyErr
+	}
+
 	hasMask := req.Variables["authorization_token"] == maskedMCPSecret
 	for _, value := range req.Headers {
 		hasMask = hasMask || value == maskedMCPSecret
 	}
 	if hasMask {
-		server, err := s.mcpServerDAO.GetByID(ctx, dao.DB, mcpID)
+		srv, err := s.mcpServerDAO.GetByID(ctx, dao.DB, mcpID)
 		if err != nil {
 			return nil, err
 		}
-		if server == nil {
+		if srv == nil {
 			return nil, permission.ErrResourceNotFound
 		}
-		preview := *req
-		preview.Variables = maps.Clone(req.Variables)
-		preview.Headers = maps.Clone(req.Headers)
-		req = &preview
-		if err := restoreMCPMaskedCredentials(server, req.URL, req.Headers, req.Variables); err != nil {
+		if policy.Mode == mcpclient.AuthModeDynamic {
+			purgeDynamicMCPStaticCredentials(entity.JSONMap(req.Variables), entity.JSONMap(req.Headers), policy.TargetHeader)
+		}
+		if err := restoreMCPMaskedCredentials(srv, req.URL, req.Headers, req.Variables); err != nil {
 			return nil, err
 		}
 	}
@@ -902,7 +1158,7 @@ func (s *MCPService) TestServer(ctx context.Context, userID, mcpID string, req *
 			headers[k] = sv
 		}
 	}
-	vars := jsonMapStringValues(entity.JSONMap(req.Variables))
+	vars := mcpclient.ExtractTemplateVariables(entity.JSONMap(req.Variables))
 
 	mcpCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -911,8 +1167,11 @@ func (s *MCPService) TestServer(ctx context.Context, userID, mcpID string, req *
 		ServerType:        req.ServerType,
 		Headers:           headers,
 		Variables:         vars,
+		AuthPolicy:        policy,
 		Timeout:           timeout,
 		AllowPrivateHosts: server.MCPAllowPrivateHosts(),
+		RequireHTTPS:      server.MCPDynamicAuthRequireHTTPS(),
+		AllowedHosts:      server.MCPDynamicAuthAllowedHosts(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: Test MCP error (id=%s): %w", ErrMCPTestFailed, mcpID, err)
@@ -961,37 +1220,4 @@ func formatMCPServerDate(date *time.Time) *string {
 	}
 	formatted := date.Format(mcpServerDateFormat)
 	return &formatted
-}
-
-func paginateMCPServers(servers []*entity.MCPServer, page, pageSize int) []*entity.MCPServer {
-	if page == 0 || pageSize == 0 {
-		return servers
-	}
-
-	start := (page - 1) * pageSize
-	stop := page * pageSize
-	return sliceMCPServers(servers, start, stop)
-}
-
-func sliceMCPServers(servers []*entity.MCPServer, start, stop int) []*entity.MCPServer {
-	length := len(servers)
-	start = normalizeMCPServerSliceIndex(start, length)
-	stop = normalizeMCPServerSliceIndex(stop, length)
-	if stop < start {
-		return []*entity.MCPServer{}
-	}
-	return servers[start:stop]
-}
-
-func normalizeMCPServerSliceIndex(index, length int) int {
-	if index < 0 {
-		index += length
-	}
-	if index < 0 {
-		return 0
-	}
-	if index > length {
-		return length
-	}
-	return index
 }

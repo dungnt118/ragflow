@@ -139,6 +139,7 @@ type fakeTaskHandle struct {
 }
 
 func (h *fakeTaskHandle) GetMessage() common.TaskMessage { return h.msg }
+func (h *fakeTaskHandle) Subject() string                { return "" }
 func (h *fakeTaskHandle) Ack() error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -239,6 +240,11 @@ func setupSyncerDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("get sqlite connection: %v", err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
 	if err = db.AutoMigrate(&entity.Connector{}, &entity.Connector2Kb{}, &entity.Knowledgebase{}, &entity.SyncLogs{}, &entity.Document{}); err != nil {
 		t.Fatalf("migrate sqlite: %v", err)
 	}
@@ -265,7 +271,7 @@ func insertTaskContext(t *testing.T, db *gorm.DB, connectorID, kbID, taskID, tas
 			Name:      connectorID,
 			Source:    "mock",
 			InputType: "poll",
-			Config:    entity.JSONMap{"sync_deleted_files": true},
+			Config:    entity.ConnectorConfig{"sync_deleted_files": true},
 			// Keep frequencies positive: taskDelay treats freq <= 0 as
 			// "no periodic reschedule" (fail-closed against hot-loop
 			// republishing), so a zero fixture would silently suppress
@@ -1227,6 +1233,43 @@ func TestCancelStopsRunningSync(t *testing.T) {
 	}
 }
 
+func TestCheckTaskCanceledDuringQuery(t *testing.T) {
+	queryErr := errors.New("interrupted (9)")
+	for _, tt := range []struct {
+		name     string
+		cancel   bool
+		queryErr error
+		wantErr  error
+	}{
+		{"canceled_query_error", true, queryErr, context.Canceled},
+		{"canceled_successful_query", true, nil, context.Canceled},
+		{"query_error", false, queryErr, queryErr},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			db := setupSyncerDB(t)
+			insertTaskContext(t, db, "conn-1", "kb-1", "task-1", dao.TaskTypeSync)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			// Cancel as the status query returns, independent of goroutine timing.
+			if err := db.Callback().Query().After("gorm:query").Register("test:cancel_status_query", func(tx *gorm.DB) {
+				if tt.cancel {
+					cancel()
+				}
+				if tt.queryErr != nil {
+					tx.AddError(tt.queryErr)
+				}
+			}); err != nil {
+				t.Fatalf("register query callback: %v", err)
+			}
+
+			if err := checkTaskCanceled(dao.NewSyncTaskDAO(db), ctx, "task-1"); !errors.Is(err, tt.wantErr) {
+				t.Fatalf("checkTaskCanceled error = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 // TestSyncRunnerResultWaitHonorsCancel verifies Run does not block forever waiting for job results after cancellation.
 func TestSyncRunnerResultWaitHonorsCancel(t *testing.T) {
 	db := setupSyncerDB(t)
@@ -1376,6 +1419,63 @@ func TestTransientFailureFailsAfterThreeRetries(t *testing.T) {
 	}
 	if !strings.Contains(task.ErrorMsg, "failed after 3 retries") || !strings.Contains(task.ErrorMsg, "unexpected EOF") {
 		t.Fatalf("error_msg = %q", task.ErrorMsg)
+	}
+}
+
+// TestEncryptedCredentialsWithoutKeyFailAfterRetries verifies a lost
+// RAGFLOW_CONNECTOR_KEY ends a built-in connector task as FAIL through the
+// normal retry budget, and the stored error leaks no secret.
+func TestEncryptedCredentialsWithoutKeyFailAfterRetries(t *testing.T) {
+	const key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+	t.Setenv(common.EnvRAGFlowConnectorKey, key)
+	db := setupSyncerDB(t)
+	insertTaskContext(t, db, "conn-1", "kb-1", "task-1", dao.TaskTypeSync)
+	if err := db.Model(&entity.Connector{}).Where("id = ?", "conn-1").Updates(map[string]any{
+		"source": "github",
+		"config": entity.ConnectorConfig{"repository_owner": "octo", "credentials": map[string]any{"github_access_token": "tok-123"}},
+	}).Error; err != nil {
+		t.Fatalf("set github connector: %v", err)
+	}
+	var connector entity.Connector
+	if err := db.First(&connector, "id = ?", "conn-1").Error; err != nil {
+		t.Fatalf("load connector: %v", err)
+	}
+	ciphertext, _ := connector.Config["credentials"].(string)
+	if !strings.HasPrefix(ciphertext, "enc:v1:") {
+		t.Fatalf("stored credentials = %#v, want an enc:v1: string", connector.Config["credentials"])
+	}
+	t.Setenv(common.EnvRAGFlowConnectorKey, "")
+
+	taskDAO := dao.NewSyncTaskDAO(db)
+	taskService := service.NewSyncTaskService(taskDAO)
+	registry := syncerconnector.NewRegistry()
+	syncerconnector.RegisterBuiltIns(registry)
+	worker := NewTaskWorker(make(chan TaskEnvelope, 1), taskDAO, taskService, newCoordinator(taskDAO, taskService, registry, &fakeSink{}, nil, fakeStore{}), NewConnectorLock())
+
+	var task entity.SyncLogs
+	for attempt := 1; attempt <= 3; attempt++ {
+		claimed, err := taskService.Claim(t.Context(), "task-1")
+		if err != nil || !claimed {
+			t.Fatalf("attempt %d: claim = (%v, %v), want (true, nil)", attempt, claimed, err)
+		}
+		worker.handle(t.Context(), TaskEnvelope{TaskID: "task-1"})
+		if err := db.First(&task, "id = ?", "task-1").Error; err != nil {
+			t.Fatalf("load task: %v", err)
+		}
+		if attempt < 3 && task.Status != dao.SyncStatusSchedule {
+			t.Fatalf("attempt %d: status = %s, want schedule for a retry", attempt, task.Status)
+		}
+	}
+	if task.Status != dao.SyncStatusFail {
+		t.Fatalf("status = %s, want fail", task.Status)
+	}
+	if !strings.Contains(task.ErrorMsg, "RAGFLOW_CONNECTOR_KEY is not set") {
+		t.Fatalf("error_msg = %q, want the missing key error", task.ErrorMsg)
+	}
+	for _, secret := range []string{strings.TrimPrefix(ciphertext, "enc:v1:"), key, "tok-123"} {
+		if strings.Contains(task.ErrorMsg, secret) {
+			t.Fatalf("error_msg = %q leaks %q", task.ErrorMsg, secret)
+		}
 	}
 }
 
@@ -1915,4 +2015,127 @@ func TestTaskExecutionDeadlineCapsConnectorTimeout(t *testing.T) {
 
 func testLockLease() ConnectorLockLease {
 	return ConnectorLockLease{ExpiresAt: time.Now().Add(connectorLockTTL)}
+}
+
+// TestTerminalFailureSchedulesNextPeriodicCycle verifies that once a task
+// exhausts retries and transitions to SyncStatusFail, the connector stays marked
+// as failed for UI alerting while a fresh SCHEDULE task is created for the next
+// periodic cycle with the original PollRangeStart preserved.
+func TestTerminalFailureSchedulesNextPeriodicCycle(t *testing.T) {
+	db := setupSyncerDB(t)
+	insertTaskContext(t, db, "conn-1", "kb-1", "task-1", dao.TaskTypeSync)
+	pollStart := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
+	_ = db.Model(&entity.SyncLogs{}).Where("id = ?", "task-1").Updates(map[string]any{
+		"status":           dao.SyncStatusRunning,
+		"error_count":      int64(2),
+		"retry_count":      int64(2),
+		"error_class":      "non_transient",
+		"poll_range_start": entity.NewFlexibleTime(&pollStart),
+	}).Error
+
+	taskDAO := dao.NewSyncTaskDAO(db)
+	taskService := service.NewSyncTaskService(taskDAO)
+	scheduler := NewNATSScheduler(make(chan TaskEnvelope, 1), taskDAO, &fakeSyncTaskBroker{})
+	t.Cleanup(scheduler.stopTimers)
+
+	connector := &connectormock.Connector{
+		SyncBatches: []syncerconnector.SyncBatch{{
+			Documents: []syncerconnector.SourceDocument{{SourceID: "bad", Blob: []byte("x"), UpdatedAt: time.Now()}},
+		}},
+	}
+	sink := &fakeSink{errBySourceID: map[string]error{"bad": errors.New("boom")}}
+	worker := NewTaskWorker(
+		make(chan TaskEnvelope, 1),
+		taskDAO,
+		taskService,
+		newCoordinator(taskDAO, taskService, newTestRegistry(map[string]*connectormock.Connector{"conn-1": connector}), sink, nil, fakeStore{}),
+		NewConnectorLock(),
+	).WithScheduler(scheduler)
+	worker.handle(t.Context(), TaskEnvelope{TaskID: "task-1"})
+
+	var failedTask entity.SyncLogs
+	if err := db.First(&failedTask, "id = ?", "task-1").Error; err != nil {
+		t.Fatalf("load task-1: %v", err)
+	}
+	if failedTask.Status != dao.SyncStatusFail {
+		t.Fatalf("task-1 status = %s, want fail", failedTask.Status)
+	}
+
+	var conn entity.Connector
+	if err := db.First(&conn, "id = ?", "conn-1").Error; err != nil {
+		t.Fatalf("load connector: %v", err)
+	}
+	if conn.Status != dao.SyncStatusFail {
+		t.Fatalf("connector status = %s, want fail so UI shows alert indicator", conn.Status)
+	}
+
+	var nextTask entity.SyncLogs
+	if err := db.Where("connector_id = ? AND status = ?", "conn-1", dao.SyncStatusSchedule).First(&nextTask).Error; err != nil {
+		t.Fatalf("expected next SCHEDULE task after terminal failure: %v", err)
+	}
+	if nextTask.ID == "task-1" {
+		t.Fatalf("expected a new scheduled task ID distinct from task-1")
+	}
+	if nextTask.PollRangeStart == nil || !nextTask.PollRangeStart.Time().Equal(pollStart) {
+		t.Fatalf("nextTask.PollRangeStart = %v, want %s", nextTask.PollRangeStart, pollStart)
+	}
+
+	scheduled, err := taskDAO.ListScheduledTasks(t.Context(), 10, nil)
+	if err != nil {
+		t.Fatalf("ListScheduledTasks: %v", err)
+	}
+	if len(scheduled) != 1 || scheduled[0].ID != nextTask.ID {
+		t.Fatalf("ListScheduledTasks = %+v, want [%s]", scheduled, nextTask.ID)
+	}
+
+	scheduler.timerMu.Lock()
+	_, timerArmed := scheduler.timers[nextTask.ID]
+	scheduler.timerMu.Unlock()
+	if !timerArmed {
+		t.Fatalf("expected scheduler timer to be armed for %s", nextTask.ID)
+	}
+}
+
+// TestPartialDocumentFailureDoesNotAbortBatch verifies a single bad document
+// increments ErrorCount without discarding successful documents in the batch.
+func TestPartialDocumentFailureDoesNotAbortBatch(t *testing.T) {
+	db := setupSyncerDB(t)
+	insertTaskContext(t, db, "conn-1", "kb-1", "task-1", dao.TaskTypeSync)
+	_ = db.Model(&entity.SyncLogs{}).Where("id = ?", "task-1").Update("status", dao.SyncStatusRunning).Error
+	taskDAO := dao.NewSyncTaskDAO(db)
+	taskService := service.NewSyncTaskService(taskDAO)
+
+	now := time.Now().UTC()
+	connector := &connectormock.Connector{
+		SyncBatches: []syncerconnector.SyncBatch{{
+			Documents: []syncerconnector.SourceDocument{
+				{SourceID: "good-1", SemanticIdentifier: "Good Doc", Blob: []byte("ok"), UpdatedAt: now},
+				{SourceID: "bad-1", SemanticIdentifier: "Bad Doc", Blob: []byte("fail"), UpdatedAt: now},
+			},
+			Checkpoint: &syncerconnector.SyncCheckpoint{Cursor: "c1", SourceID: "bad-1", UpdatedAt: &now},
+		}},
+	}
+	sink := &fakeSink{errBySourceID: map[string]error{"bad-1": errors.New("bad row")}}
+	worker := NewTaskWorker(
+		make(chan TaskEnvelope, 1),
+		taskDAO,
+		taskService,
+		newCoordinator(taskDAO, taskService, newTestRegistry(map[string]*connectormock.Connector{"conn-1": connector}), sink, nil, fakeStore{}),
+		NewConnectorLock(),
+	)
+	worker.handle(t.Context(), TaskEnvelope{TaskID: "task-1"})
+
+	var task entity.SyncLogs
+	if err := db.First(&task, "id = ?", "task-1").Error; err != nil {
+		t.Fatalf("load task: %v", err)
+	}
+	if task.Status != dao.SyncStatusDone {
+		t.Fatalf("status = %s, want done despite 1 bad document", task.Status)
+	}
+	if task.NewDocsIndexed != 1 || task.ErrorCount != 1 {
+		t.Fatalf("new=%d error_count=%d want 1/1", task.NewDocsIndexed, task.ErrorCount)
+	}
+	if !strings.Contains(task.ErrorMsg, "Bad Doc") {
+		t.Fatalf("error_msg = %q, want Bad Doc detail", task.ErrorMsg)
+	}
 }

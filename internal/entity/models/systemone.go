@@ -19,17 +19,13 @@ package models
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"ragflow/internal/common"
 )
 
 // systemOneDefaultSuffix is the decision endpoint this protocol uses, declared
-// in the provider catalog as url_suffix.decision.
-//
-// It is declarative right now: nothing in this tree calls the decision endpoint,
-// because the judge that speaks it lives in the agentic-RAG arm, which builds
-// the URL from the instance's own base_url. The field exists so the catalog
-// states where the endpoint is, and so a future Decide here has it.
+// in the provider catalog as url_suffix.decision. Decide builds its URL from it.
 const systemOneDefaultSuffix = "systemone"
 
 // systemOneDefaultModelsSuffix lists the models the configured deployment
@@ -40,14 +36,12 @@ const systemOneDefaultModelsSuffix = "models"
 // One: one request carrying several questions, answered in a single round trip.
 //
 // It embeds OpenAIAPICompatibleModel only to satisfy the rest of the (wide)
-// ModelDriver interface — including Decide, which stays the "no such method"
-// stub every other driver has. The judge that actually speaks this protocol
-// lives in the agentic-RAG arm (decision-arm, internal/agentic_rag), which reads
-// the configured model straight from the database; a second implementation here
-// would be a second place for the request shape to drift.
+// ModelDriver interface. Decide is one of the two methods it implements itself:
+// a probe of the decision endpoint, which is what verification calls.
 //
 // What this driver is for is REGISTRATION: making the provider appear in the
-// picker, and making its model appear once a base URL has been shown to work.
+// picker, making its model appear once a base URL has been shown to work, and
+// making that model pass the verification the model form runs before saving.
 type SystemOneModel struct {
 	*OpenAIAPICompatibleModel
 }
@@ -80,31 +74,22 @@ func (m *SystemOneModel) NewInstance(baseURL map[string]string) ModelDriver {
 	return NewSystemOneModel(baseURL, m.baseModel.URLSuffix)
 }
 
-// systemOneModelName is the model this protocol serves.
-//
-// It is declared here rather than discovered because the deployment's /models
-// does not list it: that endpoint returns the host's general model catalog (178
-// entries for the reference deployment, none of them a decision model). Asking
-// for the catalog would therefore either surface no decision model at all or
-// offer the whole chat catalog as decision models — both wrong.
-const systemOneModelName = "decision-model-preview"
-
-// ListModels proves the configured base URL actually works, then returns the
-// model this provider can drive.
-//
-// The probe is the point: the callback is only called once a base URL is
-// entered, so the model appears — and can be added — only after the address has
-// been shown to answer with the supplied credential. Returning the model
-// without probing would let a user add a model to a provider that cannot serve
-// it, and the failure would surface much later, on the first decision call.
+// ListModels returns only decision models advertised by the configured server.
 func (m *SystemOneModel) ListModels(ctx context.Context, apiConfig *APIConfig) ([]ListModelResponse, error) {
-	if _, err := m.VllmModel.ListModels(ctx, apiConfig); err != nil {
+	listed, err := m.VllmModel.ListModels(ctx, apiConfig)
+	if err != nil {
 		return nil, err
 	}
-	return []ListModelResponse{{
-		Name:       systemOneModelName,
-		ModelTypes: []string{"decision"},
-	}}, nil
+	result := make([]ListModelResponse, 0, len(listed))
+	for _, model := range listed {
+		for _, modelType := range model.ModelTypes {
+			if modelType == "decision" {
+				result = append(result, model)
+				break
+			}
+		}
+	}
+	return result, nil
 }
 
 // ChatWithMessages refuses rather than forwarding to /chat/completions.
@@ -115,4 +100,12 @@ func (m *SystemOneModel) ListModels(ctx context.Context, apiConfig *APIConfig) (
 // model belongs in the decision slot, not the chat one.
 func (m *SystemOneModel) ChatWithMessages(ctx context.Context, modelName string, messages []Message, apiConfig *APIConfig, chatModelConfig *ChatConfig, modelUsage *common.ModelUsage) (*ChatResponse, error) {
 	return nil, fmt.Errorf("systemone: %q is a decision model and cannot answer chat completions; select it as the decision model instead", modelName)
+}
+
+// Decide asks probability questions about one state in a single request.
+func (m *SystemOneModel) Decide(ctx context.Context, modelName *string, request *DecideRequest, apiConfig *APIConfig, modelUsage *common.ModelUsage) (*DecideResponse, error) {
+	if apiConfig == nil || apiConfig.ApiKey == nil || strings.TrimSpace(*apiConfig.ApiKey) == "" {
+		return nil, fmt.Errorf("systemone: api key is required")
+	}
+	return m.baseModel.decideMap(ctx, modelName, request, apiConfig, modelUsage, systemOneDefaultSuffix, false, MaxDecisionQuestions)
 }

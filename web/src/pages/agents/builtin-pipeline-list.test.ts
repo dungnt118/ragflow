@@ -1,8 +1,9 @@
 import {
-  shouldShowBuiltinForRaw,
+  shouldShowBuiltinForCategory,
   filterBuiltinByKeyword,
   toBuiltinListItem,
   resolveAgentsEmptyState,
+  resolveBuiltinPipelineText,
 } from './builtin-pipeline-list';
 import { AgentCategory } from '@/constants/agent';
 import { AgentListItemType } from '@/interfaces/database/agent';
@@ -16,12 +17,28 @@ const sample = [
     id: 'general',
     title: 'General',
     description: 'Default parsing method',
+    titles: {
+      en: 'General',
+      vi: 'Đa năng (General)',
+    },
+    descriptions: {
+      en: 'Default parsing method',
+      vi: 'Phương pháp bóc tách đa năng cho báo cáo và tài liệu tổng hợp',
+    },
     filename: 'ingestion_pipeline_general.json',
   },
   {
     id: 'book',
     title: 'Book',
     description: 'Long document parsing',
+    titles: {
+      en: 'Book',
+      vi: 'Sách & Giáo trình dài (Book)',
+    },
+    descriptions: {
+      en: 'Long document parsing',
+      vi: 'Bóc tách sách và giáo trình theo cấu trúc chương mục',
+    },
     filename: 'ingestion_pipeline_book.json',
   },
   {
@@ -32,62 +49,20 @@ const sample = [
   },
 ];
 
-describe('shouldShowBuiltinForRaw', () => {
-  it('shows builtin in the "All" view (no category filter)', () => {
-    expect(shouldShowBuiltinForRaw(undefined)).toBe(true);
+describe('shouldShowBuiltinForCategory', () => {
+  it('shows builtin in the Pipeline (dataflow) tab', () => {
+    expect(shouldShowBuiltinForCategory(AgentCategory.DataflowCanvas)).toBe(
+      true,
+    );
   });
 
-  it('shows builtin in the Pipeline (dataflow) view', () => {
-    expect(shouldShowBuiltinForRaw(AgentCategory.DataflowCanvas)).toBe(true);
-    expect(shouldShowBuiltinForRaw([AgentCategory.DataflowCanvas])).toBe(true);
+  it('hides builtin in the Workflow tab', () => {
+    expect(shouldShowBuiltinForCategory(AgentCategory.AgentCanvas)).toBe(false);
   });
 
-  it('shows builtin when dataflow is among several selected categories', () => {
+  it('hides builtin in the Compilation tab', () => {
     expect(
-      shouldShowBuiltinForRaw([
-        AgentCategory.AgentCanvas,
-        AgentCategory.DataflowCanvas,
-      ]),
-    ).toBe(true);
-  });
-
-  it('hides builtin in the pure Agent view', () => {
-    expect(shouldShowBuiltinForRaw(AgentCategory.AgentCanvas)).toBe(false);
-    expect(shouldShowBuiltinForRaw([AgentCategory.AgentCanvas])).toBe(false);
-  });
-
-  it('hides builtin in the compilation template group view', () => {
-    expect(shouldShowBuiltinForRaw('compilation_template_group')).toBe(false);
-    expect(shouldShowBuiltinForRaw(['compilation_template_group'])).toBe(false);
-  });
-
-  it('hides builtin when only non-dataflow categories are selected', () => {
-    expect(
-      shouldShowBuiltinForRaw([
-        AgentCategory.AgentCanvas,
-        'compilation_template_group',
-      ]),
-    ).toBe(false);
-  });
-
-  it('hides builtin for an array carrying no plain ids', () => {
-    // An array of structured filters has no plain category ids, so the
-    // "All"/"Pipeline" intent cannot be assumed and built-ins stay hidden.
-    expect(
-      shouldShowBuiltinForRaw([
-        { operator: 'or', values: [] } as unknown as string,
-      ]),
-    ).toBe(false);
-  });
-
-  it('hides builtin for a structured (non-string) category filter', () => {
-    // A Record-typed filter carries no plain ids; the "All"/"Pipeline" intent
-    // cannot be assumed, so built-ins stay hidden rather than guessing.
-    expect(
-      shouldShowBuiltinForRaw({
-        operator: 'or',
-        values: [AgentCategory.DataflowCanvas],
-      }),
+      shouldShowBuiltinForCategory(AgentListItemType.CompilationTemplateGroup),
     ).toBe(false);
   });
 });
@@ -125,6 +100,36 @@ describe('filterBuiltinByKeyword', () => {
     expect(() => filterBuiltinByKeyword(sample, 'naive')).not.toThrow();
     const result = filterBuiltinByKeyword(sample, 'naive');
     expect(result[0].id).toBe('naive');
+  });
+
+  it('matches against Vietnamese localized titles and descriptions', () => {
+    const byViTitle = filterBuiltinByKeyword(sample, 'Giáo trình');
+    expect(byViTitle).toHaveLength(1);
+    expect(byViTitle[0].id).toBe('book');
+
+    const byViDesc = filterBuiltinByKeyword(sample, 'tài liệu tổng hợp');
+    expect(byViDesc).toHaveLength(1);
+    expect(byViDesc[0].id).toBe('general');
+  });
+});
+
+describe('resolveBuiltinPipelineText', () => {
+  it('resolves Vietnamese text when lang is vi or vi-VN', () => {
+    expect(
+      resolveBuiltinPipelineText(sample[0].titles, sample[0].title, 'vi'),
+    ).toBe('Đa năng (General)');
+    expect(
+      resolveBuiltinPipelineText(sample[0].titles, sample[0].title, 'vi-VN'),
+    ).toBe('Đa năng (General)');
+  });
+
+  it('falls back to English or fallbackText when language is missing', () => {
+    expect(
+      resolveBuiltinPipelineText(sample[0].titles, sample[0].title, 'fr'),
+    ).toBe('General');
+    expect(resolveBuiltinPipelineText(undefined, 'Fallback Title', 'vi')).toBe(
+      'Fallback Title',
+    );
   });
 });
 

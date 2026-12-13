@@ -29,20 +29,23 @@
 //
 // In the Go port there is no per-canvas "Graph" runtime — the
 // executor is reconstructed from the DSL on every Run. So the
-// Python "Graph.reset()" side (step 1) is implicitly handled by the
+// The Graph.reset() runtime side (step 1) is implicitly handled by the
 // per-run rebuild and the Redis keys are still owned by the runtime. The Go
-// port is responsible for the
-// per-DSL-state wipe (step 2): it transforms the persisted DSL
-// saved in user_canvas.dsl, the same way the Python handler does
-// before writing it back via UserCanvasService.update_by_id.
+// port handles the per-DSL-state wipe (step 2): it transforms the persisted
+// DSL saved in user_canvas.dsl before writing it back via
+// UserCanvasService.update_by_id.
 //
-// Frontend parity note: api/apps/restful_apis/agent_api.py:992
-// (reset_agent) calls Canvas.reset() and returns the reset DSL in
-// the response. The Go handler returns the same shape so existing
-// frontends that call POST /api/v1/agents/:canvas_id/reset continue
-// to receive the new DSL.
+// Frontend parity note: reset_agent calls Canvas.reset() and returns the
+// reset DSL in the response. The Go handler returns the same shape so existing
+// frontends that call POST /api/v1/agents/:canvas_id/reset continue to
+// receive the new DSL.
 
 package dsl
+
+import (
+	"maps"
+	"ragflow/internal/common"
+)
 
 // ResetForNewSession returns a defensive copy of dsl with only
 // conversation-owned state cleared. A fresh session must not inherit the
@@ -53,7 +56,7 @@ func ResetForNewSession(dsl map[string]any) map[string]any {
 	if dsl == nil {
 		return map[string]any{}
 	}
-	out := deepCopyMap(dsl)
+	out := common.DeepCopyMap(dsl)
 	out["history"] = []any{}
 	out["path"] = []any{}
 
@@ -82,11 +85,20 @@ func ResetForNewSession(dsl map[string]any) map[string]any {
 // Anything else in the DSL (graph, components, messages, ...)
 // is left untouched, matching the Python implementation which
 // only mutates history/retrieval/memory + globals.
+// IsNonRuntimeSysKey reports whether a DSL global key under sys. stores
+// static canvas/widget configuration rather than per-session runtime state.
+func IsNonRuntimeSysKey(key string) bool {
+	return key == "sys.widget_settings"
+}
+
+// ResetForCanvas returns a deep copy of the canvas DSL whose per-session
+// runtime globals ("sys.*" except non-runtime config keys and "env.*") have
+// been re-initialized without mutating the caller's map in place.
 func ResetForCanvas(dsl map[string]any) map[string]any {
 	if dsl == nil {
 		return map[string]any{}
 	}
-	out := copyMapStringAny(dsl)
+	out := maps.Clone(dsl)
 
 	// Per-run accumulators. The Python implementation assigns fresh
 	// empty lists to each; we mirror that by replacing whatever is
@@ -108,7 +120,7 @@ func ResetForCanvas(dsl map[string]any) map[string]any {
 	if vars == nil {
 		vars = map[string]any{}
 	}
-	vars = deepCopyMap(vars)
+	vars = common.DeepCopyMap(vars)
 
 	globals, _ := out["globals"].(map[string]any)
 	if globals == nil {
@@ -118,7 +130,7 @@ func ResetForCanvas(dsl map[string]any) map[string]any {
 		// preserve that shape instead of inserting a nil.
 		return out
 	}
-	globals = deepCopyMap(globals)
+	globals = common.DeepCopyMap(globals)
 	// Stash the (deep-copied) globals back into out so the
 	// returned DSL reflects every change the reset loop makes.
 	out["globals"] = globals
@@ -132,6 +144,9 @@ func ResetForCanvas(dsl map[string]any) map[string]any {
 	for k := range globals {
 		switch {
 		case len(k) > 4 && k[:4] == "sys.":
+			if IsNonRuntimeSysKey(k) {
+				continue
+			}
 			sysKeys = append(sysKeys, k)
 		case len(k) > 4 && k[:4] == "env.":
 			envKeys = append(envKeys, k)
@@ -224,49 +239,4 @@ func zeroByVariableType(v map[string]any) any {
 		return []any{}
 	}
 	return ""
-}
-
-// deepCopyMap returns a fresh map with the same keys, recursively
-// copying nested map / slice values. Primitives are shared by
-// reference (they are immutable in Go). This is a focused helper
-// for the reset path: in practice globals is a flat
-// string→primitive map and variables is a flat
-// string→{type, value} map, so a full deep walk is overkill, but
-// the cost is negligible and it eliminates a class of
-// "the caller's map got mutated" bugs the shallow `copyMapStringAny`
-// helper would let through.
-func deepCopyMap(m map[string]any) map[string]any {
-	if m == nil {
-		return nil
-	}
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		switch x := v.(type) {
-		case map[string]any:
-			out[k] = deepCopyMap(x)
-		case []any:
-			out[k] = deepCopySlice(x)
-		default:
-			out[k] = v
-		}
-	}
-	return out
-}
-
-func deepCopySlice(s []any) []any {
-	if s == nil {
-		return nil
-	}
-	out := make([]any, len(s))
-	for i, v := range s {
-		switch x := v.(type) {
-		case map[string]any:
-			out[i] = deepCopyMap(x)
-		case []any:
-			out[i] = deepCopySlice(x)
-		default:
-			out[i] = x
-		}
-	}
-	return out
 }

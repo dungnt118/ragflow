@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -15,9 +16,8 @@ import (
 
 const builtinTemplatePrefix = "ingestion_pipeline_"
 
-// builtinParserOrder matches Python's settings.PARSERS order, projected onto
-// the canonical builtin templates shipped by Go. Templates not in this list
-// are appended deterministically after the shared parser methods.
+// builtinParserOrder defines the display order of the built-in pipeline catalog.
+// Templates not in this list are appended deterministically after these pipelines.
 var builtinParserOrder = map[string]int{
 	"general":      0,
 	"qa":           1,
@@ -31,6 +31,9 @@ var builtinParserOrder = map[string]int{
 	"one":          9,
 	"audio":        10,
 	"email":        11,
+	"outline":      12,
+	"summary":      13,
+	"enriched":     14,
 }
 
 //go:embed template/ingestion_pipeline_*.json
@@ -42,10 +45,12 @@ var builtinTemplateFS embed.FS
 // JSON tag "id" aligns with AgentItem.id for format consistency with
 // GET /api/v1/agents?canvas_category=dataflow_canvas.
 type BuiltinPipelineMeta struct {
-	ParserID    string `json:"id"`
-	Title       string `json:"title"`
-	Description string `json:"description,omitempty"`
-	Filename    string `json:"filename"`
+	ParserID     string            `json:"id"`
+	Title        string            `json:"title"`
+	Description  string            `json:"description,omitempty"`
+	Titles       map[string]string `json:"titles,omitempty"`
+	Descriptions map[string]string `json:"descriptions,omitempty"`
+	Filename     string            `json:"filename"`
 }
 
 // BuiltinPipelineListResponse wraps the builtin pipeline list for
@@ -81,9 +86,11 @@ func NewRegistryFromDir(dir string) (*Registry, error) {
 	return NewRegistryFromFS(os.DirFS(dir), ".")
 }
 
+// DefaultRegistry builds the process-wide registry once over the template
+// source selected by editionTemplateFS().
 func DefaultRegistry() (*Registry, error) {
 	defaultRegistryOnce.Do(func() {
-		defaultRegistry, defaultRegistryErr = NewRegistryFromFS(builtinTemplateFS, "template")
+		defaultRegistry, defaultRegistryErr = NewRegistryFromFS(editionTemplateFS(), "template")
 	})
 	return defaultRegistry, defaultRegistryErr
 }
@@ -103,7 +110,10 @@ func NewRegistryFromFS(files fs.FS, dir string) (*Registry, error) {
 		if !strings.HasPrefix(name, builtinTemplatePrefix) || !strings.HasSuffix(name, ".json") {
 			continue
 		}
-		raw, err := fs.ReadFile(files, filepath.Join(dir, name))
+		// io/fs paths are slash-separated on every GOOS. filepath.Join rendered
+		// "template\ingestion_pipeline_audio.json" on Windows, which embed.FS
+		// cannot resolve, so the whole builtin registry failed to load there.
+		raw, err := fs.ReadFile(files, path.Join(dir, name))
 		if err != nil {
 			return nil, err
 		}
@@ -114,6 +124,7 @@ func NewRegistryFromFS(files fs.FS, dir string) (*Registry, error) {
 		if _, exists := templates[tpl.ParserID]; exists {
 			return nil, fmt.Errorf("duplicate parser_id %q", tpl.ParserID)
 		}
+		applyEditionTemplateDefaults(tpl)
 		templates[tpl.ParserID] = tpl
 		meta := tpl.BuiltinPipelineMeta
 		list = append(list, &meta)
@@ -164,7 +175,7 @@ func (r *Registry) List() *BuiltinPipelineListResponse {
 		if item == nil {
 			continue
 		}
-		cp := *item
+		cp := cloneBuiltinPipelineMeta(*item)
 		out = append(out, &cp)
 	}
 	return &BuiltinPipelineListResponse{
@@ -197,7 +208,26 @@ func (r *Registry) Get(ref string) (*BuiltinPipeline, bool) {
 		return nil, false
 	}
 	cp := *tpl
+	cp.BuiltinPipelineMeta = cloneBuiltinPipelineMeta(tpl.BuiltinPipelineMeta)
 	return &cp, true
+}
+
+func cloneBuiltinPipelineMeta(m BuiltinPipelineMeta) BuiltinPipelineMeta {
+	if len(m.Titles) > 0 {
+		titles := make(map[string]string, len(m.Titles))
+		for k, v := range m.Titles {
+			titles[k] = v
+		}
+		m.Titles = titles
+	}
+	if len(m.Descriptions) > 0 {
+		descs := make(map[string]string, len(m.Descriptions))
+		for k, v := range m.Descriptions {
+			descs[k] = v
+		}
+		m.Descriptions = descs
+	}
+	return m
 }
 
 // IsValid reports whether ref names a builtin template, either directly or
@@ -232,10 +262,12 @@ func parseTemplate(filename string, raw []byte) (*BuiltinPipeline, error) {
 	}
 	tpl := &BuiltinPipeline{
 		BuiltinPipelineMeta: BuiltinPipelineMeta{
-			ParserID:    ref,
-			Title:       englishText(data["title"], ref),
-			Description: englishText(data["description"], ""),
-			Filename:    filename,
+			ParserID:     ref,
+			Title:        englishText(data["title"], ref),
+			Description:  englishText(data["description"], ""),
+			Titles:       localizedTextMap(data["title"]),
+			Descriptions: localizedTextMap(data["description"]),
+			Filename:     filename,
 		},
 		DSL: dsl,
 	}
@@ -245,6 +277,8 @@ func parseTemplate(filename string, raw []byte) (*BuiltinPipeline, error) {
 func builtinRefFromFilename(filename string) string {
 	name := strings.TrimSuffix(filename, filepath.Ext(filename))
 	name = strings.TrimPrefix(name, builtinTemplatePrefix)
+	// The optional edition suffix identifies the asset, not the parser_id.
+	name = strings.TrimSuffix(name, "_ee")
 	if name == filename || name == "" {
 		return ""
 	}
@@ -290,4 +324,21 @@ func englishText(v any, fallback string) string {
 		}
 	}
 	return fallback
+}
+
+func localizedTextMap(v any) map[string]string {
+	rawMap, ok := v.(map[string]any)
+	if !ok || len(rawMap) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(rawMap))
+	for k, raw := range rawMap {
+		if s, ok := raw.(string); ok && strings.TrimSpace(s) != "" {
+			out[strings.TrimSpace(k)] = strings.TrimSpace(s)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }

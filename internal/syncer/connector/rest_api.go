@@ -17,6 +17,7 @@
 package connector
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,13 +34,17 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"go.uber.org/zap"
+
+	"ragflow/internal/common"
 )
 
 // RestAPIConnector is a configuration-driven REST API data source connector.
 //
-// It mirrors common/data_source/rest_api_connector.py: the same config schema,
-// auth derivation, SSRF protection, pagination, JSON extraction and
-// item-to-document mapping. The connector is read-only over HTTP(S).
+// It handles API key, bearer, basic and OAuth 2.0 client credentials auth,
+// SSRF protection, pagination, JSON extraction and item-to-document mapping.
+// The connector is read-only over HTTP(S).
 type RestAPIConnector struct {
 	cfg         *restAPIConfig
 	baseURL     string
@@ -48,12 +53,18 @@ type RestAPIConnector struct {
 
 	authHeaders map[string]string
 	basicAuth   *restAPIBasicAuth
+	oauth2      *restAPIOAuth2Client
 	prepared    bool
+
+	// now is the clock for OAuth 2.0 token expiry; nil means time.Now.
+	now func() time.Time
 }
 
 // restAPIConfig is the validated connector configuration.
 type restAPIConfig struct {
 	URL                string
+	DetailURL          string
+	DetailResponsePath string
 	Method             string
 	Headers            map[string]string
 	QueryParams        map[string]string
@@ -61,7 +72,9 @@ type restAPIConfig struct {
 	AuthConfig         map[string]any
 	ItemsPath          string
 	IDField            string
+	TitleField         string
 	ContentFields      []string
+	ContentFormat      string
 	MetadataFields     []string
 	PaginationType     string
 	PaginationConfig   map[string]any
@@ -87,19 +100,30 @@ const (
 	restAPIDefaultRequestDelay = 0.5
 	restAPIRequestTimeout      = 60 * time.Second
 	restAPIMaxRedirects        = 5
+	restAPIMaxResponseBytes    = int64(32 * 1024 * 1024)
 )
 
 const (
 	restAPIAuthNone         = "none"
+	restAPIAuthXAPIKey      = "x-api-key"
 	restAPIAuthAPIKeyHeader = "api_key_header"
 	restAPIAuthBearer       = "bearer"
 	restAPIAuthBasic        = "basic"
+	restAPIAuthOAuth2       = "oauth2_client_credentials"
+
+	restAPIOAuth2ClientAuthBody  = "body"
+	restAPIOAuth2ClientAuthBasic = "basic"
 
 	restAPIPaginationNone   = "none"
 	restAPIPaginationPage   = "page"
 	restAPIPaginationOffset = "offset"
 	restAPIPaginationCursor = "cursor"
+
+	restAPIContentFormatText     = "text"
+	restAPIContentFormatMarkdown = "markdown"
 )
+
+var restAPIPlaceholderRE = regexp.MustCompile(`\{([^{}]+)\}`)
 
 // Connector error types let callers (e.g. the connector /test endpoint) map
 // failures to stable response codes.
@@ -119,7 +143,7 @@ func (e *RateLimitTriedTooManyTimesError) Error() string { return e.Message }
 // ErrPruneUnsupported is returned by OpenPrune for connectors that do not
 // support deleted-file pruning; prune tasks then complete without deleting
 // anything.
-var ErrPruneUnsupported = errors.New("rest API connector does not support prune")
+var ErrPruneUnsupported = errors.New("connector does not support prune")
 
 // Retry/backoff knobs for page fetches and rate limiting. They are package
 // variables so tests can shrink the delays.
@@ -144,6 +168,27 @@ func NewRestAPIConnector(config map[string]any) (*RestAPIConnector, error) {
 	}
 	if err := validateRestAPIURLForSSRF(cfg.URL); err != nil {
 		return nil, err
+	}
+	if cfg.DetailURL != "" {
+		sanitizedDetail := restAPIPlaceholderRE.ReplaceAllString(cfg.DetailURL, "item")
+		if err := validateRestAPIURLForSSRF(sanitizedDetail); err != nil {
+			return nil, err
+		}
+	}
+	if cfg.AuthType == restAPIAuthOAuth2 {
+		// The client secret goes to token_url and the access token to the API
+		// URL, so both must use HTTPS.
+		if err := assertRestAPIURLHTTPS(cfg.URL); err != nil {
+			return nil, err
+		}
+		if tokenURL := strings.TrimSpace(stringConfig(cfg.AuthConfig["token_url"])); tokenURL != "" {
+			if err := validateRestAPIURLForSSRF(tokenURL); err != nil {
+				return nil, err
+			}
+			if err := assertRestAPIURLHTTPS(tokenURL); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	parsed, err := url.Parse(cfg.URL)
@@ -190,6 +235,7 @@ func parseRestAPIConfig(config map[string]any) (*restAPIConfig, error) {
 	cfg := &restAPIConfig{
 		Method:         "GET",
 		AuthType:       restAPIAuthNone,
+		ContentFormat:  restAPIContentFormatText,
 		PaginationType: restAPIPaginationNone,
 		BatchSize:      restAPIDefaultBatchSize,
 		MaxPages:       restAPIDefaultMaxPages,
@@ -200,6 +246,8 @@ func parseRestAPIConfig(config map[string]any) (*restAPIConfig, error) {
 	if cfg.URL == "" {
 		return nil, &ConnectorValidationError{Message: "Invalid REST API config: url\n  Field required"}
 	}
+	cfg.DetailURL = strings.TrimSpace(stringConfig(config["detail_url"]))
+	cfg.DetailResponsePath = strings.TrimSpace(stringConfig(config["detail_response_path"]))
 	if method := strings.ToUpper(strings.TrimSpace(stringConfig(config["method"]))); method != "" {
 		cfg.Method = method
 	}
@@ -210,19 +258,37 @@ func parseRestAPIConfig(config map[string]any) (*restAPIConfig, error) {
 	cfg.QueryParams = restAPITextToDict(config["query_params"])
 
 	if auth := strings.TrimSpace(stringConfig(config["auth_type"])); auth != "" {
-		cfg.AuthType = auth
-	}
-	switch cfg.AuthType {
-	case restAPIAuthNone, restAPIAuthAPIKeyHeader, restAPIAuthBearer, restAPIAuthBasic:
-	default:
-		return nil, &ConnectorValidationError{Message: fmt.Sprintf("Unsupported auth_type '%s'.", cfg.AuthType)}
+		switch strings.ToLower(auth) {
+		case "x-api-key", "x_api_key", "xapikey", "x-api-key-header":
+			cfg.AuthType = restAPIAuthXAPIKey
+		case restAPIAuthNone, restAPIAuthAPIKeyHeader, restAPIAuthBearer, restAPIAuthBasic, restAPIAuthOAuth2:
+			cfg.AuthType = strings.ToLower(auth)
+		default:
+			return nil, &ConnectorValidationError{Message: fmt.Sprintf("Unsupported auth_type '%s'.", auth)}
+		}
 	}
 	cfg.AuthConfig = configAnyMap(config["auth_config"])
+	if cfg.AuthType == restAPIAuthOAuth2 {
+		switch method := strings.TrimSpace(stringConfig(cfg.AuthConfig["client_auth_method"])); method {
+		case "", restAPIOAuth2ClientAuthBody, restAPIOAuth2ClientAuthBasic:
+		default:
+			return nil, &ConnectorValidationError{Message: fmt.Sprintf("Unsupported client_auth_method '%s'.", method)}
+		}
+	}
 	cfg.ItemsPath = strings.TrimSpace(stringConfig(config["items_path"]))
 	cfg.IDField = strings.TrimSpace(stringConfig(config["id_field"]))
+	cfg.TitleField = strings.TrimSpace(stringConfig(config["title_field"]))
 	cfg.ContentFields = restAPICoerceFieldList(config["content_fields"])
 	if len(cfg.ContentFields) == 0 {
 		return nil, &ConnectorValidationError{Message: "At least one content field must be configured (content_fields)."}
+	}
+	if format := strings.ToLower(strings.TrimSpace(stringConfig(config["content_format"]))); format != "" {
+		switch format {
+		case restAPIContentFormatText, restAPIContentFormatMarkdown:
+			cfg.ContentFormat = format
+		default:
+			return nil, &ConnectorValidationError{Message: fmt.Sprintf("Unsupported content_format '%s'.", format)}
+		}
 	}
 	cfg.MetadataFields = restAPICoerceFieldList(config["metadata_fields"])
 
@@ -407,27 +473,38 @@ func restAPIURLQueryParams(parsed *url.URL) map[string]string {
 	return out
 }
 
-// prepare builds auth headers from credentials, mirroring _build_auth.
+// prepare builds the auth state from credentials and auth_config.
 func (c *RestAPIConnector) prepare() error {
 	if c.prepared {
 		return nil
 	}
 	c.authHeaders = map[string]string{}
 	c.basicAuth = nil
+	c.oauth2 = nil
 
 	switch c.cfg.AuthType {
 	case restAPIAuthNone:
-	case restAPIAuthAPIKeyHeader:
+	case restAPIAuthXAPIKey, restAPIAuthAPIKeyHeader:
 		headerName := strings.TrimSpace(stringConfig(c.cfg.AuthConfig["header_name"]))
+		if headerName == "" {
+			if c.cfg.AuthType == restAPIAuthXAPIKey {
+				headerName = "X-API-KEY"
+			} else {
+				return &ConnectorMissingCredentialError{Message: "REST API (api_key_header) requires 'header_name' in auth_config and 'api_key' in credentials"}
+			}
+		}
 		apiKey := stringConfig(c.credentials["api_key"])
+		if apiKey == "" {
+			apiKey = stringConfig(c.credentials["token"])
+		}
 		if apiKey == "" {
 			apiKey = stringConfig(c.cfg.AuthConfig["api_key_value"])
 		}
 		if apiKey == "" {
 			apiKey = stringConfig(c.cfg.AuthConfig["api_key"])
 		}
-		if headerName == "" || apiKey == "" {
-			return &ConnectorMissingCredentialError{Message: "REST API (api_key_header) requires 'header_name' in auth_config and 'api_key' in credentials"}
+		if apiKey == "" {
+			return &ConnectorMissingCredentialError{Message: fmt.Sprintf("REST API (%s) requires 'api_key' in credentials", c.cfg.AuthType)}
 		}
 		c.authHeaders[headerName] = apiKey
 	case restAPIAuthBearer:
@@ -452,6 +529,12 @@ func (c *RestAPIConnector) prepare() error {
 			return &ConnectorMissingCredentialError{Message: "REST API (basic) requires 'username' and 'password'"}
 		}
 		c.basicAuth = &restAPIBasicAuth{username: username, password: password}
+	case restAPIAuthOAuth2:
+		client, err := c.newOAuth2Client()
+		if err != nil {
+			return err
+		}
+		c.oauth2 = client
 	default:
 		return &ConnectorValidationError{Message: fmt.Sprintf("Unsupported auth_type: %s", c.cfg.AuthType)}
 	}
@@ -511,8 +594,19 @@ func (c *RestAPIConnector) ValidateLive(ctx context.Context) error {
 			c.applyCursorPagination(params, cursor)
 		}
 	}
-	_, err := c.fetchPage(ctx, params)
-	return err
+	resp, err := c.fetchPage(ctx, params)
+	if err != nil {
+		return err
+	}
+	if c.cfg.DetailURL != "" {
+		items := restAPIExtractItems(resp, c.cfg.ItemsPath)
+		if len(items) > 0 {
+			if _, err := c.fetchDetailAndMerge(ctx, items[0]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // ValidateConnectorSetting validates REST API settings from an unsaved config.
@@ -547,10 +641,44 @@ func (c *RestAPIConnector) OpenSync(ctx context.Context, request SyncRequest) (S
 	return session, nil
 }
 
-// OpenPrune reports prune as unsupported for sources that cannot enumerate a
-// complete slim snapshot; prune tasks then complete as no-ops.
+// OpenPrune collects the full slim snapshot of source IDs from the listing API
+// when id_field is configured. Sources without id_field return ErrPruneUnsupported.
 func (c *RestAPIConnector) OpenPrune(ctx context.Context, request PruneRequest) (PruneSession, error) {
-	return nil, ErrPruneUnsupported
+	if c.cfg.IDField == "" {
+		return nil, ErrPruneUnsupported
+	}
+	if err := c.prepare(); err != nil {
+		return nil, err
+	}
+
+	it := newRestAPIItemIterator(c)
+	seen := make(map[string]struct{})
+	var documents []SlimDocument
+	for {
+		items, err := it.nextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if items == nil {
+			break
+		}
+		for _, item := range items {
+			rawID := c.getTypedFieldValue(c.cfg.IDField, item)
+			if rawID == nil || strings.TrimSpace(coerceRestAPIToText(rawID)) == "" {
+				continue
+			}
+			_, docID := c.computeItemIDs(item)
+			if _, exists := seen[docID]; exists {
+				continue
+			}
+			seen[docID] = struct{}{}
+			documents = append(documents, SlimDocument{SourceID: docID})
+		}
+	}
+	if !it.finished {
+		return nil, fmt.Errorf("rest api prune aborted: reached max_pages (%d) before exhausting all items", c.cfg.MaxPages)
+	}
+	return &sitemapPruneSession{documents: documents, batchSize: c.cfg.BatchSize}, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -559,10 +687,16 @@ func (c *RestAPIConnector) OpenPrune(ctx context.Context, request PruneRequest) 
 
 // fetchPage fetches a single page with retry, mirroring _fetch_page.
 func (c *RestAPIConnector) fetchPage(ctx context.Context, params map[string]any) (any, error) {
+	return c.executeWithRetry(ctx, func() (any, error) {
+		return c.fetchPageOnce(ctx, params)
+	})
+}
+
+func (c *RestAPIConnector) executeWithRetry(ctx context.Context, attemptFn func() (any, error)) (any, error) {
 	delay := restAPIRetryBaseDelay
 	var lastErr error
 	for attempt := 0; attempt < restAPIRetryTries; attempt++ {
-		response, err := c.fetchPageOnce(ctx, params)
+		response, err := attemptFn()
 		if err == nil {
 			return response, nil
 		}
@@ -595,12 +729,38 @@ func (c *RestAPIConnector) fetchPage(ctx context.Context, params map[string]any)
 	return nil, lastErr
 }
 
-// fetchPageOnce performs one page fetch including the 429 wait loop and manual
-// redirect handling with per-hop SSRF validation and DNS pinning.
+// fetchPageOnce performs one page fetch. With OAuth 2.0 client credentials it
+// attaches a cached access token and, when the API answers 401, fetches a new
+// token and retries the request once.
 func (c *RestAPIConnector) fetchPageOnce(ctx context.Context, params map[string]any) (any, error) {
 	if err := c.prepare(); err != nil {
 		return nil, err
 	}
+	if c.oauth2 == nil {
+		value, _, err := c.sendPage(ctx, params, "")
+		return value, err
+	}
+	token, err := c.oauth2.accessToken(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	value, status, err := c.sendPage(ctx, params, token)
+	if status != http.StatusUnauthorized {
+		return value, err
+	}
+	if token, err = c.oauth2.accessToken(ctx, token); err != nil {
+		return nil, err
+	}
+	value, _, err = c.sendPage(ctx, params, token)
+	return value, err
+}
+
+// sendPage performs one page request including the 429 wait loop and manual
+// redirect handling with per-hop SSRF validation and DNS pinning. It returns
+// the final response status (0 when no response was received) so the caller
+// can react to 401. A non-empty bearerToken is sent as the Authorization
+// header.
+func (c *RestAPIConnector) sendPage(ctx context.Context, params map[string]any, bearerToken string) (any, int, error) {
 	merged := map[string]any{}
 	for k, v := range c.urlParams {
 		merged[k] = v
@@ -613,14 +773,21 @@ func (c *RestAPIConnector) fetchPageOnce(ctx context.Context, params map[string]
 	}
 
 	currentURL, queryParams := c.buildURLWithTemplates(merged)
+	// Resolve redirects against the complete initial URL. Parameters belong to
+	// this request; each Location controls the query for the following hop.
+	if encoded := restAPIEncodeParams(queryParams); encoded != "" {
+		requestURL, err := url.Parse(currentURL)
+		if err != nil {
+			return nil, 0, err
+		}
+		if requestURL.RawQuery != "" {
+			requestURL.RawQuery += "&" + encoded
+		} else {
+			requestURL.RawQuery = encoded
+		}
+		currentURL = requestURL.String()
+	}
 	currentMethod := c.cfg.Method
-	currentHeaders := make(map[string]string, len(c.cfg.Headers)+len(c.authHeaders))
-	for k, v := range c.cfg.Headers {
-		currentHeaders[k] = v
-	}
-	for k, v := range c.authHeaders {
-		currentHeaders[k] = v
-	}
 	currentBody := c.cfg.RequestBody
 	var bodyBytes []byte
 	if currentMethod == http.MethodPost {
@@ -630,37 +797,55 @@ func (c *RestAPIConnector) fetchPageOnce(ctx context.Context, params map[string]
 			var err error
 			bodyBytes, err = json.Marshal(currentBody)
 			if err != nil {
-				return nil, &ConnectorValidationError{Message: "REST API request body is not valid JSON"}
+				return nil, 0, &ConnectorValidationError{Message: "REST API request body is not valid JSON"}
 			}
 		}
 	}
+	return c.doJSONRequest(ctx, currentMethod, currentURL, bodyBytes, bearerToken)
+}
+
+func (c *RestAPIConnector) doJSONRequest(ctx context.Context, method, rawURL string, bodyBytes []byte, bearerToken string) (any, int, error) {
+	currentHeaders := make(map[string]string, len(c.cfg.Headers)+len(c.authHeaders)+1)
+	for k, v := range c.cfg.Headers {
+		currentHeaders[k] = v
+	}
+	for k, v := range c.authHeaders {
+		currentHeaders[k] = v
+	}
+	if bearerToken != "" {
+		// Drop any configured Authorization header, whatever its case, so it
+		// cannot replace the token when the headers are applied.
+		for name := range currentHeaders {
+			if strings.EqualFold(name, "Authorization") {
+				delete(currentHeaders, name)
+			}
+		}
+		currentHeaders["Authorization"] = "Bearer " + bearerToken
+	}
 	currentAuth := c.basicAuth
-	previousNetloc := connectorNetloc(currentURL)
+	previousOrigin := connectorOrigin(rawURL)
+	sensitiveHeaders := make([]string, 0, len(c.authHeaders)+1)
+	for name := range c.authHeaders {
+		sensitiveHeaders = append(sensitiveHeaders, name)
+	}
+	if bearerToken != "" {
+		sensitiveHeaders = append(sensitiveHeaders, "Authorization")
+	}
 
 	resp, err := connectorRequest(ctx, connectorRequestOptions{
-		Method:       currentMethod,
-		RawURL:       currentURL,
-		Body:         bodyBytes,
-		Headers:      currentHeaders,
-		Timeout:      restAPIRequestTimeout,
-		MaxRedirects: restAPIMaxRedirects,
+		Method:           method,
+		RawURL:           rawURL,
+		Body:             bodyBytes,
+		Headers:          currentHeaders,
+		SensitiveHeaders: sensitiveHeaders,
+		Timeout:          restAPIRequestTimeout,
+		MaxRedirects:     restAPIMaxRedirects,
 		Prepare: func(req *http.Request, hop connectorRequestHop) error {
 			if hop.Method == http.MethodPost && req.Header.Get("Content-Type") == "" {
 				req.Header.Set("Content-Type", "application/json")
 			}
 			if currentAuth != nil {
 				req.SetBasicAuth(currentAuth.username, currentAuth.password)
-			}
-			if encoded := restAPIEncodeParams(queryParams); encoded != "" {
-				sep := "?"
-				if strings.Contains(hop.URL, "?") {
-					sep = "&"
-				}
-				fullURL, err := url.Parse(hop.URL + sep + encoded)
-				if err != nil {
-					return err
-				}
-				req.URL = fullURL
 			}
 			return nil
 		},
@@ -679,17 +864,12 @@ func (c *RestAPIConnector) fetchPageOnce(ctx context.Context, params map[string]
 			}
 			return wait, true
 		},
-		NextHop: func(nextURL string, status int, hop connectorRequestHop) connectorRequestHop {
-			nextNetloc := connectorNetloc(nextURL)
-			if nextNetloc != "" && nextNetloc != previousNetloc {
+		NextHop: func(nextURL string, _ int, hop connectorRequestHop) connectorRequestHop {
+			nextOrigin := connectorOrigin(nextURL)
+			if nextOrigin != "" && nextOrigin != previousOrigin {
 				currentAuth = nil
 			}
-			previousNetloc = nextNetloc
-			if status == http.StatusMovedPermanently || status == http.StatusFound || status == http.StatusSeeOther {
-				hop.Method = http.MethodGet
-				hop.Body = nil
-				queryParams = nil
-			}
+			previousOrigin = nextOrigin
 			hop.URL = nextURL
 			return hop
 		},
@@ -697,15 +877,124 @@ func (c *RestAPIConnector) fetchPageOnce(ctx context.Context, params map[string]
 	if err != nil {
 		var unsafe *connectorUnsafeURLError
 		if errors.As(err, &unsafe) {
-			return nil, &ConnectorValidationError{Message: "Unsafe REST API URL: " + unsafe.Err.Error()}
+			return nil, 0, &ConnectorValidationError{Message: "Unsafe REST API URL: " + unsafe.Err.Error()}
 		}
-		return nil, err
+		return nil, 0, err
 	}
 	if resp.StatusCode == http.StatusTooManyRequests {
 		resp.Body.Close()
-		return nil, &RateLimitTriedTooManyTimesError{Message: fmt.Sprintf("REST API rate limited: exceeded '%d' retries (too many requests)", restAPI429MaxWaits)}
+		return nil, resp.StatusCode, &RateLimitTriedTooManyTimesError{Message: fmt.Sprintf("REST API rate limited: exceeded '%d' retries (too many requests)", restAPI429MaxWaits)}
 	}
-	return c.handleResponse(resp)
+	value, err := c.handleResponse(resp)
+	return value, resp.StatusCode, err
+}
+
+// buildDetailURL resolves {field} placeholders in detail_url from a listing item.
+func (c *RestAPIConnector) buildDetailURL(item map[string]any) (string, error) {
+	template := c.cfg.DetailURL
+	matches := restAPIPlaceholderRE.FindAllStringSubmatchIndex(template, -1)
+	if len(matches) == 0 {
+		return template, nil
+	}
+	queryIdx := strings.IndexByte(template, '?')
+	var b strings.Builder
+	last := 0
+	for _, m := range matches {
+		b.WriteString(template[last:m[0]])
+		fieldPath := strings.TrimSpace(template[m[2]:m[3]])
+		rawVal := extractRestAPIField(item, fieldPath)
+		if rawVal == nil {
+			return "", &ConnectorValidationError{Message: fmt.Sprintf("REST API detail_url placeholder {%s} resolved to missing value", fieldPath)}
+		}
+		val := strings.TrimSpace(coerceRestAPIToText(rawVal))
+		if val == "" {
+			return "", &ConnectorValidationError{Message: fmt.Sprintf("REST API detail_url placeholder {%s} resolved to empty value", fieldPath)}
+		}
+		if queryIdx >= 0 && m[0] > queryIdx {
+			b.WriteString(url.QueryEscape(val))
+		} else {
+			b.WriteString(url.PathEscape(val))
+		}
+		last = m[1]
+	}
+	b.WriteString(template[last:])
+	return b.String(), nil
+}
+
+// fetchDetailAndMerge fetches the detail record for a list item and merges it
+// onto a shallow-cloned copy of the listing item.
+func (c *RestAPIConnector) fetchDetailAndMerge(ctx context.Context, item map[string]any) (map[string]any, error) {
+	if c.cfg.DetailURL == "" {
+		return item, nil
+	}
+	detailURL, err := c.buildDetailURL(item)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateRestAPIURLForSSRF(detailURL); err != nil {
+		return nil, err
+	}
+	resp, err := c.executeWithRetry(ctx, func() (any, error) {
+		if c.oauth2 == nil {
+			value, _, err := c.doJSONRequest(ctx, http.MethodGet, detailURL, nil, "")
+			return value, err
+		}
+		token, err := c.oauth2.accessToken(ctx, "")
+		if err != nil {
+			return nil, err
+		}
+		value, status, err := c.doJSONRequest(ctx, http.MethodGet, detailURL, nil, token)
+		if status != http.StatusUnauthorized {
+			return value, err
+		}
+		if token, err = c.oauth2.accessToken(ctx, token); err != nil {
+			return nil, err
+		}
+		value, _, err = c.doJSONRequest(ctx, http.MethodGet, detailURL, nil, token)
+		return value, err
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	detailPayload := resp
+	if c.cfg.DetailResponsePath != "" {
+		matches, err := restAPIJSONPathMatches(resp, c.cfg.DetailResponsePath)
+		if err != nil {
+			return nil, &ConnectorValidationError{Message: fmt.Sprintf("REST API detail_response_path error: %v", err)}
+		}
+		if len(matches) == 0 {
+			return nil, &ConnectorValidationError{Message: "REST API detail_response_path matched no object"}
+		}
+		detailPayload = matches[0]
+	}
+	detailMap, ok := detailPayload.(map[string]any)
+	if !ok {
+		return nil, &ConnectorValidationError{Message: "REST API detail response is not a JSON object"}
+	}
+	return mergeRestAPIItemMaps(item, detailMap), nil
+}
+
+func mergeRestAPIItemMaps(base, overlay map[string]any) map[string]any {
+	out := make(map[string]any, len(base)+len(overlay))
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range overlay {
+		if v == nil {
+			if _, exists := out[k]; exists {
+				continue
+			}
+		}
+		if overlaySub, ok := v.(map[string]any); ok {
+			if baseSub, ok := out[k].(map[string]any); ok {
+				out[k] = mergeRestAPIItemMaps(baseSub, overlaySub)
+				continue
+			}
+		}
+		out[k] = v
+	}
+	return out
 }
 
 func (c *RestAPIConnector) handleResponse(resp *http.Response) (any, error) {
@@ -722,11 +1011,14 @@ func (c *RestAPIConnector) handleResponse(resp *http.Response) (any, error) {
 		return nil, fmt.Errorf("REST API request failed with http %d", status)
 	}
 
-	raw, err := io.ReadAll(resp.Body)
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, restAPIMaxResponseBytes+1))
 	if err != nil {
 		return nil, err
 	}
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
+	if int64(len(raw)) > restAPIMaxResponseBytes {
+		return nil, &ConnectorValidationError{Message: fmt.Sprintf("REST API response exceeds the %d byte limit", restAPIMaxResponseBytes)}
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
 	var value any
 	if err := decoder.Decode(&value); err != nil {
@@ -792,6 +1084,19 @@ func restAPIEncodeParams(params map[string]any) string {
 // hostname. The per-request path re-validates and DNS-pins every hop.
 func validateRestAPIURLForSSRF(rawURL string) error {
 	return validateConnectorURL(rawURL)
+}
+
+// assertRestAPIURLHTTPS rejects a URL that does not use HTTPS. OAuth 2.0
+// client credentials use it for the API URL and token_url.
+func assertRestAPIURLHTTPS(rawURL string) error {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return &ConnectorValidationError{Message: "Invalid REST API URL"}
+	}
+	if err := assertConnectorSchemeHTTPS(parsed); err != nil {
+		return &ConnectorValidationError{Message: "REST API OAuth2 " + err.Error()}
+	}
+	return nil
 }
 
 // assertRestAPIURLSafe mirrors ssrf_guard.assert_url_is_safe: every resolved
@@ -1348,22 +1653,7 @@ func convertRestAPITypedValue(value any, hint string) any {
 }
 
 func restAPIToFloat(value any) (float64, bool) {
-	switch typed := value.(type) {
-	case json.Number:
-		f, err := typed.Float64()
-		return f, err == nil
-	case float64:
-		return typed, true
-	case int:
-		return float64(typed), true
-	case int64:
-		return float64(typed), true
-	case string:
-		f, err := strconv.ParseFloat(strings.TrimSpace(typed), 64)
-		return f, err == nil
-	default:
-		return 0, false
-	}
+	return common.ToFloat(value)
 }
 
 // extractTimestamp mirrors _extract_timestamp.
@@ -1435,19 +1725,34 @@ func restAPITimestampFromFloat(f float64) *time.Time {
 	return &t
 }
 
-// itemToDocument mirrors _item_to_document.
-func (c *RestAPIConnector) itemToDocument(item map[string]any) (SourceDocument, error) {
+func (c *RestAPIConnector) computeItemIDs(item map[string]any) (string, string) {
 	var rawID string
 	if c.cfg.IDField != "" {
 		if v := c.getTypedFieldValue(c.cfg.IDField, item); v != nil {
 			rawID = coerceRestAPIToText(v)
-		} else {
-			rawID = restAPIHash128("rest_api_item:" + restAPIStableText(item))
 		}
-	} else {
+	}
+	if rawID == "" {
 		rawID = restAPIHash128("rest_api_item:" + restAPIStableText(item))
 	}
-	docID := restAPIHash128("rest_api:" + rawID)
+	return rawID, restAPIHash128("rest_api:" + rawID)
+}
+
+func formatRestAPIFieldContent(text, contentFormat string) string {
+	if contentFormat == restAPIContentFormatMarkdown {
+		if strings.Contains(text, "<") && strings.Contains(text, ">") {
+			if converted, err := newMarkdownConverter().ConvertString(text); err == nil {
+				return strings.TrimSpace(converted)
+			}
+		}
+		return strings.TrimSpace(text)
+	}
+	return restAPIStripHTML(text)
+}
+
+// itemToDocument mirrors _item_to_document.
+func (c *RestAPIConnector) itemToDocument(item map[string]any) (SourceDocument, error) {
+	rawID, docID := c.computeItemIDs(item)
 
 	var contentText string
 	if c.cfg.ContentTemplate != "" {
@@ -1456,12 +1761,16 @@ func (c *RestAPIConnector) itemToDocument(item map[string]any) (SourceDocument, 
 		parts := []string{}
 		for _, field := range c.cfg.ContentFields {
 			if v := c.getTypedFieldValue(field, item); v != nil {
-				if text := restAPIStripHTML(coerceRestAPIToText(v)); text != "" {
+				if text := formatRestAPIFieldContent(coerceRestAPIToText(v), c.cfg.ContentFormat); text != "" {
 					parts = append(parts, text)
 				}
 			}
 		}
-		contentText = strings.Join(parts, "\n")
+		sep := "\n"
+		if c.cfg.ContentFormat == restAPIContentFormatMarkdown {
+			sep = "\n\n"
+		}
+		contentText = strings.Join(parts, sep)
 	}
 	blob := []byte(contentText)
 
@@ -1481,25 +1790,37 @@ func (c *RestAPIConnector) itemToDocument(item map[string]any) (SourceDocument, 
 		updatedAt = &now
 	}
 
-	sem := rawID
-	if len(c.cfg.ContentFields) > 0 {
-		sem = restAPIValueText(extractRestAPIField(item, c.cfg.ContentFields[0]))
+	sem := ""
+	if c.cfg.TitleField != "" {
+		if v := extractRestAPIField(item, c.cfg.TitleField); v != nil {
+			sem = restAPIStripHTML(restAPIValueText(v))
+		}
 	}
-	sem = restAPIStripHTML(sem)
+	if strings.TrimSpace(sem) == "" {
+		if len(c.cfg.ContentFields) > 0 {
+			sem = restAPIStripHTML(restAPIValueText(extractRestAPIField(item, c.cfg.ContentFields[0])))
+		}
+		if strings.TrimSpace(sem) == "" {
+			sem = restAPIStripHTML(rawID)
+		}
+	}
 	sem = strings.ReplaceAll(sem, "\n", " ")
 	sem = strings.ReplaceAll(sem, "\r", " ")
 	sem = strings.TrimSpace(sem)
-	if len(sem) > 100 {
-		sem = sem[:100]
-	}
+	sem = truncateRunes(sem, 100)
 	if sem == "" {
 		sem = docID
+	}
+
+	ext := ".txt"
+	if c.cfg.ContentFormat == restAPIContentFormatMarkdown {
+		ext = ".md"
 	}
 
 	return SourceDocument{
 		SourceID:           docID,
 		SemanticIdentifier: sem,
-		Extension:          ".txt",
+		Extension:          ext,
 		Blob:               blob,
 		UpdatedAt:          *updatedAt,
 		SizeBytes:          int64(len(blob)),
@@ -1519,18 +1840,29 @@ func (c *RestAPIConnector) renderContentTemplate(item map[string]any) string {
 		}
 		seen[field] = true
 		if v := c.getTypedFieldValue(field, item); v != nil {
-			values[restAPIFieldToTemplateName(field)] = coerceRestAPIToText(v)
+			raw := coerceRestAPIToText(v)
+			if c.cfg.ContentFormat == restAPIContentFormatMarkdown {
+				raw = formatRestAPIFieldContent(raw, c.cfg.ContentFormat)
+			}
+			values[restAPIFieldToTemplateName(field)] = raw
 		}
 	}
 	rendered, ok := renderRestAPITemplateSafeMap(c.cfg.ContentTemplate, values)
 	if !ok {
 		parts := []string{}
 		for _, field := range c.cfg.ContentFields {
-			if p := coerceRestAPIToText(c.getTypedFieldValue(field, item)); p != "" {
+			if p := formatRestAPIFieldContent(coerceRestAPIToText(c.getTypedFieldValue(field, item)), c.cfg.ContentFormat); p != "" {
 				parts = append(parts, p)
 			}
 		}
-		rendered = strings.Join(parts, "\n")
+		sep := "\n"
+		if c.cfg.ContentFormat == restAPIContentFormatMarkdown {
+			sep = "\n\n"
+		}
+		return strings.TrimSpace(strings.Join(parts, sep))
+	}
+	if c.cfg.ContentFormat == restAPIContentFormatMarkdown {
+		return strings.TrimSpace(rendered)
 	}
 	return restAPIStripHTML(rendered)
 }
@@ -1991,6 +2323,80 @@ func restAPISyncCheckpoint(position *restAPISyncCursor, doc SourceDocument) *Syn
 	}
 }
 
+func (s *restAPISyncSession) itemsToDocuments(ctx context.Context, items []map[string]any) ([]SourceDocument, error) {
+	candidates := make([]SourceDocument, 0, len(items))
+	if s.connector.cfg.DetailURL == "" {
+		for _, item := range items {
+			doc, err := s.connector.itemToDocument(item)
+			if err != nil {
+				continue
+			}
+			if !s.fromBeginning && s.windowStart != nil {
+				if !restAPIDocInTimeWindow(doc.UpdatedAt, *s.windowStart, s.windowEnd) {
+					continue
+				}
+			}
+			candidates = append(candidates, doc)
+		}
+		return s.filterResumedDocuments(candidates)
+	}
+
+	preResumeByID := s.resumeSourceID != "" && s.connector.cfg.IDField != ""
+	if preResumeByID {
+		if s.resumePosition == nil || !restAPISyncCursorPositionEqual(s.iterator.currentPagePosition(), s.resumePosition) {
+			return nil, fmt.Errorf("rest api sync resume page no longer matches checkpoint: %w", ErrSyncResumeInvalid)
+		}
+	}
+
+	for _, item := range items {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if preResumeByID && s.resumeSourceID != "" {
+			_, preDocID := s.connector.computeItemIDs(item)
+			if preDocID == s.resumeSourceID {
+				s.resumePosition = nil
+				s.resumeSourceID = ""
+			}
+			continue
+		}
+		if !s.fromBeginning && s.windowStart != nil {
+			if listTS := s.connector.extractTimestamp(item); listTS != nil && !restAPIDocInTimeWindow(*listTS, *s.windowStart, s.windowEnd) {
+				continue
+			}
+		}
+
+		merged, err := s.connector.fetchDetailAndMerge(ctx, item)
+		if err != nil {
+			var (
+				credErr *ConnectorMissingCredentialError
+				rateErr *RateLimitTriedTooManyTimesError
+			)
+			if ctx.Err() != nil || errors.As(err, &credErr) || errors.As(err, &rateErr) {
+				return nil, err
+			}
+			common.Warn("rest_api: skipping item after detail fetch failed", zap.Error(err))
+			continue
+		}
+
+		doc, err := s.connector.itemToDocument(merged)
+		if err != nil {
+			continue
+		}
+		if !s.fromBeginning && s.windowStart != nil {
+			if !restAPIDocInTimeWindow(doc.UpdatedAt, *s.windowStart, s.windowEnd) {
+				continue
+			}
+		}
+		candidates = append(candidates, doc)
+	}
+
+	if preResumeByID && s.resumeSourceID != "" {
+		return nil, fmt.Errorf("rest api resume anchor %q was not found on the checkpoint page: %w", s.resumeSourceID, ErrSyncResumeInvalid)
+	}
+	return s.filterResumedDocuments(candidates)
+}
+
 // NextBatch returns the next batch of source documents. The batch checkpoint
 // points back to the page of its last document, so a retried task re-fetches
 // that page and skips through the saved source anchor.
@@ -2003,21 +2409,7 @@ func (s *restAPISyncSession) NextBatch(ctx context.Context) (SyncBatch, error) {
 		if items == nil {
 			break
 		}
-		candidates := make([]SourceDocument, 0, len(items))
-		for _, item := range items {
-			doc, err := s.connector.itemToDocument(item)
-			if err != nil {
-				// Items that fail conversion are skipped with a warning.
-				continue
-			}
-			if !s.fromBeginning && s.windowStart != nil {
-				if !restAPIDocInTimeWindow(doc.UpdatedAt, *s.windowStart, s.windowEnd) {
-					continue
-				}
-			}
-			candidates = append(candidates, doc)
-		}
-		candidates, err = s.filterResumedDocuments(candidates)
+		candidates, err := s.itemsToDocuments(ctx, items)
 		if err != nil {
 			return SyncBatch{}, err
 		}

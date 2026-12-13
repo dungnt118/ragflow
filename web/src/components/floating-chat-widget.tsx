@@ -15,15 +15,40 @@
  */
 
 import CopyToClipboard from '@/components/copy-to-clipboard';
+import FeedbackDialog from '@/components/feedback-dialog';
+import { FeedbackSummaryBadge } from '@/components/feedback-summary-badge';
 import PdfSheet from '@/components/pdf-drawer';
 import { useClickDrawer } from '@/components/pdf-drawer/hooks';
+import { Modal } from '@/components/ui/modal/modal';
+import { Spin } from '@/components/ui/spin';
 import { MessageType, SharedFrom } from '@/constants/chat';
 import { useFetchExternalAgentInputs } from '@/hooks/use-agent-request';
-import { useFetchExternalChatInfo } from '@/hooks/use-chat-request';
+import {
+  useFeedback,
+  useFetchExternalChatInfo,
+} from '@/hooks/use-chat-request';
+import { IMessage } from '@/interfaces/database/chat';
+import {
+  IFeedbackDetail,
+  IFeedbackRequestBody,
+} from '@/interfaces/request/chat';
+import { cn } from '@/lib/utils';
 import i18n, { changeLanguageAsync } from '@/locales/config';
+import DebugContent from '@/pages/agent/debug-content';
+import { buildBeginInputListFromObject } from '@/pages/agent/form/begin-form/utils';
+import { useAwaitComponentData } from '@/pages/agent/hooks/use-chat-logic';
 import { useSendNextSharedMessage } from '@/pages/agent/hooks/use-send-shared-message';
 import { removeThinkSection } from '@/utils/chat';
-import { MessageCircle, Minimize2, Send, X } from 'lucide-react';
+import isEmpty from 'lodash/isEmpty';
+import {
+  MessageCircle,
+  Minimize2,
+  Send,
+  Star,
+  ThumbsDown,
+  ThumbsUp,
+  X,
+} from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -31,6 +56,7 @@ import {
   useSendSharedMessage,
 } from '../pages/next-chats/hooks/use-send-shared-message';
 import FloatingChatWidgetMarkdown from './floating-chat-widget-markdown';
+import { WidgetManualMcpAuthButton } from './widget-manual-mcp-auth-button';
 
 /**
  * Normalizes a hex color input and falls back to a safe default when invalid.
@@ -105,10 +131,295 @@ const normalizeWidgetFooterLink = (value: string | null) => {
  */
 const PROLOGUE_MESSAGE_ID = 'prologue';
 
+interface SharedWidgetStyleProps {
+  conversationId: string;
+  locale: string | null;
+  mode: string;
+  isMuted: boolean;
+  widgetAccentColor: string;
+}
+
+const useWidgetNotificationSounds = (isMuted: boolean) => {
+  const playNotificationSound = useCallback(() => {
+    if (isMuted) {
+      return;
+    }
+    try {
+      const audioContext = new (
+        window.AudioContext || (window as any).webkitAudioContext
+      )();
+      const oscillator = audioContext.createOscillator();
+      const gainNode = audioContext.createGain();
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+      oscillator.frequency.value = 800;
+      oscillator.type = 'sine';
+      gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+      gainNode.gain.exponentialRampToValueAtTime(
+        0.01,
+        audioContext.currentTime + 0.3,
+      );
+      oscillator.start(audioContext.currentTime);
+      oscillator.stop(audioContext.currentTime + 0.3);
+    } catch (error) {
+      console.warn(error);
+    }
+  }, [isMuted]);
+
+  const playResponseSound = useCallback(() => {
+    if (isMuted) {
+      return;
+    }
+    try {
+      const audioContext = new (
+        window.AudioContext || (window as any).webkitAudioContext
+      )();
+      const oscillator = audioContext.createOscillator();
+      const gainNode = audioContext.createGain();
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+      oscillator.frequency.value = 600;
+      oscillator.type = 'sine';
+      gainNode.gain.setValueAtTime(0.2, audioContext.currentTime);
+      gainNode.gain.exponentialRampToValueAtTime(
+        0.01,
+        audioContext.currentTime + 0.2,
+      );
+      oscillator.start(audioContext.currentTime);
+      oscillator.stop(audioContext.currentTime + 0.2);
+    } catch (error) {
+      console.warn(error);
+    }
+  }, [isMuted]);
+
+  return { playNotificationSound, playResponseSound };
+};
+
 /**
- * Renders the embeddable floating chat widget and applies URL-driven widget settings.
+ * How long a streaming answer may go without a content update before the
+ * typing indicator reappears (the canvas is working between components,
+ * e.g. the LLM thinking after a Message component emitted its template).
  */
-const FloatingChatWidget = () => {
+const StreamStallTimeoutMs = 1000;
+
+/**
+ * The chatbot flow has no form-submit path (only agent canvases pause on
+ * "Await response" nodes), so the await hook gets a noop there.
+ */
+const noopSendFormMessage = () => {};
+
+interface AwaitInteractionProps {
+  message: IMessage;
+  isActive: boolean;
+  sendLoading: boolean;
+  buildInputList: ReturnType<typeof useAwaitComponentData>['buildInputList'];
+  handleOk: ReturnType<typeof useAwaitComponentData>['handleOk'];
+}
+
+/**
+ * Renders the agent's "Await response" (UserFillUp) interaction, mirroring
+ * web/src/pages/agent/share: the active (latest) await message shows the
+ * input form; resolved ones keep the tips as conversation history.
+ */
+const AwaitInteraction = ({
+  message,
+  isActive,
+  sendLoading,
+  buildInputList,
+  handleOk,
+}: AwaitInteractionProps) => {
+  const { t } = useTranslation();
+
+  if (isActive) {
+    return (
+      <DebugContent
+        className="[&_input]:text-inherit [&_textarea]:text-inherit"
+        parameters={buildInputList(message)}
+        message={message}
+        ok={handleOk(message)}
+        isNext={false}
+        loading={sendLoading}
+        btnText={t('common.submit')}
+      />
+    );
+  }
+
+  if (message?.data?.tips) {
+    return (
+      <p className="text-sm leading-relaxed whitespace-pre-wrap">
+        {message.data.tips}
+      </p>
+    );
+  }
+
+  return null;
+};
+
+/**
+ * Isolated launcher iframe (mode=master / mode=button). Never mounts chat
+ * hooks, /inputs queries, or the postMessage auth bridge so it cannot race
+ * with the chat window iframe (#chat-win).
+ */
+const FloatingWidgetLauncher = ({
+  conversationId,
+  locale,
+  mode,
+  isMuted,
+  widgetAccentColor,
+}: SharedWidgetStyleProps) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const { playNotificationSound } = useWidgetNotificationSounds(isMuted);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setIsLoaded(true);
+      window.parent.postMessage({ type: 'WIDGET_READY' }, '*');
+    }, 50);
+
+    if (locale && i18n.language !== locale) {
+      changeLanguageAsync(locale, { persist: false });
+    }
+
+    return () => clearTimeout(timer);
+  }, [locale]);
+
+  useEffect(() => {
+    if (mode === 'master') {
+      const isInIframe = window.self !== window.top;
+
+      if (isInIframe) {
+        window.parent.postMessage(
+          {
+            type: 'CREATE_CHAT_WINDOW',
+            src: window.location.href.replace('mode=master', 'mode=window'),
+          },
+          '*',
+        );
+      } else if (!document.getElementById('chat-win')) {
+        const i = document.createElement('iframe');
+        i.id = 'chat-win';
+        i.src = window.location.href.replace('mode=master', 'mode=window');
+        i.style.cssText =
+          'position:fixed;bottom:104px;right:12px;width:min(380px,calc(100vw - 24px));max-width:380px;height:min(500px,calc(100vh - 120px));border:none;background:transparent;z-index:9998;display:none';
+        i.frameBorder = '0';
+        i.allow = 'microphone;camera';
+        document.body.appendChild(i);
+      }
+    }
+
+    const handleMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'TOGGLE_CHAT' && mode === 'master') {
+        const chatWindow = document.getElementById(
+          'chat-win',
+        ) as HTMLIFrameElement;
+        if (chatWindow) {
+          chatWindow.style.display = e.data.isOpen ? 'block' : 'none';
+        }
+      } else if (
+        e.data?.type === 'WIDGET_UNREAD_COUNT' &&
+        typeof e.data.count === 'number'
+      ) {
+        setUnreadCount(Math.max(0, e.data.count));
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [mode]);
+
+  const handleLauncherToggle = useCallback(() => {
+    const newIsOpen = !isOpen;
+    setIsOpen(newIsOpen);
+    if (newIsOpen) {
+      playNotificationSound();
+    }
+    if (mode === 'master') {
+      const target = window.self !== window.top ? window.parent : window;
+      target.postMessage({ type: 'TOGGLE_CHAT', isOpen: newIsOpen }, '*');
+    } else {
+      window.parent.postMessage(
+        { type: 'TOGGLE_CHAT', isOpen: newIsOpen },
+        '*',
+      );
+    }
+  }, [isOpen, mode, playNotificationSound]);
+
+  if (!conversationId) {
+    return (
+      <div className="fixed bottom-5 right-5 z-50">
+        <div className="bg-red-500 text-white p-4 rounded-lg shadow-lg">
+          Error: No conversation ID provided
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`fixed bottom-6 right-6 z-50 transition-opacity duration-300 ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
+    >
+      <button
+        type="button"
+        onClick={handleLauncherToggle}
+        className={`w-14 h-14 text-white rounded-full transition-all duration-300 flex items-center justify-center group ${
+          isOpen ? 'scale-95' : 'scale-100 hover:scale-105'
+        }`}
+        style={{ backgroundColor: widgetAccentColor }}
+      >
+        <div
+          className={`transition-transform duration-300 ${isOpen ? 'rotate-45' : 'rotate-0'}`}
+        >
+          {isOpen ? <X size={24} /> : <MessageCircle size={24} />}
+        </div>
+      </button>
+
+      {!isOpen && unreadCount > 0 && (
+        <div className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center animate-pulse">
+          {unreadCount > 9 ? '9+' : unreadCount}
+        </div>
+      )}
+    </div>
+  );
+};
+
+interface ChatWindowProps extends SharedWidgetStyleProps {
+  from: SharedFrom;
+  enableStreaming: boolean;
+  widgetTitle?: string;
+  widgetSubtitle?: string;
+  widgetFooter?: string;
+  widgetFooterLink?: string;
+  widgetAccentColorStrong: string;
+  widgetBackgroundColor: string;
+  widgetTextColor: string;
+  widgetHeaderTextColor: string;
+  widgetFooterTextColor: string;
+}
+
+/**
+ * Renders the active chat window (mode=window / mode=full) with optional RAM-only
+ * dynamic MCP postMessage auth bridge when embedded for an Agent.
+ */
+const FloatingWidgetChatWindow = ({
+  conversationId,
+  locale,
+  from,
+  mode,
+  enableStreaming,
+  isMuted,
+  widgetTitle,
+  widgetSubtitle,
+  widgetFooter,
+  widgetFooterLink,
+  widgetAccentColor,
+  widgetAccentColorStrong,
+  widgetBackgroundColor,
+  widgetTextColor,
+  widgetHeaderTextColor,
+  widgetFooterTextColor,
+}: ChatWindowProps) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
@@ -118,50 +429,19 @@ const FloatingChatWidget = () => {
   const [isLoaded, setIsLoaded] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const {
-    sharedId: conversationId,
-    locale,
-    from,
-  } = useGetSharedChatSearchParams();
-
   const isFromAgent = from === SharedFrom.Agent;
+  const { playNotificationSound, playResponseSound } =
+    useWidgetNotificationSounds(isMuted);
 
-  // Check if we're in button-only mode or window-only mode
-  const urlParams = new URLSearchParams(window.location.search);
-  const mode = urlParams.get('mode') || 'full'; // 'button', 'window', or 'full'
-  const enableStreaming = urlParams.get('streaming') === 'true'; // Only enable if explicitly set to true
-  const isMuted = urlParams.get('muted') === 'true';
-  const widgetTitle = urlParams.get('widget_title')?.trim();
-  const widgetSubtitle = urlParams.get('widget_subtitle')?.trim();
-  const widgetFooter = urlParams.get('widget_footer')?.trim();
-  const widgetFooterLink = normalizeWidgetFooterLink(
-    urlParams.get('widget_footer_link'),
-  );
-  const widgetAccentColor = normalizeHexColor(
-    urlParams.get('widget_accent_color'),
-    '#2563eb',
-  );
-  const widgetAccentColorStrong = darkenHexColor(widgetAccentColor);
-  const widgetBackgroundColor = normalizeHexColor(
-    urlParams.get('widget_background_color'),
-    '#ffffff',
-  );
-  const widgetTextColor = normalizeHexColor(
-    urlParams.get('widget_text_color'),
-    '#111827',
-  );
-  const widgetHeaderTextColor = normalizeHexColor(
-    urlParams.get('widget_header_text_color'),
-    '#ffffff',
-  );
-  const widgetFooterTextColor = normalizeHexColor(
-    urlParams.get('widget_footer_text_color'),
-    '#111827',
-  );
+  const handleBridgeClearAuth = useCallback(() => {
+    setDisplayMessages([]);
+    setInputValue('');
+    setLastResponseId(null);
+  }, []);
 
-  const hookResult = (
-    isFromAgent ? useSendNextSharedMessage : useSendSharedMessage
-  )(() => {});
+  const hookResult = isFromAgent
+    ? useSendNextSharedMessage(() => {}, handleBridgeClearAuth)
+    : useSendSharedMessage();
   const {
     handlePressEnter,
     handleInputChange,
@@ -173,12 +453,61 @@ const FloatingChatWidget = () => {
   const findReferenceByMessageId = (hookResult as any).findReferenceByMessageId;
   // Only the agent flow exposes these. The chat flow receives its prologue
   // through the completions handshake instead, so both stay optional here.
-  const { addNewestOneAnswer, isTaskMode } = hookResult as Partial<
+  const {
+    addNewestOneAnswer,
+    isTaskMode,
+    hasDynamicAuth,
+    setManualAuth,
+    clearManualAuth,
+    showManualAuthControl,
+    sendFormMessage,
+    inputsData,
+    ok: submitBeginParams,
+  } = hookResult as Partial<
     Pick<
       ReturnType<typeof useSendNextSharedMessage>,
-      'addNewestOneAnswer' | 'isTaskMode'
+      | 'addNewestOneAnswer'
+      | 'isTaskMode'
+      | 'hasDynamicAuth'
+      | 'setManualAuth'
+      | 'clearManualAuth'
+      | 'showManualAuthControl'
+      | 'sendFormMessage'
+      | 'inputsData'
+      | 'ok'
     >
   >;
+
+  // An agent canvas pausing on an "Await response" node surfaces its form
+  // spec on the latest assistant message's `data.inputs`; isWaiting stays
+  // true until the user submits it (sendFormMessage resumes the run).
+  const { buildInputList, handleOk, isWaiting } = useAwaitComponentData({
+    derivedMessages: derivedMessages ?? [],
+    sendFormMessage: sendFormMessage ?? noopSendFormMessage,
+  });
+  const hasAwaitInputs = useCallback(
+    (message: IMessage) => buildInputList(message).length > 0,
+    [buildInputList],
+  );
+
+  // An agent's Begin component inputs reach the completions endpoint only
+  // after `ok` stores them in the send hook, so collect them up front the
+  // same way pages/agent/share does: a forced parameter dialog shown while
+  // the inputs are known but not yet submitted. Only the modes rendering
+  // the chat UI show it — in button/master mode the sibling window-mode
+  // iframe runs its own copy.
+  const beginInputs = inputsData?.inputs;
+  const hasBeginInputs = isFromAgent && !isEmpty(beginInputs);
+  const canShowBeginDialog = mode === 'window' || (mode === 'full' && isOpen);
+  const [beginParamsSubmitted, setBeginParamsSubmitted] = useState(false);
+
+  const handleSubmitBeginParams = useCallback(
+    (params: any[]) => {
+      submitBeginParams?.(params);
+      setBeginParamsSubmitted(true);
+    },
+    [submitBeginParams],
+  );
 
   // Sync our local input with the hook's value when needed
   useEffect(() => {
@@ -187,9 +516,217 @@ const FloatingChatWidget = () => {
     }
   }, [hookValue, inputValue]);
 
-  const { data } = (
+  const { data, loading: infoLoading } = (
     isFromAgent ? useFetchExternalAgentInputs : useFetchExternalChatInfo
   )();
+
+  const feedbackConfig = data?.feedback_config;
+  const isFeedbackEnabled =
+    feedbackConfig?.enabled !== undefined
+      ? Boolean(feedbackConfig.enabled)
+      : true;
+  const isMultiCriteria =
+    feedbackConfig?.mode === 'multi_criteria' &&
+    Array.isArray(feedbackConfig?.criteria) &&
+    feedbackConfig.criteria.length > 0;
+
+  const setDerivedMessages = (hookResult as any).setDerivedMessages as
+    | React.Dispatch<React.SetStateAction<any[]>>
+    | undefined;
+  const streamSessionId = (hookResult as any).streamSessionId as
+    | string
+    | undefined;
+  const requestedSessionId = (hookResult as any).requestedSessionId as
+    | string
+    | undefined;
+
+  const activeSessionId =
+    streamSessionId ||
+    requestedSessionId ||
+    derivedMessages?.find((m: any) => m.session_id || m.conversationId)
+      ?.session_id ||
+    derivedMessages?.find((m: any) => m.session_id || m.conversationId)
+      ?.conversationId ||
+    '';
+
+  const { feedback: submitFeedback, loading: feedbackLoading } = useFeedback({
+    sessionId: activeSessionId,
+    isShared: true,
+    isAgent: isFromAgent,
+    targetId: conversationId || '',
+    channel: 'widget',
+  });
+
+  const [activeFeedbackMsg, setActiveFeedbackMsg] = useState<{
+    id: string;
+    thumbup?: boolean;
+    feedback?: string;
+    feedback_detail?: IFeedbackDetail;
+  } | null>(null);
+
+  const applyWidgetFeedbackPatch = useCallback(
+    (
+      msgId: string,
+      patch: {
+        thumbup?: boolean;
+        feedback?: string;
+        feedback_detail?: IFeedbackDetail;
+      },
+    ) => {
+      setDerivedMessages?.((prev) =>
+        Array.isArray(prev)
+          ? prev.map((m) => (m.id === msgId ? { ...m, ...patch } : m))
+          : prev,
+      );
+      setDisplayMessages((prev) =>
+        Array.isArray(prev)
+          ? prev.map((m) => (m.id === msgId ? { ...m, ...patch } : m))
+          : prev,
+      );
+    },
+    [setDerivedMessages],
+  );
+
+  const handleWidgetFeedbackSubmit = useCallback(
+    async (params: IFeedbackRequestBody) => {
+      const targetMsgId = params.messageId || activeFeedbackMsg?.id;
+      if (!targetMsgId) return;
+      const ret = await submitFeedback({
+        ...params,
+        messageId: targetMsgId,
+        channel: 'widget',
+      });
+      const code = typeof ret === 'number' ? ret : ret?.code;
+      if (code === 0) {
+        const serverDetail =
+          typeof ret === 'object' ? ret?.data?.feedback_detail : undefined;
+        applyWidgetFeedbackPatch(targetMsgId, {
+          thumbup:
+            typeof ret === 'object' && ret?.data?.thumbup !== undefined
+              ? Boolean(ret.data.thumbup)
+              : params.thumbup,
+          feedback: params.feedback,
+          feedback_detail:
+            serverDetail ||
+            (params.csat_score !== undefined || params.criteria !== undefined
+              ? {
+                  csat_score: params.csat_score,
+                  criteria: params.criteria,
+                  comment: params.feedback,
+                  channel: 'widget',
+                }
+              : undefined),
+        });
+        setActiveFeedbackMsg(null);
+      }
+    },
+    [activeFeedbackMsg?.id, applyWidgetFeedbackPatch, submitFeedback],
+  );
+
+  const renderMessageToolbar = (message: any, index: number) => {
+    const canRate =
+      isFeedbackEnabled &&
+      index > 0 &&
+      Boolean(message.id) &&
+      message.id !== PROLOGUE_MESSAGE_ID;
+
+    return (
+      <div className="space-y-1">
+        <div className="flex items-center justify-end gap-1" role="toolbar">
+          <CopyToClipboard
+            text={removeThinkSection(message.content)}
+            className="border-0"
+            size="icon-xs"
+          />
+          {canRate &&
+            (isMultiCriteria ? (
+              <button
+                type="button"
+                onClick={() =>
+                  setActiveFeedbackMsg({
+                    id: message.id,
+                    thumbup: message.thumbup,
+                    feedback: message.feedback,
+                    feedback_detail: message.feedback_detail,
+                  })
+                }
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors',
+                  message.thumbup === true
+                    ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-600'
+                    : message.thumbup === false
+                      ? 'border-rose-500/50 bg-rose-500/15 text-rose-600'
+                      : 'border-gray-300 text-gray-600 hover:border-gray-400',
+                )}
+              >
+                <Star
+                  className={cn(
+                    'size-3',
+                    message.feedback_detail?.csat_score
+                      ? 'fill-amber-400 text-amber-400'
+                      : '',
+                  )}
+                />
+                <span>
+                  {message.feedback_detail?.csat_score
+                    ? `${message.feedback_detail.csat_score}/5`
+                    : 'Đánh giá'}
+                </span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  title="Hài lòng"
+                  onClick={() =>
+                    handleWidgetFeedbackSubmit({
+                      messageId: message.id,
+                      thumbup: true,
+                    })
+                  }
+                  className={cn(
+                    'rounded p-1 transition-colors',
+                    message.thumbup === true
+                      ? 'bg-emerald-500/15 text-emerald-600'
+                      : 'text-gray-500 hover:bg-gray-200/60',
+                  )}
+                >
+                  <ThumbsUp className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  title="Chưa hài lòng"
+                  onClick={() =>
+                    setActiveFeedbackMsg({
+                      id: message.id,
+                      thumbup: false,
+                      feedback: message.feedback,
+                      feedback_detail: message.feedback_detail,
+                    })
+                  }
+                  className={cn(
+                    'rounded p-1 transition-colors',
+                    message.thumbup === false
+                      ? 'bg-rose-500/15 text-rose-600'
+                      : 'text-gray-500 hover:bg-gray-200/60',
+                  )}
+                >
+                  <ThumbsDown className="size-3.5" />
+                </button>
+              </>
+            ))}
+        </div>
+        {index > 0 && (
+          <FeedbackSummaryBadge
+            thumbup={message.thumbup}
+            feedback={message.feedback}
+            feedbackDetail={message.feedback_detail}
+            feedbackConfig={feedbackConfig}
+          />
+        )}
+      </div>
+    );
+  };
 
   // Seed the agent's opening statement. The agent send hook derives the
   // prologue from the agent canvas graph store, which is never populated on
@@ -241,10 +778,15 @@ const FloatingChatWidget = () => {
       </div>
     );
   };
+  const widgetFormControlStyle = {
+    color: widgetTextColor,
+    '--bg-input': `color-mix(in srgb, ${widgetTextColor} 5%, transparent)`,
+    '--border-button': `color-mix(in srgb, ${widgetTextColor} 20%, transparent)`,
+  } as React.CSSProperties;
   const bodyContainerStyle: React.CSSProperties = {
+    ...widgetFormControlStyle,
     borderRadius: '0 0 16px 16px',
     backgroundColor: widgetBackgroundColor,
-    color: widgetTextColor,
   };
   const inputStyle: React.CSSProperties = {
     minHeight: '44px',
@@ -260,73 +802,6 @@ const FloatingChatWidget = () => {
   useEffect(() => {
     // Drawer state management
   }, [visible, documentId, selectedChunk]);
-
-  // Play sound when opening
-  const playNotificationSound = useCallback(() => {
-    if (isMuted) {
-      return;
-    }
-
-    try {
-      const audioContext = new (
-        window.AudioContext || (window as any).webkitAudioContext
-      )();
-      const oscillator = audioContext.createOscillator();
-      const gainNode = audioContext.createGain();
-
-      oscillator.connect(gainNode);
-      gainNode.connect(audioContext.destination);
-
-      oscillator.frequency.value = 800;
-      oscillator.type = 'sine';
-
-      gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
-      gainNode.gain.exponentialRampToValueAtTime(
-        0.01,
-        audioContext.currentTime + 0.3,
-      );
-
-      oscillator.start(audioContext.currentTime);
-      oscillator.stop(audioContext.currentTime + 0.3);
-    } catch (error) {
-      console.warn(error);
-      // Silent fail if audio not supported
-    }
-  }, [isMuted]);
-
-  // Play sound for AI responses (Intercom-style)
-  const playResponseSound = useCallback(() => {
-    if (isMuted) {
-      return;
-    }
-
-    try {
-      const audioContext = new (
-        window.AudioContext || (window as any).webkitAudioContext
-      )();
-      const oscillator = audioContext.createOscillator();
-      const gainNode = audioContext.createGain();
-
-      oscillator.connect(gainNode);
-      gainNode.connect(audioContext.destination);
-
-      oscillator.frequency.value = 600;
-      oscillator.type = 'sine';
-
-      gainNode.gain.setValueAtTime(0.2, audioContext.currentTime);
-      gainNode.gain.exponentialRampToValueAtTime(
-        0.01,
-        audioContext.currentTime + 0.2,
-      );
-
-      oscillator.start(audioContext.currentTime);
-      oscillator.stop(audioContext.currentTime + 0.2);
-    } catch (error) {
-      console.warn(error);
-
-      // Silent fail if audio not supported
-    }
-  }, [isMuted]);
 
   // Set loaded state and locale
   useEffect(() => {
@@ -381,51 +856,23 @@ const FloatingChatWidget = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [displayMessages]);
 
-  // Render different content based on mode
-  // Master mode - handles everything and creates second iframe dynamically
+  // Emit unread count from the window iframe so the isolated launcher can update its badge.
   useEffect(() => {
-    if (mode !== 'master') return;
-
-    const isInIframe = window.self !== window.top;
-
-    if (isInIframe) {
-      // Embedded: tell parent to create chat window iframe
+    if (mode !== 'window' || !window.parent || window.parent === window) {
+      return;
+    }
+    try {
       window.parent.postMessage(
         {
-          type: 'CREATE_CHAT_WINDOW',
-          src: window.location.href.replace('mode=master', 'mode=window'),
+          type: 'WIDGET_UNREAD_COUNT',
+          count: displayMessages.length,
         },
         '*',
       );
-    } else {
-      // Standalone: create chat window iframe ourselves
-      if (!document.getElementById('chat-win')) {
-        const i = document.createElement('iframe');
-        i.id = 'chat-win';
-        i.src = window.location.href.replace('mode=master', 'mode=window');
-        i.style.cssText =
-          'position:fixed;bottom:104px;right:24px;width:380px;height:500px;border:none;background:transparent;z-index:9998;display:none';
-        i.frameBorder = '0';
-        i.allow = 'microphone;camera';
-        document.body.appendChild(i);
-      }
+    } catch {
+      // Ignore postMessage failure in detached frames.
     }
-
-    // Listen for toggle messages to show/hide the chat window iframe
-    const handleToggle = (e: MessageEvent) => {
-      if (e.data.type === 'TOGGLE_CHAT') {
-        const chatWindow = document.getElementById(
-          'chat-win',
-        ) as HTMLIFrameElement;
-        if (chatWindow) {
-          chatWindow.style.display = e.data.isOpen ? 'block' : 'none';
-        }
-      }
-    };
-
-    window.addEventListener('message', handleToggle);
-    return () => window.removeEventListener('message', handleToggle);
-  }, [mode]);
+  }, [displayMessages.length, mode]);
 
   // Play sound only when AI response is complete (not streaming chunks)
   useEffect(() => {
@@ -443,38 +890,74 @@ const FloatingChatWidget = () => {
   }, [derivedMessages, sendLoading, lastResponseId, playResponseSound]);
 
   const toggleChat = useCallback(() => {
-    if (mode === 'button') {
-      // In button mode, communicate with parent window to show/hide chat window
-      window.parent.postMessage(
-        {
-          type: 'TOGGLE_CHAT',
-          isOpen: !isOpen,
-        },
-        '*',
-      );
-      setIsOpen(!isOpen);
-      if (!isOpen) {
-        playNotificationSound();
-      }
+    if (!isOpen) {
+      setIsOpen(true);
+      setIsMinimized(false);
+      playNotificationSound();
     } else {
-      // In full mode, handle locally
-      if (!isOpen) {
-        setIsOpen(true);
-        setIsMinimized(false);
-        playNotificationSound();
-      } else {
-        setIsOpen(false);
-        setIsMinimized(false);
-      }
+      setIsOpen(false);
+      setIsMinimized(false);
     }
-  }, [isOpen, mode, playNotificationSound]);
+  }, [isOpen, playNotificationSound]);
 
   const minimizeChat = useCallback(() => {
     setIsMinimized(true);
   }, []);
 
+  // Initial loading covers the first external-info fetch and the chatbot
+  // session handshake: no messages exist yet, so a centered spinner (same
+  // pattern as the chat list page) replaces the empty message area and the
+  // input stays disabled — this also closes the race where a fast message
+  // goes out before the Begin-parameter dialog appears.
+  const isInitialLoading =
+    (infoLoading || sendLoading) && (displayMessages?.length ?? 0) === 0;
+
+  // Waiting-for-reply indicator, mirroring the "..." bubble of the agent
+  // debug chat: up from the moment the question goes out until the first
+  // assistant content arrives. In non-streaming mode the in-progress bubble
+  // is filtered out of displayMessages, so it stays up for the whole round
+  // trip; in streaming mode it covers the pre-first-frame gap and, via the
+  // stall detection below, mid-stream pauses between canvas components.
+  const lastDisplayMessage = displayMessages?.at(-1);
+  const latestStreamContent = lastDisplayMessage?.content;
+
+  // A streaming answer whose content stops growing past the timeout means
+  // the canvas is working without emitting (e.g. the LLM thinking after a
+  // Message component echoed the begin variables). The timer resets on
+  // every token, so steady streaming never triggers it; comparing the
+  // captured content instead of resetting state keeps the effect free of
+  // synchronous setState.
+  const [stalledStreamContent, setStalledStreamContent] = useState<
+    string | undefined
+  >();
+
+  useEffect(() => {
+    if (!sendLoading) {
+      return;
+    }
+    const stalledContent = latestStreamContent;
+    const timer = setTimeout(
+      () => setStalledStreamContent(stalledContent),
+      StreamStallTimeoutMs,
+    );
+    return () => clearTimeout(timer);
+  }, [sendLoading, latestStreamContent]);
+
+  const isStreamStalled =
+    sendLoading &&
+    stalledStreamContent !== undefined &&
+    stalledStreamContent === latestStreamContent;
+
+  const isAwaitingReply =
+    sendLoading &&
+    !isInitialLoading &&
+    (!enableStreaming ||
+      lastDisplayMessage?.role === MessageType.User ||
+      isStreamStalled);
+
   const handleSendMessage = useCallback(() => {
-    if (!inputValue.trim() || sendLoading) return;
+    if (!inputValue.trim() || sendLoading || isWaiting || isInitialLoading)
+      return;
 
     // Update the hook's internal state first
     const syntheticEvent = {
@@ -491,7 +974,14 @@ const FloatingChatWidget = () => {
       // Clear our local input after sending
       setInputValue('');
     }, 50);
-  }, [inputValue, sendLoading, handleInputChange, handlePressEnter]);
+  }, [
+    inputValue,
+    sendLoading,
+    isWaiting,
+    isInitialLoading,
+    handleInputChange,
+    handlePressEnter,
+  ]);
 
   const handleKeyPress = useCallback(
     (e: React.KeyboardEvent) => {
@@ -502,6 +992,89 @@ const FloatingChatWidget = () => {
     },
     [handleSendMessage],
   );
+
+  // Assistant bubble body shared by the window and full modes. Messages
+  // carrying an await-form spec render the AwaitInteraction instead of the
+  // markdown body — their content is empty by design (the canvas paused
+  // before producing an answer), which the markdown view would otherwise
+  // misrender as a permanent "Searching..." placeholder.
+  const renderAssistantMessageContent = useCallback(
+    (message: IMessage, index: number) => {
+      if (hasAwaitInputs(message)) {
+        return (
+          <AwaitInteraction
+            message={message}
+            isActive={index === displayMessages.length - 1}
+            sendLoading={sendLoading}
+            buildInputList={buildInputList}
+            handleOk={handleOk}
+          />
+        );
+      }
+
+      return (
+        <>
+          <FloatingChatWidgetMarkdown
+            loading={
+              enableStreaming &&
+              sendLoading &&
+              index === displayMessages.length - 1
+            }
+            content={message.content}
+            reference={
+              findReferenceByMessageId?.(message.id) ||
+              message.reference || {
+                doc_aggs: [],
+                chunks: [],
+                total: 0,
+              }
+            }
+            clickDocumentButton={clickDocumentButton}
+          />
+          {renderMessageToolbar(message, index)}
+        </>
+      );
+    },
+    [
+      buildInputList,
+      clickDocumentButton,
+      displayMessages.length,
+      enableStreaming,
+      findReferenceByMessageId,
+      handleOk,
+      hasAwaitInputs,
+      sendLoading,
+    ],
+  );
+
+  // Begin-parameter dialog shared by the window and full modes. Non-closable
+  // like the share page: chatting without these inputs would send empty
+  // Begin variables for the whole conversation. The width follows the small
+  // widget iframe instead of the modal's 700px default.
+  const beginParamsDialog = hasBeginInputs &&
+    canShowBeginDialog &&
+    !beginParamsSubmitted &&
+    submitBeginParams && (
+      <Modal
+        open
+        title={t('flow.beginInput')}
+        closable={false}
+        showfooter={false}
+        maskClosable={false}
+        size="small"
+        className="w-[calc(100vw-2rem)]"
+      >
+        <div className="mb-4" style={widgetFormControlStyle}>
+          <DebugContent
+            className="[&_input]:text-inherit [&_textarea]:text-inherit"
+            parameters={buildBeginInputListFromObject(beginInputs ?? {})}
+            ok={handleSubmitBeginParams}
+            isNext={false}
+            btnText={t('common.submit')}
+          />
+        </div>
+      </Modal>
+    );
 
   if (!conversationId) {
     return (
@@ -517,88 +1090,12 @@ const FloatingChatWidget = () => {
 
   const messageCount = displayMessages?.length || 0;
 
-  // Show just the button in master mode
-  if (mode === 'master') {
-    return (
-      <div
-        className={`fixed bottom-6 right-6 z-50 transition-opacity duration-300 ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
-      >
-        <button
-          type="button"
-          onClick={() => {
-            const newIsOpen = !isOpen;
-            setIsOpen(newIsOpen);
-            if (newIsOpen) playNotificationSound();
-
-            // Send toggle message to parent (if embedded) or self (if standalone)
-            const target = window.self !== window.top ? window.parent : window;
-            target.postMessage(
-              {
-                type: 'TOGGLE_CHAT',
-                isOpen: newIsOpen,
-              },
-              '*',
-            );
-          }}
-          className={`w-14 h-14 text-white rounded-full transition-all duration-300 flex items-center justify-center group ${
-            isOpen ? 'scale-95' : 'scale-100 hover:scale-105'
-          }`}
-          style={{ backgroundColor: widgetAccentColor }}
-        >
-          <div
-            className={`transition-transform duration-300 ${isOpen ? 'rotate-45' : 'rotate-0'}`}
-          >
-            {isOpen ? <X size={24} /> : <MessageCircle size={24} />}
-          </div>
-        </button>
-
-        {/* Unread Badge */}
-        {!isOpen && messageCount > 0 && (
-          <div className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center animate-pulse">
-            {messageCount > 9 ? '9+' : messageCount}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  if (mode === 'button') {
-    // Only render the floating button
-    return (
-      <div
-        className={`fixed bottom-6 right-6 z-50 transition-opacity duration-300 ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
-      >
-        <button
-          type="button"
-          onClick={toggleChat}
-          className={`w-14 h-14 text-white rounded-full transition-all duration-300 flex items-center justify-center group ${
-            isOpen ? 'scale-95' : 'scale-100 hover:scale-105'
-          }`}
-          style={{ backgroundColor: widgetAccentColor }}
-        >
-          <div
-            className={`transition-transform duration-300 ${isOpen ? 'rotate-45' : 'rotate-0'}`}
-          >
-            {isOpen ? <X size={24} /> : <MessageCircle size={24} />}
-          </div>
-        </button>
-
-        {/* Unread Badge */}
-        {!isOpen && messageCount > 0 && (
-          <div className="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center animate-pulse">
-            {messageCount > 9 ? '9+' : messageCount}
-          </div>
-        )}
-      </div>
-    );
-  }
-
   if (mode === 'window') {
     // Only render the chat window (always open)
     return (
       <>
         <div
-          className={`fixed top-0 left-0 z-50 rounded-2xl transition-all duration-300 ease-out h-[500px] w-[380px] overflow-hidden ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
+          className={`fixed top-0 left-0 z-50 rounded-2xl transition-all duration-300 ease-out h-[min(500px,100vh)] w-full max-w-[380px] overflow-hidden ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
           style={{ backgroundColor: widgetAccentColor }}
         >
           {/* Header */}
@@ -608,22 +1105,40 @@ const FloatingChatWidget = () => {
               background: `linear-gradient(to right, ${widgetAccentColor}, ${widgetAccentColorStrong})`,
             }}
           >
-            <div className="flex items-center space-x-3">
-              <div className="w-8 h-8 bg-white bg-opacity-20 rounded-full flex items-center justify-center">
+            <div className="flex items-center space-x-3 min-w-0">
+              <div className="w-8 h-8 bg-white bg-opacity-20 rounded-full flex items-center justify-center shrink-0">
                 <MessageCircle size={18} />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3
-                  className="font-semibold text-sm"
+                  className="font-semibold text-sm truncate"
                   style={{ color: widgetHeaderTextColor }}
+                  title={displayTitle}
                 >
                   {displayTitle}
                 </h3>
-                <p className="text-xs" style={{ color: widgetHeaderTextColor }}>
+                <p
+                  className="text-xs truncate"
+                  style={{ color: widgetHeaderTextColor }}
+                  title={displaySubtitle}
+                >
                   {displaySubtitle}
                 </p>
               </div>
             </div>
+            {isFromAgent &&
+              showManualAuthControl &&
+              setManualAuth &&
+              clearManualAuth && (
+                <div className="flex items-center space-x-1">
+                  <WidgetManualMcpAuthButton
+                    variant="header-dark"
+                    hasAuth={Boolean(hasDynamicAuth)}
+                    onApplyAuth={setManualAuth}
+                    onClearAuth={clearManualAuth}
+                  />
+                </div>
+              )}
           </div>
 
           {/* Messages and Input */}
@@ -651,13 +1166,23 @@ const FloatingChatWidget = () => {
                 }
               }}
             >
+              {isInitialLoading && (
+                <div className="flex h-full items-center justify-center">
+                  <Spin size="large" />
+                </div>
+              )}
               {displayMessages?.map((message, index) => (
                 <div
                   key={index}
                   className={`flex ${message.role === MessageType.User ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[280px] px-4 py-2 rounded-2xl ${
+                    className={`${
+                      message.role === MessageType.Assistant &&
+                      hasAwaitInputs(message)
+                        ? 'w-full'
+                        : 'max-w-[280px]'
+                    } min-w-0 break-words px-4 py-2 rounded-2xl ${
                       message.role === MessageType.User
                         ? 'text-white rounded-br-md'
                         : 'rounded-bl-md'
@@ -672,35 +1197,12 @@ const FloatingChatWidget = () => {
                     }
                   >
                     {message.role === MessageType.User ? (
-                      <p className="text-sm leading-relaxed whitespace-pre-wrap">
+                      <p className="text-sm leading-relaxed whitespace-pre-wrap text-wrap">
                         {message.content}
                       </p>
                     ) : (
                       <div className="space-y-2">
-                        <FloatingChatWidgetMarkdown
-                          loading={
-                            enableStreaming &&
-                            sendLoading &&
-                            index === displayMessages.length - 1
-                          }
-                          content={message.content}
-                          reference={
-                            findReferenceByMessageId?.(message.id) ||
-                            message.reference || {
-                              doc_aggs: [],
-                              chunks: [],
-                              total: 0,
-                            }
-                          }
-                          clickDocumentButton={clickDocumentButton}
-                        />
-                        <div className="flex justify-end" role="toolbar">
-                          <CopyToClipboard
-                            text={removeThinkSection(message.content)}
-                            className="border-0"
-                            size="icon-xs"
-                          />
-                        </div>
+                        {renderAssistantMessageContent(message, index)}
                       </div>
                     )}
                   </div>
@@ -708,7 +1210,7 @@ const FloatingChatWidget = () => {
               ))}
 
               {/* Clean Typing Indicator */}
-              {sendLoading && !enableStreaming && (
+              {isAwaitingReply && (
                 <div className="flex justify-start pl-4">
                   <div className="flex space-x-1">
                     <div
@@ -755,13 +1257,20 @@ const FloatingChatWidget = () => {
                     rows={1}
                     className="w-full resize-none border border-gray-300 rounded-2xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:border-transparent"
                     style={inputStyle}
-                    disabled={hasError || sendLoading}
+                    disabled={
+                      hasError || sendLoading || isWaiting || isInitialLoading
+                    }
                   />
                 </div>
                 <button
                   type="button"
                   onClick={handleSendMessage}
-                  disabled={!inputValue.trim() || sendLoading}
+                  disabled={
+                    !inputValue.trim() ||
+                    sendLoading ||
+                    isWaiting ||
+                    isInitialLoading
+                  }
                   className="p-3 text-white rounded-full disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                   style={{ backgroundColor: widgetAccentColor }}
                 >
@@ -772,6 +1281,7 @@ const FloatingChatWidget = () => {
             </div>
           </div>
         </div>
+        {beginParamsDialog}
         {visible && (
           <PdfSheet
             visible={visible}
@@ -780,6 +1290,18 @@ const FloatingChatWidget = () => {
             chunk={selectedChunk}
             width={'100vw'}
             height={'100vh'}
+          />
+        )}
+        {activeFeedbackMsg && (
+          <FeedbackDialog
+            visible={Boolean(activeFeedbackMsg)}
+            hideModal={() => setActiveFeedbackMsg(null)}
+            onOk={handleWidgetFeedbackSubmit}
+            loading={feedbackLoading}
+            feedbackConfig={feedbackConfig}
+            initialFeedback={activeFeedbackMsg.feedback}
+            initialThumbup={activeFeedbackMsg.thumbup}
+            initialDetail={activeFeedbackMsg.feedback_detail}
           />
         )}
       </>
@@ -792,9 +1314,9 @@ const FloatingChatWidget = () => {
       {/* Chat Widget Container */}
       {isOpen && (
         <div
-          className={`fixed bottom-24 right-6 z-50 rounded-2xl transition-all duration-300 ease-out ${
-            isMinimized ? 'h-16' : 'h-[500px]'
-          } w-[380px] overflow-hidden`}
+          className={`fixed bottom-24 right-3 sm:right-6 z-50 rounded-2xl transition-all duration-300 ease-out ${
+            isMinimized ? 'h-16' : 'h-[min(500px,calc(100vh-120px))]'
+          } w-[min(380px,calc(100vw-24px))] max-w-[380px] overflow-hidden`}
           style={{ backgroundColor: widgetAccentColor }}
         >
           {/* Header */}
@@ -804,23 +1326,39 @@ const FloatingChatWidget = () => {
               background: `linear-gradient(to right, ${widgetAccentColor}, ${widgetAccentColorStrong})`,
             }}
           >
-            <div className="flex items-center space-x-3">
-              <div className="w-8 h-8 bg-white bg-opacity-20 rounded-full flex items-center justify-center">
+            <div className="flex items-center space-x-3 min-w-0">
+              <div className="w-8 h-8 bg-white bg-opacity-20 rounded-full flex items-center justify-center shrink-0">
                 <MessageCircle size={18} />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3
-                  className="font-semibold text-sm"
+                  className="font-semibold text-sm truncate"
                   style={{ color: widgetHeaderTextColor }}
+                  title={displayTitle}
                 >
                   {displayTitle}
                 </h3>
-                <p className="text-xs" style={{ color: widgetHeaderTextColor }}>
+                <p
+                  className="text-xs truncate"
+                  style={{ color: widgetHeaderTextColor }}
+                  title={displaySubtitle}
+                >
                   {displaySubtitle}
                 </p>
               </div>
             </div>
-            <div className="flex items-center space-x-1">
+            <div className="flex items-center space-x-1 shrink-0">
+              {isFromAgent &&
+                showManualAuthControl &&
+                setManualAuth &&
+                clearManualAuth && (
+                  <WidgetManualMcpAuthButton
+                    variant="header-dark"
+                    hasAuth={Boolean(hasDynamicAuth)}
+                    onApplyAuth={setManualAuth}
+                    onClearAuth={clearManualAuth}
+                  />
+                )}
               <button
                 type="button"
                 onClick={minimizeChat}
@@ -867,13 +1405,23 @@ const FloatingChatWidget = () => {
                   }
                 }}
               >
+                {isInitialLoading && (
+                  <div className="flex h-full items-center justify-center">
+                    <Spin size="large" />
+                  </div>
+                )}
                 {displayMessages?.map((message, index) => (
                   <div
                     key={index}
                     className={`flex ${message.role === MessageType.User ? 'justify-end' : 'justify-start'}`}
                   >
                     <div
-                      className={`max-w-[280px] px-4 py-2 rounded-2xl ${
+                      className={`${
+                        message.role === MessageType.Assistant &&
+                        hasAwaitInputs(message)
+                          ? 'w-full'
+                          : 'max-w-[280px]'
+                      } min-w-0 break-words px-4 py-2 rounded-2xl ${
                         message.role === MessageType.User
                           ? 'text-white rounded-br-md'
                           : 'rounded-bl-md'
@@ -893,30 +1441,7 @@ const FloatingChatWidget = () => {
                         </p>
                       ) : (
                         <div className="space-y-2">
-                          <FloatingChatWidgetMarkdown
-                            loading={
-                              enableStreaming &&
-                              sendLoading &&
-                              index === displayMessages.length - 1
-                            }
-                            content={message.content}
-                            reference={
-                              findReferenceByMessageId?.(message.id) ||
-                              message.reference || {
-                                doc_aggs: [],
-                                chunks: [],
-                                total: 0,
-                              }
-                            }
-                            clickDocumentButton={clickDocumentButton}
-                          />
-                          <div className="flex justify-end" role="toolbar">
-                            <CopyToClipboard
-                              text={removeThinkSection(message.content)}
-                              className="border-0"
-                              size="icon-xs"
-                            />
-                          </div>
+                          {renderAssistantMessageContent(message, index)}
                         </div>
                       )}
                     </div>
@@ -924,7 +1449,7 @@ const FloatingChatWidget = () => {
                 ))}
 
                 {/* Typing Indicator */}
-                {sendLoading && (
+                {isAwaitingReply && (
                   <div className="flex justify-start">
                     <div className="bg-gray-100 rounded-2xl rounded-bl-md px-4 py-3">
                       <div className="flex space-x-1">
@@ -962,13 +1487,20 @@ const FloatingChatWidget = () => {
                       rows={1}
                       className="w-full resize-none border border-gray-300 rounded-2xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:border-transparent"
                       style={inputStyle}
-                      disabled={hasError || sendLoading}
+                      disabled={
+                        hasError || sendLoading || isWaiting || isInitialLoading
+                      }
                     />
                   </div>
                   <button
                     type="button"
                     onClick={handleSendMessage}
-                    disabled={!inputValue.trim() || sendLoading}
+                    disabled={
+                      !inputValue.trim() ||
+                      sendLoading ||
+                      isWaiting ||
+                      isInitialLoading
+                    }
                     className="p-3 text-white rounded-full disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                     style={{ backgroundColor: widgetAccentColor }}
                   >
@@ -1006,13 +1538,107 @@ const FloatingChatWidget = () => {
           </div>
         )}
       </div>
-      <PdfSheet
-        visible={visible}
-        hideModal={hideModal}
-        documentId={documentId}
-        chunk={selectedChunk}
-      />
+      {beginParamsDialog}
+      {visible && (
+        <PdfSheet
+          visible={visible}
+          hideModal={hideModal}
+          documentId={documentId}
+          chunk={selectedChunk}
+        />
+      )}
+      {activeFeedbackMsg && (
+        <FeedbackDialog
+          visible={Boolean(activeFeedbackMsg)}
+          hideModal={() => setActiveFeedbackMsg(null)}
+          onOk={handleWidgetFeedbackSubmit}
+          loading={feedbackLoading}
+          feedbackConfig={feedbackConfig}
+          initialFeedback={activeFeedbackMsg.feedback}
+          initialThumbup={activeFeedbackMsg.thumbup}
+          initialDetail={activeFeedbackMsg.feedback_detail}
+        />
+      )}
     </div>
+  );
+};
+
+/**
+ * Entry shell for the embeddable widget: isolates launcher frames (`master` /
+ * `button`) from chat window frames (`window` / `full`) so dual-iframe embeds
+ * only run chat hooks and the postMessage auth bridge inside the active chat
+ * window.
+ */
+const FloatingChatWidget = () => {
+  const {
+    sharedId: conversationId,
+    locale,
+    from = SharedFrom.Chat,
+  } = useGetSharedChatSearchParams();
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const mode = urlParams.get('mode') || 'full';
+  const enableStreaming = urlParams.get('streaming') !== 'false';
+  const isMuted = urlParams.get('muted') === 'true';
+  const widgetTitle = urlParams.get('widget_title') || undefined;
+  const widgetSubtitle = urlParams.get('widget_subtitle') || undefined;
+  const widgetFooter = urlParams.get('widget_footer') || undefined;
+  const widgetFooterLink = normalizeWidgetFooterLink(
+    urlParams.get('widget_footer_link'),
+  );
+  const widgetAccentColor = normalizeHexColor(
+    urlParams.get('widget_accent_color'),
+    '#2563eb',
+  );
+  const widgetAccentColorStrong = darkenHexColor(widgetAccentColor, 0.14);
+  const widgetBackgroundColor = normalizeHexColor(
+    urlParams.get('widget_background_color'),
+    '#ffffff',
+  );
+  const widgetTextColor = normalizeHexColor(
+    urlParams.get('widget_text_color'),
+    '#111827',
+  );
+  const widgetHeaderTextColor = normalizeHexColor(
+    urlParams.get('widget_header_text_color'),
+    '#ffffff',
+  );
+  const widgetFooterTextColor = normalizeHexColor(
+    urlParams.get('widget_footer_text_color'),
+    '#111827',
+  );
+
+  if (mode === 'master' || mode === 'button') {
+    return (
+      <FloatingWidgetLauncher
+        conversationId={conversationId || ''}
+        locale={locale}
+        mode={mode}
+        isMuted={isMuted}
+        widgetAccentColor={widgetAccentColor}
+      />
+    );
+  }
+
+  return (
+    <FloatingWidgetChatWindow
+      conversationId={conversationId || ''}
+      locale={locale}
+      from={from}
+      mode={mode}
+      enableStreaming={enableStreaming}
+      isMuted={isMuted}
+      widgetTitle={widgetTitle}
+      widgetSubtitle={widgetSubtitle}
+      widgetFooter={widgetFooter}
+      widgetFooterLink={widgetFooterLink}
+      widgetAccentColor={widgetAccentColor}
+      widgetAccentColorStrong={widgetAccentColorStrong}
+      widgetBackgroundColor={widgetBackgroundColor}
+      widgetTextColor={widgetTextColor}
+      widgetHeaderTextColor={widgetHeaderTextColor}
+      widgetFooterTextColor={widgetFooterTextColor}
+    />
   );
 };
 

@@ -18,24 +18,39 @@ import { IMcpServerListRequestBody } from '@/interfaces/request/mcp';
 import api from '@/utils/api';
 import request from '@/utils/request';
 
+const withRuntimeAuthHeaders = (runtimeAuthorization?: string) => {
+  const trimmed = runtimeAuthorization?.trim();
+  return trimmed ? { 'X-MCP-Authorization': trimmed } : undefined;
+};
+
 const mcpServerService = {
   get: (params: { mcp_id: string }) =>
     request.get(api.getMcpServer(params.mcp_id), {
       params: { mode: 'preview' },
     }),
-  create: (params?: Record<string, any>) =>
-    request.post(api.createMcpServer, { data: params }),
-  update: ({ mcp_id, ...params }: Record<string, any>) =>
-    request.put(api.updateMcpServer(mcp_id), { data: params }),
+  create: ({ _runtimeAuthorization, ...params }: Record<string, any> = {}) =>
+    request.post(api.createMcpServer, {
+      data: params,
+      headers: withRuntimeAuthHeaders(_runtimeAuthorization),
+    }),
+  update: ({ mcp_id, _runtimeAuthorization, ...params }: Record<string, any>) =>
+    request.put(api.updateMcpServer(mcp_id), {
+      data: params,
+      headers: withRuntimeAuthHeaders(_runtimeAuthorization),
+    }),
   delete: ({ mcp_id }: { mcp_id: string }) =>
     request.delete(api.deleteMcpServer(mcp_id)),
-  import: (params?: Record<string, any>) =>
-    request.post(api.importMcpServer, { data: params }),
+  import: ({ _runtimeAuthorization, ...params }: Record<string, any> = {}) =>
+    request.post(api.importMcpServer, {
+      data: params,
+      headers: withRuntimeAuthHeaders(_runtimeAuthorization),
+    }),
   export: ({ mcp_id }: { mcp_id: string }) =>
     request.get(api.exportMcpServer(mcp_id)),
-  test: (params: Record<string, any>) =>
+  test: ({ _runtimeAuthorization, ...params }: Record<string, any>) =>
     request.post(api.testMcpServer(params.mcp_id || 'preview'), {
       data: params,
+      headers: withRuntimeAuthHeaders(_runtimeAuthorization),
     }),
 };
 

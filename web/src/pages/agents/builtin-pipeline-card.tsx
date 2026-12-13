@@ -7,10 +7,12 @@ import {
 } from '@/components/ui/tooltip';
 import { useNavigatePage } from '@/hooks/logic-hooks/navigate-hooks';
 import { IBuiltinPipelineListItem } from '@/interfaces/database/agent';
-import { Copy } from 'lucide-react';
-import type { MouseEvent } from 'react';
+import { useSidebarCollapse } from '@/layouts/components/app-sidebar/use-sidebar-collapse';
+import { CopyPlus } from 'lucide-react';
+import { useCallback, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useCopyBuiltinPipeline } from './use-copy-builtin-pipeline';
+import { resolveBuiltinPipelineText } from './builtin-pipeline-text';
+import { useCopyBuiltinPipeline } from '@/components/agent-creation/hooks/use-copy-builtin-pipeline';
 
 // BuiltinPipelineCard renders a read-only built-in ingestion pipeline in the
 // agents list. Built-in pipelines are static, non-user resources: clicking the
@@ -21,25 +23,42 @@ export function BuiltinPipelineCard({
 }: {
   data: IBuiltinPipelineListItem;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { copy, copying } = useCopyBuiltinPipeline();
   const { navigateToBuiltinPipeline } = useNavigatePage();
+  const { setCollapsed: setPrimarySidebarCollapsed } = useSidebarCollapse();
+
+  const handleCardClick = useCallback(() => {
+    setPrimarySidebarCollapsed(true);
+    navigateToBuiltinPipeline(data.id)();
+  }, [data.id, navigateToBuiltinPipeline, setPrimarySidebarCollapsed]);
+
+  const resolvedTitle = resolveBuiltinPipelineText(
+    data.titles,
+    data.title,
+    i18n?.language,
+  );
+  const resolvedDescription = resolveBuiltinPipelineText(
+    data.descriptions,
+    data.description,
+    i18n?.language,
+  );
 
   const handleCopyClick = (e: MouseEvent) => {
     e.stopPropagation();
-    copy({ id: data.id, title: data.title ?? '' });
+    copy({ id: data.id, title: resolvedTitle || data.title || '' });
   };
 
   return (
     <HomeCard
       testId="builtin-pipeline-card"
       data={{
-        name: data.title ?? '',
-        description: data.description || '',
+        name: resolvedTitle,
+        description: resolvedDescription,
       }}
       // Read-only: clicking opens the built-in pipeline on the view-only
       // canvas; the template itself can never be edited.
-      onClick={navigateToBuiltinPipeline(data.id)}
+      onClick={handleCardClick}
       // No rename / delete / edit-tags menu for built-in items; the top-right
       // slot carries the icon-only Copy action instead.
       moreDropdown={
@@ -53,7 +72,7 @@ export function BuiltinPipelineCard({
               aria-label={t('common.copy')}
               onClick={handleCopyClick}
             >
-              <Copy className="size-4" />
+              <CopyPlus className="size-4" />
             </Button>
           </TooltipTrigger>
           <TooltipContent>{t('common.copy')}</TooltipContent>

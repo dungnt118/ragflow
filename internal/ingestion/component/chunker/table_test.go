@@ -297,3 +297,47 @@ func TestTableChunker_HeaderlessHTMLFirstRowIsHeader(t *testing.T) {
 		t.Errorf("text = %v", chunks[0]["text"])
 	}
 }
+
+// TestTableChunker_HeaderOriginRowspanDoesNotLeak: a vertical merge mastered
+// on the header is a column label, not a value. The table view must leave the
+// data slot empty instead of stamping the header text into the row chunk.
+func TestTableChunker_HeaderOriginRowspanDoesNotLeak(t *testing.T) {
+	table := `<table>` +
+		`<tr><th rowspan="2">H</th><th>Name</th></tr>` +
+		`<tr><td>Alice</td></tr>` +
+		`</table>`
+	chunks := tableChunksOf(t, map[string]any{
+		"name":          "h.xlsx",
+		"output_format": "json",
+		"json": []map[string]any{
+			tableItem(t, table),
+		},
+	})
+	if len(chunks) != 1 {
+		t.Fatalf("got %d chunks, want the single data row", len(chunks))
+	}
+	txt, _ := chunks[0]["text"].(string)
+	if strings.Contains(txt, "<td>H</td>") {
+		t.Fatalf("header label leaked into the data row: %v", txt)
+	}
+	if !strings.Contains(txt, "<td></td><td>Alice</td>") {
+		t.Fatalf("data row lost its real value or column alignment: %v", txt)
+	}
+}
+
+// TestTableChunker_PrefersChunksOverJSON pins the shared payload contract: when
+// an upstream chunker's chunks and the parser's raw json are both present, the
+// chunker-produced chunks win (the #16812 class of bug).
+func TestTableChunker_PrefersChunksOverJSON(t *testing.T) {
+	chunks := tableChunksOf(t, map[string]any{
+		"name":   "doc.xlsx",
+		"chunks": []map[string]any{{"text": "CURRENT", "doc_type_kwd": "text"}},
+		"json":   []map[string]any{{"text": "STALE", "doc_type_kwd": "text"}},
+	})
+	if len(chunks) != 1 {
+		t.Fatalf("chunks = %d, want 1", len(chunks))
+	}
+	if text, _ := chunks[0]["text"].(string); text != "CURRENT" {
+		t.Fatalf("chunk text = %q, want CURRENT (chunks must win over json)", text)
+	}
+}

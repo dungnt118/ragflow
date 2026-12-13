@@ -16,7 +16,9 @@
 
 import type { TFunction } from 'i18next';
 import { FormFieldType } from '@/components/dynamic-form';
+import { buildGithubActionsWorkflowYaml } from './github-workflow-template';
 import {
+  DataSourceFeatureVisibilityMap,
   DataSourceFormDefaultValues,
   DataSourceKey,
   generateDataSourceInfo,
@@ -70,6 +72,49 @@ describe('Xquik data source', () => {
   });
 });
 
+describe('Mayday data source', () => {
+  it('registers its catalog entry and defaults', () => {
+    const info = generateDataSourceInfo(translate)[DataSourceKey.MAYDAY];
+    const defaults = DataSourceFormDefaultValues[DataSourceKey.MAYDAY];
+
+    expect(info.name).toBe('Mayday');
+    expect(info.description).toBe('setting.maydayDescription');
+    expect(defaults).toEqual({
+      name: '',
+      source: 'mayday',
+      config: {
+        base_url: '',
+        token_url: '',
+        collections: '',
+        languages: '',
+        credentials: { client_id: '', client_secret: '' },
+      },
+    });
+  });
+
+  it('requires only the credentials and keeps the secret hidden', () => {
+    const fields = getDataSourceFieldsWithExtras(
+      translate,
+      DataSourceKey.MAYDAY,
+    ) as Array<{ name: string; type?: FormFieldType; required?: boolean }>;
+    const required = fields
+      .filter((field) => field.required)
+      .map((field) => field.name);
+    const secret = fields.find(
+      (field) => field.name === 'config.credentials.client_secret',
+    );
+
+    expect(required).toEqual([
+      'config.credentials.client_id',
+      'config.credentials.client_secret',
+    ]);
+    expect(secret?.type).toBe(FormFieldType.Password);
+    expect(fields.map((field) => field.name)).toEqual(
+      expect.arrayContaining(['config.collections', 'config.languages']),
+    );
+  });
+});
+
 describe('Sitemap data source', () => {
   it('registers its catalog entry and defaults', () => {
     const info = generateDataSourceInfo(translate)[DataSourceKey.SITEMAP];
@@ -80,9 +125,11 @@ describe('Sitemap data source', () => {
     expect(defaults).toEqual({
       name: '',
       source: 'sitemap',
+      refresh_freq: 360,
       config: {
         sitemap_url: '',
         url_filter: '',
+        url_exclude_filter: '',
         follow_pdf_links: false,
         restrict_pdf_to_domain: true,
         user_agent: '',
@@ -108,7 +155,11 @@ describe('Sitemap data source', () => {
     );
     const batchSize = fields.find((f) => f.name === 'config.batch_size');
 
+    const exclude = fields.find((f) => f.name === 'config.url_exclude_filter');
+
     expect(sitemapUrl?.required).toBe(true);
+    expect(exclude?.required).toBe(false);
+    expect(exclude?.type).toBe(FormFieldType.Text);
     expect(restrict?.type).toBe(FormFieldType.Switch);
     expect(
       restrict?.shouldRender?.({ config: { follow_pdf_links: false } }),
@@ -117,6 +168,72 @@ describe('Sitemap data source', () => {
       restrict?.shouldRender?.({ config: { follow_pdf_links: true } }),
     ).toBe(true);
     expect(batchSize?.validation?.min).toBe(1);
+  });
+});
+
+describe('Web Crawler data source', () => {
+  it('registers its catalog entry and defaults', () => {
+    const info = generateDataSourceInfo(translate)[DataSourceKey.WEB_CRAWLER];
+    const defaults = DataSourceFormDefaultValues[DataSourceKey.WEB_CRAWLER];
+
+    expect(info.name).toBe('Web Crawler (Spider)');
+    expect(info.description).toBe('setting.webCrawlerDescription');
+    expect(defaults).toEqual({
+      name: '',
+      source: 'web_crawler',
+      refresh_freq: 360,
+      config: {
+        start_url: '',
+        crawl_mode: 'auto',
+        extract_strategy: 'article_clean',
+        max_depth: 2,
+        max_pages: 300,
+        same_domain_only: true,
+        url_filter: '',
+        exclude_url_filter: '',
+        follow_pdf_links: false,
+        restrict_pdf_to_domain: true,
+        crawl_delay_ms: 100,
+        user_agent: '',
+        batch_size: 10,
+      },
+    });
+  });
+
+  it('exposes crawl mode and extraction strategy selectors with bounded depth and pages', () => {
+    const fields = getDataSourceFieldsWithExtras(
+      translate,
+      DataSourceKey.WEB_CRAWLER,
+    ) as Array<{
+      name: string;
+      type?: FormFieldType;
+      required?: boolean;
+      options?: Array<{ label: string; value: string }>;
+      validation?: { min?: number; max?: number };
+    }>;
+    const startUrl = fields.find((f) => f.name === 'config.start_url');
+    const crawlMode = fields.find((f) => f.name === 'config.crawl_mode');
+    const extractStrategy = fields.find(
+      (f) => f.name === 'config.extract_strategy',
+    );
+    const maxDepth = fields.find((f) => f.name === 'config.max_depth');
+    const maxPages = fields.find((f) => f.name === 'config.max_pages');
+
+    expect(startUrl?.required).toBe(true);
+    expect(crawlMode?.type).toBe(FormFieldType.Select);
+    expect(crawlMode?.options?.map((o) => o.value)).toEqual([
+      'auto',
+      'html_links',
+      'ssr_spa',
+      'sitemap_hybrid',
+    ]);
+    expect(extractStrategy?.type).toBe(FormFieldType.Select);
+    expect(extractStrategy?.options?.map((o) => o.value)).toEqual([
+      'article_clean',
+      'full_page',
+    ]);
+    expect(maxDepth?.validation).toMatchObject({ min: 0, max: 10 });
+    expect(maxPages?.validation).toMatchObject({ min: 1, max: 5000 });
   });
 });
 
@@ -135,6 +252,78 @@ describe('Google Drive data source', () => {
 
     expect(myDriveEmails?.required).toBe(false);
     expect(sharedFolderUrls?.required).toBe(true);
+  });
+});
+
+describe('REST API data source', () => {
+  const oauth = { config: { auth_type: 'oauth2_client_credentials' } };
+  const bearer = { config: { auth_type: 'bearer' } };
+  const fields = getDataSourceFieldsWithExtras(
+    translate,
+    DataSourceKey.REST_API,
+  ) as Array<{
+    name: string;
+    type?: FormFieldType;
+    options?: Array<{ value: string }>;
+    shouldRender?: (values: any) => boolean;
+    customValidate?: (val: string, values: any) => string | boolean;
+  }>;
+  const field = (name: string) => fields.find((f) => f.name === name);
+
+  it('offers OAuth 2.0 client credentials as an auth type', () => {
+    const authType = field('config.auth_type');
+    expect(authType?.options?.map((o) => o.value)).toContain(
+      'oauth2_client_credentials',
+    );
+    expect(
+      DataSourceFormDefaultValues[DataSourceKey.REST_API].config.credentials,
+    ).toMatchObject({ client_id: '', client_secret: '' });
+  });
+
+  it('starts with the OAuth defaults the form shows', () => {
+    // The source defaults replace field-level defaultValue, and DynamicForm
+    // skips customValidate while a value is undefined.
+    expect(
+      DataSourceFormDefaultValues[DataSourceKey.REST_API].config.auth_config,
+    ).toMatchObject({ token_url: '', client_auth_method: 'body' });
+  });
+
+  it('shows the OAuth fields only for OAuth and requires the essentials', () => {
+    const names = [
+      'config.auth_config.token_url',
+      'config.credentials.client_id',
+      'config.credentials.client_secret',
+      'config.auth_config.scope',
+      'config.auth_config.client_auth_method',
+      'config.auth_config.token_params',
+    ];
+    for (const name of names) {
+      expect(field(name)?.shouldRender?.(oauth)).toBe(true);
+      expect(field(name)?.shouldRender?.(bearer)).toBe(false);
+    }
+    expect(field('config.credentials.client_secret')?.type).toBe(
+      FormFieldType.Password,
+    );
+    expect(
+      field('config.auth_config.client_auth_method')?.options?.map(
+        (o) => o.value,
+      ),
+    ).toEqual(['body', 'basic']);
+
+    const required = {
+      'config.auth_config.token_url':
+        'setting.restApiValidationTokenUrlRequired',
+      'config.credentials.client_id':
+        'setting.restApiValidationClientIdRequired',
+      'config.credentials.client_secret':
+        'setting.restApiValidationClientSecretRequired',
+    };
+    for (const [name, message] of Object.entries(required)) {
+      const validate = field(name)?.customValidate;
+      expect(validate?.('', oauth)).toBe(message);
+      expect(validate?.('value', oauth)).toBe(true);
+      expect(validate?.('', bearer)).toBe(true);
+    }
   });
 });
 
@@ -312,5 +501,150 @@ describe.each([
     expect(DataSourceFormDefaultValues[key].config).toMatchObject({
       batch_size: 32,
     });
+  });
+});
+
+describe('GitHub data source folder sync & CI/CD workflow guide', () => {
+  it('exposes unique fields for include_code_files, branch, sync_scope, and folder_path with conditional rendering', () => {
+    const fields = getDataSourceFieldsWithExtras(
+      translate,
+      DataSourceKey.GITHUB,
+    ) as Array<{
+      name: string;
+      shouldRender?: (values: any) => boolean;
+      customValidate?: (val: any, values: any) => boolean | string;
+    }>;
+
+    const fieldNames = fields.map((f) => f.name);
+    expect(new Set(fieldNames).size).toBe(fieldNames.length);
+
+    const includeCodeFiles = fields.find(
+      (f) => f.name === 'config.include_code_files',
+    );
+    const branch = fields.find((f) => f.name === 'config.branch');
+    const syncScope = fields.find((f) => f.name === 'config.sync_scope');
+    const folderPath = fields.find((f) => f.name === 'config.folder_path');
+
+    expect(includeCodeFiles).toBeDefined();
+    expect(
+      branch?.shouldRender?.({ config: { include_code_files: false } }),
+    ).toBe(false);
+    expect(
+      branch?.shouldRender?.({ config: { include_code_files: true } }),
+    ).toBe(true);
+    expect(
+      syncScope?.shouldRender?.({ config: { include_code_files: true } }),
+    ).toBe(true);
+    expect(
+      folderPath?.shouldRender?.({
+        config: { include_code_files: true, sync_scope: 'repository' },
+      }),
+    ).toBe(false);
+    expect(
+      folderPath?.shouldRender?.({
+        config: { include_code_files: true, sync_scope: 'directory' },
+      }),
+    ).toBe(true);
+
+    // Folder path required when sync_scope === 'directory'
+    expect(
+      folderPath?.customValidate?.('', {
+        config: { include_code_files: true, sync_scope: 'directory' },
+      }),
+    ).toBe('setting.dataSourceValidationFieldRequired');
+    expect(
+      folderPath?.customValidate?.('docs', {
+        config: { include_code_files: true, sync_scope: 'directory' },
+      }),
+    ).toBe(true);
+  });
+
+  it('builds an idempotent GitHub Actions workflow YAML pre-filled with repo, branch, folder_path, and baseUrl', () => {
+    const yaml = buildGithubActionsWorkflowYaml({
+      repositoryOwner: 'hung2604',
+      repositoryName: 'BA-Demego',
+      branch: 'main',
+      folderPath: '/docs/',
+      baseUrl: 'https://faq.demego.vn/',
+    });
+
+    expect(yaml).toContain('Sync Docs to RAGFlow Dataset (hung2604/BA-Demego)');
+    expect(yaml).toContain('- main');
+    expect(yaml).toContain("- 'docs/**'");
+    expect(yaml).toContain("RAGFLOW_BASE_URL: 'https://faq.demego.vn'");
+    expect(yaml).toContain('/api/v1/datasets/${RAGFLOW_DATASET_ID}/documents');
+    expect(yaml).toContain('/api/v1/datasets/${RAGFLOW_DATASET_ID}/chunks');
+  });
+});
+
+describe('REST API data source master-detail & markdown options', () => {
+  it('registers syncDeletedFiles visibility, default values, and conditional fields cleanly', () => {
+    expect(
+      DataSourceFeatureVisibilityMap[DataSourceKey.REST_API]?.syncDeletedFiles,
+    ).toBe(true);
+
+    expect(DataSourceFormDefaultValues[DataSourceKey.REST_API].config).toMatchObject({
+      detail_url: '',
+      detail_response_path: '',
+      title_field: '',
+      content_format: 'text',
+      content_template: '',
+    });
+
+    const fields = getDataSourceFieldsWithExtras(
+      translate,
+      DataSourceKey.REST_API,
+    ) as Array<{
+      name: string;
+      shouldRender?: (values: any) => boolean;
+    }>;
+
+    const names = fields.map((f) => f.name);
+    expect(new Set(names).size).toBe(names.length);
+
+    for (const expectedName of [
+      'config.detail_url',
+      'config.title_field',
+      'config.content_format',
+      'config.content_template',
+      'config.pagination_config.page_param',
+      'config.pagination_config.page_size_param',
+      'config.pagination_config.page_size',
+      'config.detail_response_path',
+    ]) {
+      expect(names).toContain(expectedName);
+    }
+
+    const pageParam = fields.find(
+      (f) => f.name === 'config.pagination_config.page_param',
+    );
+    const pageSizeParam = fields.find(
+      (f) => f.name === 'config.pagination_config.page_size_param',
+    );
+    const pageSize = fields.find(
+      (f) => f.name === 'config.pagination_config.page_size',
+    );
+    const detailResponsePath = fields.find(
+      (f) => f.name === 'config.detail_response_path',
+    );
+
+    expect(
+      pageParam?.shouldRender?.({ config: { pagination_type: 'page' } }),
+    ).toBe(true);
+    expect(
+      pageParam?.shouldRender?.({ config: { pagination_type: 'offset' } }),
+    ).toBe(false);
+    expect(
+      pageSizeParam?.shouldRender?.({ config: { pagination_type: 'page' } }),
+    ).toBe(true);
+    expect(
+      pageSize?.shouldRender?.({ config: { pagination_type: 'page' } }),
+    ).toBe(true);
+    expect(
+      detailResponsePath?.shouldRender?.({ config: { show_advanced: false } }),
+    ).toBe(false);
+    expect(
+      detailResponsePath?.shouldRender?.({ config: { show_advanced: true } }),
+    ).toBe(true);
   });
 });

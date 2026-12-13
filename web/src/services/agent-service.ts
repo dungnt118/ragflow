@@ -15,6 +15,7 @@
  */
 
 import {
+  DSL,
   IAgentLogsRequest,
   IPipeLineListRequest,
 } from '@/interfaces/database/agent';
@@ -26,6 +27,7 @@ import dayjs from 'dayjs';
 
 const {
   createAgent,
+  generateAgentByAI,
   updateAgent: updateAgentApi,
   listAgents,
   deleteAgent,
@@ -37,11 +39,12 @@ const {
   trace,
   fetchVersionList,
   fetchVersion,
+  deleteVersion,
+  updateVersion: updateVersionApi,
   getAgent,
   fetchAgentSessions,
   fetchExternalAgentInputs,
   prompt,
-  cancelDataflow,
   cancelCanvas,
   listBuiltinPipelines,
   getBuiltinPipeline,
@@ -56,6 +59,10 @@ const methods = {
     url: createAgent,
     method: 'post',
   },
+  generateAgentByAI: {
+    url: generateAgentByAI,
+    method: 'post',
+  },
   fetchVersionList: {
     url: fetchVersionList,
     method: 'get',
@@ -65,8 +72,27 @@ const methods = {
       fetchVersion(config.agentId, config.versionId),
     method: 'get',
   },
+  deleteVersion: {
+    url: (config: { agentId: string; versionId: string }) =>
+      deleteVersion(config.agentId, config.versionId),
+    method: 'delete',
+  },
+  updateVersion: {
+    url: (config: { agentId: string; versionId: string }) =>
+      updateVersionApi(config.agentId, config.versionId),
+    method: 'put',
+  },
+  applyVersion: {
+    url: (config: { agentId: string; versionId: string }) =>
+      api.applyVersion(config.agentId, config.versionId),
+    method: 'post',
+  },
   listAgents: {
     url: listAgents,
+    method: 'get',
+  },
+  listAgentVersions: {
+    url: api.listAgentVersions,
     method: 'get',
   },
   listAgentTags: {
@@ -121,16 +147,15 @@ const methods = {
     method: 'get',
   },
   fetchExternalAgentInputs: {
-    url: fetchExternalAgentInputs,
+    url: (config: string | { canvasId: string; release?: boolean }) =>
+      typeof config === 'string'
+        ? fetchExternalAgentInputs(config)
+        : fetchExternalAgentInputs(config.canvasId, config.release),
     method: 'get',
   },
   fetchPrompt: {
     url: prompt,
     method: 'get',
-  },
-  cancelDataflow: {
-    url: cancelDataflow,
-    method: 'post',
   },
   cancelCanvas: {
     url: cancelCanvas,
@@ -156,14 +181,27 @@ export const updateAgent = (
   agentId: string,
   params: {
     title?: string;
-    dsl?: Record<string, any>;
-    avatar?: string;
+    dsl?: DSL | Record<string, any>;
+    avatar?: string | null;
     description?: string | null;
     permission?: string;
     release?: string;
+    autosave?: boolean;
+    alias?: string;
   },
 ) => {
   return request(updateAgentApi(agentId), { method: 'put', data: params });
+};
+
+export const updateVersion = (
+  agentId: string,
+  versionId: string,
+  params: { alias?: string; title?: string; description?: string },
+) => {
+  return request(updateVersionApi(agentId, versionId), {
+    method: 'patch',
+    data: params,
+  });
 };
 
 export const updateAgentTags = (agentId: string, tags: string[]) => {
@@ -220,8 +258,17 @@ export const fetchAgentLogsByCanvasId = (
   });
 };
 
-export const fetchAgentLogsById = (canvasId: string, sessionId: string) => {
-  return request.get(api.fetchAgentSessionById(canvasId, sessionId));
+export const fetchAgentLogsById = (
+  canvasId: string,
+  sessionId: string,
+  params?: Pick<
+    IAgentLogsRequest,
+    'include_reference' | 'include_prompt' | 'include_dsl'
+  >,
+) => {
+  return request.get(api.fetchAgentSessionById(canvasId, sessionId), {
+    params,
+  });
 };
 
 export const fetchPipeLineList = (params: IPipeLineListRequest) => {
@@ -234,6 +281,12 @@ export const fetchWebhookTrace = (
 ) => {
   return request.get(api.fetchWebhookTrace(id), { params: params });
 };
+
+export const issueAgentWebhookCredential = (id: string) =>
+  request.post(api.issueAgentWebhookCredential(id), { data: {} });
+
+export const revokeAgentWebhookCredential = (id: string) =>
+  request.delete(api.revokeAgentWebhookCredential(id));
 
 export function createAgentSession({ id, name }: { id: string; name: string }) {
   return request.post(api.createAgentSession(id), { data: { name } });

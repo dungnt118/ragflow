@@ -1,27 +1,35 @@
+import EmbedDialog from '@/components/embed-dialog';
+import { useShowEmbedModal } from '@/components/embed-dialog/use-show-embed-dialog';
+import { PageFrame } from '@/components/page-frame';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { CardContent } from '@/components/ui/card';
+import { Sheet, SheetContent } from '@/components/ui/sheet';
+import { SharedFrom } from '@/constants/chat';
+import { useSetModalState } from '@/hooks/common-hooks';
+import { useNavigatePage } from '@/hooks/logic-hooks/navigate-hooks';
 import {
-  useFetchSessionList,
   useFetchSessionManually,
   useGetChatSearchParams,
 } from '@/hooks/use-chat-request';
 import { IClientConversation } from '@/interfaces/database/chat';
 import { RootLayoutContainer } from '@/layouts/root-layout';
-import { cn } from '@/lib/utils';
 import { isEmpty } from 'lodash';
-import { LucideArrowBigLeft, LucideArrowUpRight } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { History, Logs, LucideSend } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useParams } from 'react-router';
 import { useHandleClickConversationCard } from '../hooks/use-click-card';
 import { ChatSettings } from './app-settings/chat-settings';
 import { MultipleChatBox } from './chat-box/next-multiple-chat-box';
 import { SingleChatBox } from './chat-box/single-chat-box';
-import { Sessions } from './sessions';
+import { ChatSidebar } from './sidebar';
 import { useAddChatBox } from './use-add-box';
 import { useSwitchDebugMode } from './use-switch-debug-mode';
 
 export default function Chat() {
   const { t } = useTranslation();
+  const { id: chatId } = useParams();
+  const { navigateToChatLogs } = useNavigatePage();
   const [currentConversation, setCurrentConversation] =
     useState<IClientConversation>({} as IClientConversation);
 
@@ -30,20 +38,42 @@ export default function Chat() {
   const { handleConversationCardClick, controller, stopOutputMessage } =
     useHandleClickConversationCard();
 
-  const { isDebugMode, switchDebugMode } = useSwitchDebugMode();
-  const { removeChatBox, addChatBox, chatBoxIds, hasSingleChatBox } =
-    useAddChatBox(isDebugMode);
+  const { isDebugMode, enterDebugMode, exitDebugMode } = useSwitchDebugMode();
+  const { removeChatBox, addChatBox, chatBoxIds } = useAddChatBox(isDebugMode);
+  const {
+    visible: settingsVisible,
+    showModal: showSettings,
+    hideModal: hideSettings,
+  } = useSetModalState();
 
   const { conversationId, isNew } = useGetChatSearchParams();
+  const { id } = useParams();
+  const [mobileSessionsOpen, setMobileSessionsOpen] = useState(false);
+  const { showEmbedModal, hideEmbedModal, embedVisible, beta } =
+    useShowEmbedModal();
 
-  const { data: dialogList } = useFetchSessionList();
+  const handleOpenMobileSessions = useCallback(() => {
+    setMobileSessionsOpen(true);
+  }, []);
 
-  const currentConversationName = useMemo(() => {
-    return (
-      dialogList.find((x) => x.id === conversationId)?.name ||
-      t('chat.newConversation')
-    );
-  }, [conversationId, dialogList, t]);
+  const handleCloseMobileSessions = useCallback(() => {
+    setMobileSessionsOpen(false);
+  }, []);
+
+  const handleOpenSettings = useCallback(() => {
+    exitDebugMode();
+    showSettings();
+  }, [exitDebugMode, showSettings]);
+
+  const handleOpenMultipleModels = useCallback(() => {
+    hideSettings();
+    enterDebugMode();
+  }, [enterDebugMode, hideSettings]);
+
+  const handleShowSingleChat = useCallback(() => {
+    hideSettings();
+    exitDebugMode();
+  }, [exitDebugMode, hideSettings]);
 
   // The URL is the single source of truth for which conversation is open:
   // card clicks, "+" and the temp→real id swap after the first send all land
@@ -66,79 +96,122 @@ export default function Chat() {
     };
   }, [conversationId, isNew, fetchSessionManually]);
 
-  if (isDebugMode) {
-    return (
-      <section
-        className="pt-5 pb-14 h-[100vh] flex flex-col"
-        data-testid="chat-detail-multimodel-root"
-      >
-        <header className="px-10 pb-5">
-          <div className="mb-5">
-            <Button
-              variant="outline"
-              onClick={switchDebugMode}
-              data-testid="chat-detail-multimodel-back"
-            >
-              <LucideArrowBigLeft />
-              <span>{t('common.back')}</span>
-            </Button>
-          </div>
-
-          <span className="text-2xl">
-            {t('chat.multipleModels')} ({chatBoxIds.length}/3)
-          </span>
-        </header>
-
-        <MultipleChatBox
-          chatBoxIds={chatBoxIds}
-          controller={controller}
-          removeChatBox={removeChatBox}
-          addChatBox={addChatBox}
-          stopOutputMessage={stopOutputMessage}
-          conversation={currentConversation}
-        ></MultipleChatBox>
-      </section>
-    );
-  }
-
   return (
     <RootLayoutContainer>
       <section className="h-full flex flex-col" data-testid="chat-detail">
-        <article className="flex flex-1 min-h-0 pb-9">
-          <Sessions
-            handleConversationCardClick={handleConversationCardClick}
-          ></Sessions>
+        <article className="flex flex-1 min-h-0">
+          <div className="hidden md:flex shrink-0">
+            <ChatSidebar
+              handleConversationCardClick={handleConversationCardClick}
+              settingsActive={settingsVisible}
+              multipleModelsActive={isDebugMode}
+              onOpenSettings={handleOpenSettings}
+              onOpenMultipleModels={handleOpenMultipleModels}
+              onShowSingleChat={handleShowSingleChat}
+            ></ChatSidebar>
+          </div>
 
-          <Card className="flex-1 min-w-0 bg-transparent border-none shadow-none h-full">
-            <CardContent className="flex p-0 h-full">
-              <Card className="flex flex-col flex-1 bg-transparent min-w-0 overflow-hidden">
-                <CardHeader
-                  className={cn('p-5', {
-                    'border-b-0.5 border-border-button': hasSingleChatBox,
-                  })}
+          <Sheet
+            open={mobileSessionsOpen}
+            onOpenChange={setMobileSessionsOpen}
+          >
+            <SheetContent
+              side="left"
+              className="w-[85vw] max-w-sm p-0 flex flex-col"
+              closeIcon={false}
+            >
+              <ChatSidebar
+                handleConversationCardClick={handleConversationCardClick}
+                settingsActive={settingsVisible}
+                multipleModelsActive={isDebugMode}
+                onOpenSettings={handleOpenSettings}
+                onOpenMultipleModels={handleOpenMultipleModels}
+                onShowSingleChat={handleShowSingleChat}
+                className="w-full h-full"
+                onClose={handleCloseMobileSessions}
+              ></ChatSidebar>
+            </SheetContent>
+          </Sheet>
+
+          <section className="min-h-0 min-w-0 flex-1 pt-2.5">
+            <PageFrame>
+              <header className="flex shrink-0 items-center justify-between gap-2 p-3 sm:p-5">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="md:hidden shrink-0"
+                  onClick={handleOpenMobileSessions}
+                  aria-label={t('chat.conversations')}
                 >
-                  <CardTitle className="flex justify-between items-center text-base gap-2">
-                    <div className="truncate">{currentConversationName}</div>
-
+                  <History className="size-4" />
+                </Button>
+                <div className="ml-auto flex items-center gap-2">
+                  {chatId && (
                     <Button
-                      variant="ghost"
-                      onClick={switchDebugMode}
-                      data-testid="chat-detail-multimodel-toggle"
+                      variant="outline"
+                      size="sm"
+                      onClick={navigateToChatLogs(chatId)}
+                      data-testid="chat-header-feedback-logs-btn"
                     >
-                      <LucideArrowUpRight />
-                      {t('chat.multipleModels')}
+                      <Logs className="size-4 mr-1" />
+                      Nhật ký & Đánh giá
                     </Button>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="flex-1 p-0 min-h-0">
-                  <SingleChatBox conversation={currentConversation} />
-                </CardContent>
-              </Card>
+                  )}
+                  <Button
+                    variant="ghost"
+                    onClick={showEmbedModal}
+                    data-testid="chat-detail-embed-open"
+                  >
+                    <LucideSend />
+                    {t('common.embedIntoSite')}
+                  </Button>
+                </div>
+              </header>
 
-              <ChatSettings hasSingleChatBox={hasSingleChatBox}></ChatSettings>
-            </CardContent>
-          </Card>
+              <div
+                className="flex min-h-0 min-w-0 flex-1 flex-col"
+                data-testid="chat-detail-content-frame"
+              >
+                {isDebugMode ? (
+                  <section
+                    className="pt-5 pb-14 h-full flex flex-col"
+                    data-testid="chat-detail-multimodel-root"
+                  >
+                    <header className="px-10 pb-5">
+                      <span className="text-2xl">
+                        {t('chat.multipleModels')} ({chatBoxIds.length}/3)
+                      </span>
+                    </header>
+
+                    <MultipleChatBox
+                      chatBoxIds={chatBoxIds}
+                      controller={controller}
+                      removeChatBox={removeChatBox}
+                      addChatBox={addChatBox}
+                      stopOutputMessage={stopOutputMessage}
+                      conversation={currentConversation}
+                    ></MultipleChatBox>
+                  </section>
+                ) : settingsVisible ? (
+                  <ChatSettings />
+                ) : (
+                  <CardContent className="flex-1 p-0 min-h-0">
+                    <SingleChatBox conversation={currentConversation} />
+                  </CardContent>
+                )}
+              </div>
+            </PageFrame>
+          </section>
         </article>
+
+        <EmbedDialog
+          visible={embedVisible}
+          hideModal={hideEmbedModal}
+          token={id!}
+          from={SharedFrom.Chat}
+          beta={beta}
+          isAgent={false}
+        />
       </section>
     </RootLayoutContainer>
   );

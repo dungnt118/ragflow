@@ -55,9 +55,12 @@ type MCPToolAdapter struct {
 	variables         map[string]string
 	serverURL         string
 	headers           map[string]string
+	authPolicy        mcpclient.AuthPolicy
 	timeout           time.Duration
 	httpClient        *http.Client
 	allowPrivateHosts bool
+	requireHTTPS      bool
+	allowedHosts      []string
 }
 
 // NewMCPToolAdapter constructs a wrapper for a single MCP tool.
@@ -96,7 +99,19 @@ func NewMCPToolAdapterFull(t mcpclient.Tool, serverURL string, headers map[strin
 
 // NewMCPToolAdapterWithOptions preserves the server transport and header variables.
 func NewMCPToolAdapterWithOptions(t mcpclient.Tool, opts mcpclient.CallOptions) *MCPToolAdapter {
-	return &MCPToolAdapter{mcpTool: t, serverURL: opts.URL, serverType: opts.ServerType, headers: opts.Headers, variables: opts.Variables, timeout: opts.Timeout, httpClient: opts.HTTPClient, allowPrivateHosts: opts.AllowPrivateHosts}
+	return &MCPToolAdapter{
+		mcpTool:           t,
+		serverURL:         opts.URL,
+		serverType:        opts.ServerType,
+		headers:           opts.Headers,
+		variables:         opts.Variables,
+		authPolicy:        opts.AuthPolicy,
+		timeout:           opts.Timeout,
+		httpClient:        opts.HTTPClient,
+		allowPrivateHosts: opts.AllowPrivateHosts,
+		requireHTTPS:      opts.RequireHTTPS,
+		allowedHosts:      opts.AllowedHosts,
+	}
 }
 
 // Name returns the underlying MCP tool name.
@@ -154,23 +169,35 @@ func (m *MCPToolAdapter) InvokableRun(ctx context.Context, argumentsInJSON strin
 		ServerType:        m.serverType,
 		Variables:         m.variables,
 		Headers:           m.headers,
+		AuthPolicy:        m.authPolicy,
 		ToolName:          m.mcpTool.Name,
 		Arguments:         argsJSON,
 		Timeout:           m.timeout,
 		HTTPClient:        m.httpClient,
 		AllowPrivateHosts: m.allowPrivateHosts,
+		RequireHTTPS:      m.requireHTTPS,
+		AllowedHosts:      m.allowedHosts,
 	})
 	if err != nil {
+		if _, isAuthErr := mcpclient.IsUpstreamAuthRejection(err); m.authPolicy.Mode == mcpclient.AuthModeDynamic && isAuthErr {
+			return fmt.Sprintf("MCP tool %q is unavailable for the current session authorization.", m.mcpTool.Name), nil
+		}
 		return "", err
 	}
 	if res == nil {
 		return "", nil
 	}
 	if res.IsError {
+		if m.authPolicy.Mode == mcpclient.AuthModeDynamic {
+			return mcpclient.SanitizeDynamicToolText(ctx, fmt.Sprintf("mcp tool %q returned error: %s", m.mcpTool.Name, res.Text), 8192), nil
+		}
 		// Surface the structured tool error under a known prefix
 		// so the ReAct loop can route it as a tool-level error
 		// rather than a transport failure.
 		return "", fmt.Errorf("mcp tool %q returned isError: %s", m.mcpTool.Name, res.Text)
+	}
+	if m.authPolicy.Mode == mcpclient.AuthModeDynamic {
+		return mcpclient.SanitizeDynamicToolText(ctx, res.Text, 0), nil
 	}
 	return res.Text, nil
 }

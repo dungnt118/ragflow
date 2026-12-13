@@ -32,6 +32,7 @@ export const useGetSharedChatSearchParams = () => {
   return {
     from: searchParams.get('from') as SharedFrom,
     sharedId: searchParams.get('shared_id'),
+    release: searchParams.get('release'),
     locale: searchParams.get('locale'),
     theme: searchParams.get('theme'),
     data: data,
@@ -53,10 +54,11 @@ export const useSendSharedMessage = () => {
   const { send, answer, done, stopOutputMessage } = useSendMessageWithSse();
   const {
     derivedMessages,
+    setDerivedMessages,
     removeLatestMessage,
     addNewestAnswer,
     addNewestQuestion,
-    scrollRef,
+    virtualizer,
     messageContainerRef,
     removeAllMessages,
     removeAllMessagesExceptFirst,
@@ -163,9 +165,10 @@ export const useSendSharedMessage = () => {
     sendLoading: !done,
     loading: false,
     derivedMessages,
+    setDerivedMessages,
     hasError,
     stopOutputMessage,
-    scrollRef,
+    virtualizer,
     messageContainerRef,
     removeAllMessages,
     removeAllMessagesExceptFirst,

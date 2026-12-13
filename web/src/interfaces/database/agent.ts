@@ -30,13 +30,20 @@ export interface ISwitchForm {
   no: string;
 }
 
-import { AgentCategory } from '@/constants/agent';
+import { AgentCategory, AgentSessionSource } from '@/constants/agent';
+import { IFeedbackConfig } from '@/interfaces/request/chat';
 import { Edge, Node } from '@xyflow/react';
 import { IReference, Message } from './chat';
 import { ICompilationTemplateGroup } from './compilation-template';
-import { IDataset } from './dataset';
 
 export type DSLComponents = Record<string, IOperator>;
+
+export interface IWidgetAuthConfig {
+  dynamic_mcp_auth_enabled: boolean;
+  allowed_parent_origins: string[];
+  stream_tool_narration?: boolean;
+  tool_narration_prompt?: string;
+}
 
 export interface DSL {
   components: DSLComponents;
@@ -49,6 +56,8 @@ export interface DSL {
   globals: Record<string, any>;
   variables: Record<string, GlobalVariableType>;
   retrieval: IReference[];
+  feedback_config?: IFeedbackConfig;
+  widget_auth_config?: IWidgetAuthConfig;
 }
 
 export interface IOperator {
@@ -83,10 +92,34 @@ export declare interface IFlow {
   release?: boolean;
   release_time?: number;
   last_publish_time?: number;
-  datasets?: Pick<IDataset, 'id' | 'name' | 'avatar'>[];
   tags?: string;
 }
 
+export interface ICanvasPresenceUser {
+  user_id: string;
+  display_name: string;
+  active_tab_count: number;
+  last_seen_at: number;
+  permission: number;
+}
+
+export interface ICanvasPresenceResponse {
+  canvas_id: string;
+  online_user_count: number;
+  operator_permission?: number;
+  users: ICanvasPresenceUser[];
+}
+
+export interface ICanvasPresenceHeartbeatData {
+  ok: boolean;
+  code?: string;
+}
+
+export interface IPresencePayload {
+  canvas_id: string;
+  tab_id: string;
+  presence_session_id: string;
+}
 // GET /agents merges compilation template groups into the agent list when no
 // canvas_category is requested; every item carries this discriminator.
 export enum AgentListItemType {
@@ -127,12 +160,16 @@ export interface IFlowTemplate {
   description: {
     en: string;
     zh: string;
-    de: string;
+    de?: string;
+    vi?: string;
+    [key: string]: string | undefined;
   };
   title: {
     en: string;
     zh: string;
-    de: string;
+    de?: string;
+    vi?: string;
+    [key: string]: string | undefined;
   };
 }
 
@@ -280,6 +317,22 @@ export interface ITraceData {
   trace: Array<Record<string, any>>;
 }
 
+export interface IModelInputSnapshot {
+  calls: Array<{
+    sequence: number;
+    model: string;
+    status: 'captured' | 'omitted';
+    messages?: Record<string, unknown>[];
+    reason?: 'unsupported_content' | 'size_limit' | 'serialization_error';
+  }>;
+  omitted_count: number;
+}
+
+export interface ISingleDebugCaptureData {
+  outputs: Record<string, unknown> | null;
+  model_inputs: IModelInputSnapshot;
+}
+
 export interface IAgentLogResponse {
   id: string;
   message: IAgentLogMessage[];
@@ -290,10 +343,10 @@ export interface IAgentLogResponse {
   round: number;
   thumb_up: number;
   errors: string;
-  source: string;
+  source: AgentSessionSource | null;
   user_id: string;
-  dsl: string;
-  reference: IReference[];
+  dsl?: DSL;
+  agent_version_id?: string | null;
   name: string;
   version_title: string;
   is_new?: boolean;
@@ -303,6 +356,10 @@ export interface IAgentLogsResponse {
   sessions: IAgentLogResponse[];
 }
 export interface IAgentLogsRequest {
+  include_history?: boolean;
+  include_reference?: boolean;
+  include_prompt?: boolean;
+  include_dsl?: boolean;
   keywords?: string;
   to_date?: string | Date;
   from_date?: string | Date;
@@ -310,12 +367,12 @@ export interface IAgentLogsRequest {
   desc?: boolean;
   page?: number;
   page_size?: number;
-  exp_user_id?: string; // tenant id
 }
 
 export interface IAgentLogMessage {
   content: string;
   role: 'user' | 'assistant';
+  reference?: IReference;
   id: string;
 }
 
@@ -333,6 +390,8 @@ export interface IBuiltinPipeline {
   id: string;
   title: string;
   description?: string;
+  titles?: Record<string, string>;
+  descriptions?: Record<string, string>;
   filename?: string;
 }
 
@@ -353,4 +412,51 @@ export interface IWebhookTrace {
   events: any[];
   next_since_ts: number;
   finished: boolean;
+}
+
+export interface IAINodePlanItem {
+  id: string;
+  component_name: string;
+  name: string;
+  role: string;
+  upstream_ids: string[];
+  downstream_ids: string[];
+}
+
+export interface IGenerateAgentByAIRequest {
+  prompt: string;
+  title?: string;
+  canvas_category?: string;
+  llm_id?: string;
+  dataset_ids?: string[];
+  auto_create?: boolean;
+}
+
+export interface IGenerateAgentByAIResponse {
+  title: string;
+  description: string;
+  canvas_category: string;
+  explanation: string;
+  node_plan: IAINodePlanItem[];
+  dsl: DSL;
+  used_fallback: boolean;
+  agent?: IFlow;
+}
+
+export interface IAgentWebhookCredential {
+  credential: string;
+  webhook_url: string;
+}
+
+export interface IAgentVersionMetadata {
+  id: string;
+  name: string;
+  alias: string;
+}
+
+export interface IAgentVersionCatalogItem {
+  id: string;
+  name: string;
+  nickname: string;
+  versions: IAgentVersionMetadata[];
 }

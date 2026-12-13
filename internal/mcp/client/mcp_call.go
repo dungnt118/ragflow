@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"ragflow/internal/utility"
 	"time"
 )
@@ -35,15 +36,18 @@ type CallOptions struct {
 	ServerType string
 	Headers    map[string]string
 	Variables  map[string]string
+	AuthPolicy AuthPolicy
 	ToolName   string
 	Arguments  json.RawMessage // JSON-encoded argument object
 	Timeout    time.Duration
 	HTTPClient *http.Client
 	// AllowPrivateHosts relaxes the public-routability requirement so
 	// self-hosted MCP servers on private/docker networks work. Callers source
-	// it from the deployment flag (RAGFLOW_MCP_ALLOW_PRIVATE_HOSTS); scheme
+	// it from the deployment flag (ALLOW_ANY_HOST); scheme
 	// validation, DNS resolution, and IP pinning still apply.
 	AllowPrivateHosts bool
+	RequireHTTPS      bool
+	AllowedHosts      []string
 }
 
 // CallResult is the parsed tools/call response. The MCP spec
@@ -78,16 +82,31 @@ func CallTool(ctx context.Context, opts CallOptions) (*CallResult, error) {
 	if opts.Timeout <= 0 {
 		opts.Timeout = 10 * time.Second
 	}
+	if opts.AuthPolicy.Mode == AuthModeDynamic {
+		if err := ValidateDynamicServerURL(opts.URL, opts.AllowedHosts, opts.RequireHTTPS); err != nil {
+			return nil, err
+		}
+	}
 	hostname, resolvedIP, err := AssertMCPURLSafe(opts.URL, opts.AllowPrivateHosts)
 	if err != nil {
 		return nil, err
 	}
 	if opts.HTTPClient == nil {
 		opts.HTTPClient = utility.PinnedHTTPClient(hostname, resolvedIP, opts.Timeout)
+	} else {
+		opts.HTTPClient = restrictClientRedirects(opts.HTTPClient, opts.AllowPrivateHosts)
 	}
-	headers, headerErr := renderHeaders(opts.Headers, opts.Variables)
+	opts.HTTPClient = applyMCPClientSecurityGuards(opts.HTTPClient)
+	headers, headerErr := ResolveOutboundHeaders(ctx, opts.Headers, opts.Variables, opts.AuthPolicy)
 	if headerErr != nil {
 		return nil, headerErr
+	}
+	// The private-host allowlist also permits http:// endpoints; never send
+	// configured credential headers in cleartext.
+	if len(headers) > 0 {
+		if u, perr := url.Parse(opts.URL); perr == nil && u.Scheme == "http" {
+			return nil, errors.New("MCP refuses to send credential headers over cleartext http")
+		}
 	}
 	connectCtx, cancel := context.WithTimeout(ctx, opts.Timeout)
 	defer cancel()

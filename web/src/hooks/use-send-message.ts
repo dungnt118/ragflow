@@ -131,7 +131,12 @@ const normalizeAgentEvent = (value: any) => {
   return value;
 };
 
-export const useSendMessageBySSE = (url: string) => {
+export const useSendMessageBySSE = (
+  url: string,
+  options?: {
+    getExtraHeaders?: () => Record<string, string> | undefined;
+  },
+) => {
   const [answerList, setAnswerList] = useState<IEventList>([]);
   const [done, setDone] = useState(true);
   const timer = useRef<any>();
@@ -139,6 +144,14 @@ export const useSendMessageBySSE = (url: string) => {
 
   const initializeSseRef = useCallback(() => {
     sseRef.current = new AbortController();
+  }, []);
+
+  const clearAnswerListImmediately = useCallback(() => {
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+    }
+    setAnswerList([]);
   }, []);
 
   const resetAnswerList = useCallback(() => {
@@ -155,15 +168,19 @@ export const useSendMessageBySSE = (url: string) => {
     async (
       body: any,
       controller?: AbortController,
+      extraHeaders?: Record<string, string>,
     ): Promise<{ response: Response; data: ResponseType } | undefined> => {
       initializeSseRef();
       try {
         setDone(false);
+        const dynamicHeaders = options?.getExtraHeaders?.();
         const response = await fetch(url, {
           method: 'POST',
           headers: {
             [Authorization]: getAuthorization(),
             'Content-Type': 'application/json',
+            ...dynamicHeaders,
+            ...extraHeaders,
           },
           body: JSON.stringify(body),
           signal: controller?.signal || sseRef.current?.signal,
@@ -287,7 +304,7 @@ export const useSendMessageBySSE = (url: string) => {
         resetAnswerList();
       }
     },
-    [initializeSseRef, url, resetAnswerList],
+    [initializeSseRef, options, url, resetAnswerList],
   );
 
   const stopOutputMessage = useCallback(() => {
@@ -300,6 +317,7 @@ export const useSendMessageBySSE = (url: string) => {
     done,
     setDone,
     resetAnswerList,
+    clearAnswerListImmediately,
     stopOutputMessage,
   };
 };

@@ -8,13 +8,24 @@ import MarkdownContent from '@/components/next-markdown-content';
 import MessageItem from '@/components/next-message-item';
 import PdfSheet from '@/components/pdf-drawer';
 import { useClickDrawer } from '@/components/pdf-drawer/hooks';
+import { VirtualMessageList } from '@/components/virtual-message-list';
 import {
   useFetchAgent,
   useUploadAgentFileWithProgress,
 } from '@/hooks/use-agent-request';
 import { useFetchUserInfo } from '@/hooks/use-user-setting-request';
-import { buildMessageUuidWithRole } from '@/utils/chat';
-import { memo, useCallback, useContext, useEffect, useRef } from 'react';
+import {
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import {
+  buildExtraHeadersForTestToken,
+  McpTestAuthPopover,
+} from '../components/mcp-test-auth-popover';
 import { AgentChatContext } from '../context';
 import DebugContent from '../debug-content';
 import { useAwaitComponentData } from '../hooks/use-chat-logic';
@@ -22,9 +33,18 @@ import { useIsTaskMode } from '../hooks/use-get-begin-query';
 
 function AgentChatBox() {
   const { data: canvasInfo, refetch } = useFetchAgent();
+  const [mcpTestAuthToken, setMcpTestAuthToken] = useState('');
+  const mcpTestAuthTokenRef = useRef('');
+  mcpTestAuthTokenRef.current = mcpTestAuthToken;
+
+  const getExtraHeaders = useCallback(
+    () => buildExtraHeadersForTestToken(mcpTestAuthTokenRef.current),
+    [],
+  );
+
   const {
     value,
-    scrollRef,
+    virtualizer,
     messageContainerRef,
     sendLoading,
     derivedMessages,
@@ -35,7 +55,36 @@ function AgentChatBox() {
     findReferenceByMessageId,
     appendUploadResponseList,
     removeFile,
-  } = useSendAgentMessage({ refetch });
+    streamSessionId,
+    requestedSessionId,
+    setDerivedMessages: setLocalDerivedMessages,
+  } = useSendAgentMessage({ refetch, getExtraHeaders });
+
+  const agentFeedbackConfig = canvasInfo?.dsl?.feedback_config;
+  const activeAgentSessionId =
+    streamSessionId ||
+    requestedSessionId ||
+    derivedMessages?.find((m) => m.session_id || m.conversationId)
+      ?.session_id ||
+    derivedMessages?.find((m) => m.session_id || m.conversationId)
+      ?.conversationId ||
+    '';
+
+  const handleFeedbackSuccess = useCallback(
+    (
+      messageId: string,
+      patch: {
+        thumbup?: boolean;
+        feedback?: string;
+        feedback_detail?: any;
+      },
+    ) => {
+      setLocalDerivedMessages((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, ...patch } : m)),
+      );
+    },
+    [setLocalDerivedMessages],
+  );
 
   const { visible, hideModal, documentId, selectedChunk, clickDocumentButton } =
     useClickDrawer();
@@ -100,59 +149,72 @@ function AgentChatBox() {
     <>
       <section className="flex flex-1 flex-col px-5 min-h-0 pb-4">
         <div className="flex-1 overflow-auto min-h-0" ref={messageContainerRef}>
-          <div>
-            {!sendLoading && <div data-testid="agent-run-idle" />}
-            {/* <Spin spinning={sendLoading}> */}
-            {derivedMessages?.map((message, i) => {
-              return (
-                <MessageItem
-                  loading={
-                    message.role === MessageType.Assistant &&
-                    sendLoading &&
-                    derivedMessages.length - 1 === i
-                  }
-                  key={buildMessageUuidWithRole(message)}
-                  nickname={userInfo.nickname}
-                  avatar={userInfo.avatar}
-                  avatarDialog={canvasInfo.avatar}
-                  item={message}
-                  reference={findReferenceByMessageId(message.id)}
-                  clickDocumentButton={clickDocumentButton}
-                  index={i}
-                  showLikeButton={false}
-                  sendLoading={sendLoading && derivedMessages.length - 1 === i}
-                >
-                  {message.role === MessageType.Assistant &&
-                    derivedMessages.length - 1 === i && (
-                      <DebugContent
-                        parameters={buildInputList(message)}
-                        message={message}
-                        ok={handleOk(message)}
-                        isNext={false}
-                        btnText={'Submit'}
-                      ></DebugContent>
-                    )}
-                  {message.role === MessageType.Assistant &&
-                    derivedMessages.length - 1 !== i && (
+          {!sendLoading && <div data-testid="agent-run-idle" />}
+          <VirtualMessageList
+            className="w-full"
+            items={derivedMessages}
+            virtualizer={virtualizer}
+            renderItem={(message, i) => (
+              <MessageItem
+                loading={
+                  message.role === MessageType.Assistant &&
+                  sendLoading &&
+                  derivedMessages.length - 1 === i
+                }
+                nickname={userInfo.nickname}
+                avatar={userInfo.avatar}
+                avatarDialog={canvasInfo.avatar}
+                item={message}
+                reference={findReferenceByMessageId(message.id)}
+                clickDocumentButton={clickDocumentButton}
+                index={i}
+                showLikeButton={
+                  agentFeedbackConfig?.enabled !== undefined
+                    ? Boolean(agentFeedbackConfig.enabled)
+                    : false
+                }
+                feedbackConfig={agentFeedbackConfig}
+                sessionId={activeAgentSessionId}
+                isAgent={true}
+                targetId={canvasInfo?.id}
+                channel="web"
+                onFeedbackSuccess={handleFeedbackSuccess}
+                sendLoading={sendLoading && derivedMessages.length - 1 === i}
+              >
+                {message.role === MessageType.Assistant &&
+                  derivedMessages.length - 1 === i && (
+                    <DebugContent
+                      parameters={buildInputList(message)}
+                      message={message}
+                      ok={handleOk(message)}
+                      isNext={false}
+                      btnText={'Submit'}
+                    ></DebugContent>
+                  )}
+                {message.role === MessageType.Assistant &&
+                  derivedMessages.length - 1 !== i && (
+                    <div>
+                      <MarkdownContent
+                        content={message?.data?.tips}
+                        loading={false}
+                      ></MarkdownContent>
                       <div>
-                        <MarkdownContent
-                          content={message?.data?.tips}
-                          loading={false}
-                        ></MarkdownContent>
-                        <div>
-                          {buildInputList(message)?.map((item) => item.value)}
-                        </div>
+                        {buildInputList(message)?.map((item) => item.value)}
                       </div>
-                    )}
-                </MessageItem>
-              );
-            })}
-            {/* </Spin> */}
-          </div>
-          <div ref={scrollRef} />
+                    </div>
+                  )}
+              </MessageItem>
+            )}
+          />
         </div>
         {isTaskMode || (
-          <div ref={inputWrapperRef}>
+          <div ref={inputWrapperRef} className="space-y-2">
+            <div className="flex justify-end">
+              <McpTestAuthPopover
+                token={mcpTestAuthToken}
+                onTokenChange={setMcpTestAuthToken}
+              />
+            </div>
             <NextMessageInput
               value={value}
               sendLoading={sendLoading}

@@ -27,6 +27,16 @@ const ServerEntrySchema = z.object({
   authorization_token: z.string().optional(),
   name: z.string().optional(),
   tool_configuration: z.object({}).passthrough().optional(),
+  headers: z.record(z.string()).optional(),
+  tools: z.record(z.any()).optional(),
+  auth_policy: z
+    .object({
+      mode: z.enum(['static', 'dynamic']).optional(),
+      target_header: z.string().optional(),
+      scheme: z.enum(['passthrough', 'bearer']).optional(),
+      auth_scope: z.string().optional(),
+    })
+    .optional(),
   type: z.string(),
   url: z.string().url(),
 });
@@ -45,7 +55,13 @@ export const useImportMcp = () => {
   const { importMcpServer, loading } = useImportMcpServer();
 
   const onImportOk = useCallback(
-    async ({ fileList }: { fileList: File[] }) => {
+    async ({
+      fileList,
+      temporaryTestToken,
+    }: {
+      fileList: File[];
+      temporaryTestToken?: string;
+    }) => {
       if (fileList.length === 0) {
         return;
       }
@@ -92,7 +108,11 @@ export const useImportMcp = () => {
       }
 
       if (!isEmpty(mergedMcpServers)) {
-        const ret = await importMcpServer({ mcpServers: mergedMcpServers });
+        const runtimeAuth = temporaryTestToken?.trim();
+        const ret = await importMcpServer({
+          mcpServers: mergedMcpServers,
+          ...(runtimeAuth ? { _runtimeAuthorization: runtimeAuth } : {}),
+        });
         if (ret.code === 0) {
           hideImportModal();
         }

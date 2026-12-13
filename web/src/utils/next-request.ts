@@ -16,6 +16,7 @@
 
 import message from '@/components/ui/message';
 import { Authorization } from '@/constants/authorization';
+import { handleEnterpriseResponseError } from '@/ee/utils/response-private';
 import i18n from '@/locales/config';
 import authorizationUtil, {
   getAuthorization,
@@ -86,11 +87,23 @@ const errorHandler = (error: {
       });
     }
   }
-  return response ?? { data: { code: 1999 } };
+  return response ?? ({ data: { code: 1999 } } as unknown as Response);
 };
 
 // avoid duplicate 401 redirects
 let isRedirecting = false;
+
+const NON_SESSION_AUTH_SCOPES = new Set(['mcp_upstream', 'public_bot_scope']);
+
+function isNonSessionAuthError(headers: any): boolean {
+  const raw =
+    typeof headers?.get === 'function'
+      ? headers.get('x-ragflow-error-scope')
+      : headers?.['x-ragflow-error-scope'];
+  return (
+    typeof raw === 'string' && NON_SESSION_AUTH_SCOPES.has(raw.toLowerCase())
+  );
+}
 
 const request = axios.create({
   //   errorHandler,
@@ -145,7 +158,10 @@ request.interceptors.response.use(
       ?.skipGlobalErrorNotification;
     if (data?.code === 100 && !skipErrorNotification) {
       message.error(data?.message);
-    } else if (data?.code === 401) {
+    } else if (
+      data?.code === 401 &&
+      !isNonSessionAuthError(response?.headers)
+    ) {
       if (!isRedirecting) {
         isRedirecting = true;
         notification.error({
@@ -156,19 +172,23 @@ request.interceptors.response.use(
         authorizationUtil.removeAll();
         redirectToLogin();
       }
+    } else if (data?.code === 401 && !skipErrorNotification) {
+      message.error(data?.message);
     } else if (data?.code !== 0 && !skipErrorNotification) {
-      notification.error({
-        message: `${i18n.t('message.hint')} : ${data?.code}`,
-        description: data?.message,
-        duration: 3,
-      });
+      if (!(await handleEnterpriseResponseError(data, response.config))) {
+        notification.error({
+          message: `${i18n.t('message.hint')} : ${data?.code}`,
+          description: data?.message,
+          duration: 3,
+        });
+      }
     }
     return response;
   },
   function (error) {
     // Handle HTTP 401 (token expired / invalid)
     const status = error?.response?.status;
-    if (status === 401) {
+    if (status === 401 && !isNonSessionAuthError(error?.response?.headers)) {
       if (!isRedirecting) {
         isRedirecting = true;
         const messageText =

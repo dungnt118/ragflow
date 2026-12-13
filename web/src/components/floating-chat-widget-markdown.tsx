@@ -22,17 +22,22 @@ import {
   useFetchDocumentThumbnailsByIds,
   useGetDocumentUrl,
 } from '@/hooks/use-document-request';
+import { useLoadingPause } from '@/hooks/use-loading-pause';
 import { IReference, IReferenceChunk } from '@/interfaces/database/chat';
 import {
-  currentReg,
   parseCitationIndex,
   preprocessLaTeX,
   replaceRetrievingToSection,
   replaceTextByOldReg,
   replaceThinkToSection,
+  resolveCitationChunk,
   showImage,
 } from '@/utils/chat';
-import { citationMarkerReg } from '@/utils/citation-utils';
+import {
+  CitationKey,
+  citationMarkerReg,
+  citationWholeMarkerReg,
+} from '@/utils/citation-utils';
 import { getExtension } from '@/utils/document-util';
 import { supportsSourceLocate } from '@/utils/source-locate';
 import { getDirAttribute } from '@/utils/text-direction';
@@ -57,13 +62,13 @@ import rehypeRaw from 'rehype-raw';
 import { RehypeSanitizeAssistantMarkdown } from '@/constants/markdown-rehype-plugins';
 import { visitParents } from 'unist-util-visit-parents';
 import styles from './floating-chat-widget-markdown.module.less';
+import { LoadingDots } from './loading-dots';
 import { useIsDarkTheme } from './theme-provider';
 import { Button } from './ui/button';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from './ui/hover-card';
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip';
 
-const getChunkIndex = (match: string) =>
-  parseCitationIndex(match.replace(/\[|\]/g, ''));
+const getChunkKey = (match: string) => parseCitationIndex(match);
 
 const FloatingChatWidgetMarkdown = ({
   reference,
@@ -83,14 +88,17 @@ const FloatingChatWidgetMarkdown = ({
   const isDarkTheme = useIsDarkTheme();
 
   const contentWithCursor = useMemo(() => {
-    const text = content === '' ? t('chat.searching') : content;
+    const text = content === '' ? '' : content;
     const nextText = replaceTextByOldReg(text);
+    const thinkSummary = loading
+      ? `${t('chat.thinking', 'Đang suy nghĩ')}...`
+      : t('chat.thought', 'Quá trình suy luận');
     return pipe(
-      replaceThinkToSection,
+      (value: string) => replaceThinkToSection(value, thinkSummary),
       replaceRetrievingToSection,
       preprocessLaTeX,
     )(nextText);
-  }, [content, t]);
+  }, [content, loading, t]);
 
   useEffect(() => {
     const docAggs = reference?.doc_aggs;
@@ -144,13 +152,8 @@ const FloatingChatWidgetMarkdown = ({
   };
 
   const getReferenceInfo = useCallback(
-    (chunkIndex: number) => {
-      let chunkItem = reference?.chunks?.[chunkIndex];
-      if (!chunkItem) {
-        chunkItem = reference?.chunks?.find(
-          (x: any) => x?.chunk_id === chunkIndex,
-        ) as IReferenceChunk;
-      }
+    (chunkKey: CitationKey) => {
+      const chunkItem = resolveCitationChunk(reference?.chunks, chunkKey);
       if (!chunkItem) return null;
       const docAggsArray = Array.isArray(reference?.doc_aggs)
         ? reference.doc_aggs
@@ -179,8 +182,8 @@ const FloatingChatWidgetMarkdown = ({
   );
 
   const getPopoverContent = useCallback(
-    (chunkIndex: number) => {
-      const info = getReferenceInfo(chunkIndex);
+    (chunkKey: CitationKey) => {
+      const info = getReferenceInfo(chunkKey);
 
       if (!info) {
         return (
@@ -280,9 +283,9 @@ const FloatingChatWidgetMarkdown = ({
 
   const renderReference = useCallback(
     (text: string) => {
-      return reactStringReplace(text, currentReg, (match, i) => {
-        const chunkIndex = getChunkIndex(match) as number;
-        const info = getReferenceInfo(chunkIndex);
+      return reactStringReplace(text, citationWholeMarkerReg, (match, i) => {
+        const chunkKey = getChunkKey(match);
+        const info = getReferenceInfo(chunkKey);
 
         if (!info) {
           return (
@@ -327,7 +330,7 @@ const FloatingChatWidgetMarkdown = ({
                 collisionPadding={8}
                 className="max-h-[var(--radix-hover-card-content-available-height)]"
               >
-                {getPopoverContent(chunkIndex)}
+                {getPopoverContent(chunkKey)}
               </HoverCardContent>
             </HoverCardPrimitive.Portal>
           </HoverCard>
@@ -344,6 +347,18 @@ const FloatingChatWidgetMarkdown = ({
   );
 
   const dir = getDirAttribute(content.replace(citationMarkerReg, ''));
+  const showLoadingDots = useLoadingPause(loading, content);
+
+  if (loading && content === '') {
+    return (
+      <div className={styles['floating-chat-widget']} dir={dir}>
+        <LoadingDots
+          className="text-text-secondary py-0.5"
+          label={t('chat.typingIndicator', 'Đang soạn câu trả lời...')}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className={styles['floating-chat-widget']} dir={dir}>
@@ -396,6 +411,9 @@ const FloatingChatWidgetMarkdown = ({
       >
         {contentWithCursor}
       </Markdown>
+      {showLoadingDots && (
+        <LoadingDots className="ml-1 inline-block text-text-secondary" />
+      )}
     </div>
   );
 };

@@ -402,7 +402,7 @@ func (c *SalesforceConnector) requestAccessToken(ctx context.Context) (salesforc
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	if resp.StatusCode >= 400 {
-		detail := salesforceTokenErrorDetail(body)
+		detail := oauth2TokenErrorDetail(body)
 		return salesforceToken{}, &ConnectorMissingCredentialError{Message: fmt.Sprintf("Failed to acquire Salesforce access token (HTTP %d): %s", resp.StatusCode, detail)}
 	}
 	var payload struct {
@@ -424,7 +424,9 @@ func (c *SalesforceConnector) requestAccessToken(ctx context.Context) (salesforc
 	}, nil
 }
 
-func salesforceTokenErrorDetail(body []byte) string {
+// oauth2TokenErrorDetail extracts a short reason from an OAuth 2.0 token
+// endpoint error response.
+func oauth2TokenErrorDetail(body []byte) string {
 	var payload struct {
 		Error            string `json:"error"`
 		ErrorDescription string `json:"error_description"`
@@ -438,10 +440,7 @@ func salesforceTokenErrorDetail(body []byte) string {
 		}
 	}
 	text := strings.TrimSpace(string(body))
-	if len(text) > 200 {
-		text = text[:200]
-	}
-	return text
+	return truncateRunes(text, 200)
 }
 
 // apiURL builds the full Salesforce REST URL for a service-relative path from

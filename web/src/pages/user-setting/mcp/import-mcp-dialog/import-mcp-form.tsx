@@ -29,9 +29,11 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
 import { FileMimeType, Platform } from '@/constants/common';
 import { TagRenameId } from '@/constants/knowledge';
 import { IModalProps } from '@/interfaces/common';
+import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
 export function ImportMcpForm({ hideModal, onOk }: IModalProps<any>) {
@@ -44,19 +46,24 @@ export function ImportMcpForm({ hideModal, onOk }: IModalProps<any>) {
       })
       .trim(),
     fileList: z.array(z.instanceof(File)),
+    temporaryTestToken: z.string().optional(),
   });
 
   const form = useForm<z.infer<typeof FormSchema>>({
     resolver: zodResolver(FormSchema),
-    defaultValues: { platform: Platform.RAGFlow },
+    defaultValues: { platform: Platform.RAGFlow, temporaryTestToken: '' },
   });
 
-  async function onSubmit(data: z.infer<typeof FormSchema>) {
-    const ret = await onOk?.(data);
-    if (ret) {
-      hideModal?.();
-    }
-  }
+  const onSubmit = useCallback(
+    async (data: z.infer<typeof FormSchema>) => {
+      const ret = await onOk?.(data);
+      form.setValue('temporaryTestToken', '');
+      if (ret) {
+        hideModal?.();
+      }
+    },
+    [form, hideModal, onOk],
+  );
 
   return (
     <Form {...form}>
@@ -76,6 +83,26 @@ export function ImportMcpForm({ hideModal, onOk }: IModalProps<any>) {
                   value={field.value}
                   onValueChange={field.onChange}
                   accept={{ '*.json': [FileMimeType.Json] }}
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
+          name="temporaryTestToken"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>
+                Temporary Test Token (optional, RAM-only for dynamic MCP import)
+              </FormLabel>
+              <FormControl>
+                <Input
+                  placeholder="Optional Bearer/raw token or import with cached 'tools' snapshot"
+                  {...field}
+                  type="password"
+                  autoComplete="off"
                 />
               </FormControl>
               <FormMessage />

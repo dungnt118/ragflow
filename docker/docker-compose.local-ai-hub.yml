@@ -1,0 +1,22 @@
+services:
+  local-ai-hub:
+    build:
+      context: ../tools/local-ai-hub
+      dockerfile: Dockerfile
+    image: ragflow-local-ai-hub:local
+    container_name: ragflow-local-ai-hub
+    restart: unless-stopped
+    ports:
+      - "18000:8000"
+    environment:
+      - LISTEN_ADDR=:8000
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - OLLAMA_EMBED_MODEL=bge-m3:latest
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - ragflow_net
+
+networks:
+  ragflow_net:
+    external: true

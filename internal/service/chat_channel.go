@@ -418,6 +418,45 @@ func (s *ChatChannelService) GetChatChannelRuntime(ctx context.Context, channelI
 	return waitingRuntimeSnapshotMap(channelID), common.CodeSuccess, nil
 }
 
+// HandleIncomingChannelMessage routes one external channel message and returns both text and optional inline rating buttons.
+func (s *ChatChannelService) HandleIncomingChannelMessage(ctx context.Context, msg ChatChannelIncomingMessage) (*ChatChannelOutgoingReply, error) {
+	if strings.TrimSpace(msg.Text) == "" {
+		return nil, nil
+	}
+
+	channel, err := s.chatChannelDAO.GetByID(ctx, dao.DB, msg.AccountID)
+	if err != nil {
+		if dao.IsNotFoundErr(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if channel.AgentID != nil && strings.TrimSpace(*channel.AgentID) != "" {
+		return s.handleIncomingAgentMessage(ctx, channel, msg)
+	}
+	if channel.ChatID == nil || strings.TrimSpace(*channel.ChatID) == "" {
+		return nil, nil
+	}
+
+	dialog, err := s.chatDAO.GetByID(ctx, dao.DB, *channel.ChatID)
+	if err != nil {
+		if dao.IsNotFoundErr(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	senderDisplay := formatChannelSenderDisplay(msg.SenderUsername, msg.SenderName, msg.SenderID, msg.ChatID)
+	channelLabel := formatChannelSessionLabel(channel.Name, msg.ChatType, msg.ChatTitle, senderDisplay)
+	session, err := s.resolveOrCreateChannelSession(ctx, dialog.ID, channel.ID, channelLabel, senderDisplay, msg)
+	if err != nil {
+		return nil, err
+	}
+
+	existingMsgs := parseMessages(session.Message)
+	effectiveText := buildContextualChannelQuery(msg, existingMsgs)
+	userMsg := buildChannelUserMessagePayload(msg, effectiveText, senderDisplay)
+
 	runCtx := permission.WithIdentity(ctx, dialog.TenantID, dialog.TenantID)
 	result, err := s.chatSessionSvc.ChatCompletions(
 		runCtx,
@@ -1170,7 +1209,7 @@ func (s *ChatChannelService) handleAgentCallbackQuery(
 			"channel": "telegram",
 		}
 		if _, _, uErr := updateAPI4ConversationFeedback(
-			ctx,
+			agentCtx,
 			s.api4ConversationDAO,
 			conv,
 			tenantID,
@@ -1232,7 +1271,7 @@ func (s *ChatChannelService) handleAgentCallbackQuery(
 			"telegram_step": nextIdx,
 		}
 		if _, _, uErr := updateAPI4ConversationFeedback(
-			ctx,
+			agentCtx,
 			s.api4ConversationDAO,
 			conv,
 			tenantID,
@@ -1502,7 +1541,7 @@ func (s *ChatChannelService) updateAgentChannelSessionMetadata(
 	if strings.TrimSpace(replyMsgID) == "" {
 		return
 	}
-	var userRow entity.ConversationMessage
+	var userRow entity.API4ConversationMessage
 	if err := dao.DB.WithContext(ctx).
 		Table("api_4_conversation_message").
 		Where("conversation_id = ? AND message_id = ? AND role = ?", sessionID, replyMsgID, "user").

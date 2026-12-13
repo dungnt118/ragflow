@@ -296,6 +296,9 @@ func (h *AgentHandler) CreateAgent(c *gin.Context) {
 // @Success 200 {object} service.GenerateAgentByAIResponse
 // @Router /api/v1/agents/generate-by-ai [post]
 func (h *AgentHandler) GenerateAgentByAI(c *gin.Context) {
+	if !requireRoleAction(c, "agent", permission.ActionWrite) {
+		return
+	}
 	user, errorCode, errorMessage := GetUser(c)
 	if errorCode != common.CodeSuccess {
 		common.RespondError(c, errorCode, errorMessage)
@@ -305,6 +308,16 @@ func (h *AgentHandler) GenerateAgentByAI(c *gin.Context) {
 	if err := decodeJSONWithNumber(c.Request.Body, &req); err != nil && !errors.Is(err, io.EOF) {
 		common.RespondError(c, common.CodeArgumentError, "Invalid request: "+err.Error())
 		return
+	}
+	if req.AutoCreate {
+		quotaUser, qCode, qErr := billingQuotaUser(c)
+		if qErr != nil {
+			common.RespondError(c, qCode, qErr.Error())
+			return
+		}
+		if !billingEnforceApps(c, quotaUser.ID) {
+			return
+		}
 	}
 	resp, code, err := h.agentService.GenerateAgentByAI(c.Request.Context(), user.ID, &req)
 	if err != nil {
@@ -1746,6 +1759,9 @@ func (h *AgentHandler) ResetAgent(c *gin.Context) {
 
 // UpdateAgentSessionFeedback PUT /api/v1/agents/:canvas_id/sessions/:session_id/messages/:msg_id/feedback
 func (h *AgentHandler) UpdateAgentSessionFeedback(c *gin.Context) {
+	if !requireRoleAction(c, "agent", permission.ActionRead) {
+		return
+	}
 	user, code, msg := GetUser(c)
 	if code != common.CodeSuccess {
 		common.RespondError(c, code, msg)

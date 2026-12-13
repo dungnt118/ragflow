@@ -159,19 +159,34 @@ func (m *EmbeddingModel) embedCut(ctx context.Context, req EmbedRequest, embeddi
 // floor fails the call.
 func (m *EmbeddingModel) embedIsolating(ctx context.Context, req EmbedRequest, embeddingConfig *EmbeddingConfig, usage *common.ModelUsage, counter tokenizer.Counter, cal *tokenizer.Calibration, calKey string, maxTokens, window int) ([]EmbeddingData, error) {
 	out := make([]EmbeddingData, len(req.Texts))
+	var inputTokens, outputTokens, totalTokens int
 	for i, text := range req.Texts {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		single := req
 		single.Texts = []string{text}
+		var itemUsage *common.ModelUsage
+		if usage != nil {
+			cp := *usage
+			cp.InputTokens, cp.OutputTokens, cp.TotalTokens = 0, 0, 0
+			cp.Recorded = false
+			itemUsage = &cp
+		}
 		var lastErr error
 		fitted := false
 		for _, budget := range tokenizer.OverLimitLadderToFloor(window) {
-			embeds, err := m.embedCut(ctx, single, embeddingConfig, usage, counter, budget)
+			embeds, err := m.embedCut(ctx, single, embeddingConfig, itemUsage, counter, budget)
 			if err == nil {
 				if len(embeds) != 1 {
 					return nil, fmt.Errorf("embedding input %d: driver returned %d embeddings for one text", i, len(embeds))
+				}
+				if usage != nil && itemUsage != nil {
+					inputTokens += itemUsage.InputTokens
+					outputTokens += itemUsage.OutputTokens
+					totalTokens += itemUsage.TotalTokens
+					*usage = *itemUsage
+					usage.InputTokens, usage.OutputTokens, usage.TotalTokens = inputTokens, outputTokens, totalTokens
 				}
 				out[i], fitted = embeds[0], true
 				out[i].Index = i

@@ -28,6 +28,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
 	mcpclient "ragflow/internal/mcp/client"
+	"ragflow/internal/permission"
 )
 
 func TestUpdateMCPServer_DynamicSwitchPurgesStaticSecretsAndPreservesTools(t *testing.T) {
@@ -77,7 +78,8 @@ func TestUpdateMCPServer_DynamicSwitchPurgesStaticSecretsAndPreservesTools(t *te
 		"X-Env":         maskedMCPSecret,
 	})
 
-	updated, code, err := svc.UpdateMCPServer(t.Context(), "owner", "srv-switch", UpdateMCPServerRequest{
+	ctx := serviceTestContext(t, "owner", "team")
+	updated, code, err := svc.UpdateMCPServer(ctx, "srv-switch", UpdateMCPServerRequest{
 		"variables": rawVars,
 		"headers":   rawHdrs,
 	})
@@ -101,7 +103,7 @@ func TestUpdateMCPServer_DynamicSwitchPurgesStaticSecretsAndPreservesTools(t *te
 	}
 
 	// Regression: UI EditMcpDialog always sends unchanged url & server_type when renaming metadata.
-	renamed, code, err := svc.UpdateMCPServer(t.Context(), "owner", "srv-switch", UpdateMCPServerRequest{
+	renamed, code, err := svc.UpdateMCPServer(ctx, "srv-switch", UpdateMCPServerRequest{
 		"name":        json.RawMessage(`"legacy-static-renamed"`),
 		"description": json.RawMessage(`"metadata-only edit"`),
 		"url":         json.RawMessage(`"https://mcp.example.com/mcp"`),
@@ -155,7 +157,7 @@ func TestImportServers_DynamicOfflineSnapshotValidation(t *testing.T) {
 		},
 	}
 
-	results, err := svc.ImportServers(t.Context(), "owner", payload, 5)
+	results, err := svc.ImportServers(serviceTestContext(t, "owner", "owner"), payload, 5)
 	if err != nil {
 		t.Fatalf("ImportServers err=%v", err)
 	}

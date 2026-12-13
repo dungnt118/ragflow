@@ -26,14 +26,16 @@ import (
 	"ragflow/internal/service"
 )
 
-func parseFeedbackAuditQuery(c *gin.Context, defaultSourceType, defaultAppID string) service.FeedbackAuditFilterRequest {
-	sourceType := strings.TrimSpace(c.Query("source_type"))
-	if sourceType == "" {
-		sourceType = defaultSourceType
-	}
-	appID := strings.TrimSpace(c.Query("app_id"))
-	if appID == "" {
-		appID = defaultAppID
+func parseFeedbackAuditQuery(c *gin.Context, defaultSourceType, defaultAppID string, lockScope bool) service.FeedbackAuditFilterRequest {
+	sourceType := defaultSourceType
+	appID := defaultAppID
+	if !lockScope {
+		if qSource := strings.TrimSpace(c.Query("source_type")); qSource != "" {
+			sourceType = qSource
+		}
+		if qAppID := strings.TrimSpace(c.Query("app_id")); qAppID != "" {
+			appID = qAppID
+		}
 	}
 
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
@@ -105,7 +107,7 @@ func (h *ChatSessionHandler) ListUnifiedFeedbackSessions(c *gin.Context) {
 		common.RespondError(c, code, msg)
 		return
 	}
-	req := parseFeedbackAuditQuery(c, "all", "")
+	req := parseFeedbackAuditQuery(c, "all", "", false)
 	auditSvc := service.NewFeedbackAuditService()
 	resp, errCode, err := auditSvc.ListFeedbackSessions(c.Request.Context(), user.ID, req)
 	if err != nil {
@@ -123,7 +125,7 @@ func (h *ChatSessionHandler) ListChatFeedbackSessions(c *gin.Context) {
 		return
 	}
 	chatID := c.Param("chat_id")
-	req := parseFeedbackAuditQuery(c, "chat", chatID)
+	req := parseFeedbackAuditQuery(c, "chat", chatID, true)
 	auditSvc := service.NewFeedbackAuditService()
 	resp, errCode, err := auditSvc.ListFeedbackSessions(c.Request.Context(), user.ID, req)
 	if err != nil {
@@ -141,7 +143,7 @@ func (h *AgentHandler) ListAgentFeedbackSessions(c *gin.Context) {
 		return
 	}
 	canvasID := c.Param("canvas_id")
-	req := parseFeedbackAuditQuery(c, "agent", canvasID)
+	req := parseFeedbackAuditQuery(c, "agent", canvasID, true)
 	auditSvc := service.NewFeedbackAuditService()
 	resp, errCode, err := auditSvc.ListFeedbackSessions(c.Request.Context(), user.ID, req)
 	if err != nil {

@@ -33,6 +33,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/permission"
 	mcpclient "ragflow/internal/mcp/client"
 	"ragflow/internal/server"
 )
@@ -63,7 +64,7 @@ type FeedbackTriggerEvent struct {
 
 // FeedbackWebhookAgentRunner abstracts AgentService.RunAgentWithWebhook for testing and decoupling.
 type FeedbackWebhookAgentRunner interface {
-	RunAgentWithWebhook(ctx context.Context, userID, canvasID string, payload map[string]any) (<-chan canvas.RunEvent, error)
+	RunAgentWithWebhook(ctx context.Context, canvasID string, payload map[string]any) (<-chan canvas.RunEvent, error)
 }
 
 // ParsedFeedbackInput holds validated feedback fields ready for persistence and trigger evaluation.
@@ -380,6 +381,10 @@ func ExecuteFeedbackTrigger(
 		if ownerID == "" {
 			ownerID = event.TenantID
 		}
+		tenantID := event.TenantID
+		if tenantID == "" {
+			tenantID = ownerID
+		}
 		if dao.DB != nil {
 			cv, err := dao.NewUserCanvasDAO().GetByID(ctx, dao.DB, cfg.TargetAgentID)
 			if err != nil {
@@ -392,6 +397,9 @@ func ExecuteFeedbackTrigger(
 				return errors.New("feedback trigger: target canvas belongs to another tenant")
 			}
 			ownerID = cv.UserID
+			if eff := cv.EffectiveTenantID(); eff != "" {
+				tenantID = eff
+			}
 		}
 		rawBytes, err := json.Marshal(event)
 		if err != nil {
@@ -402,7 +410,10 @@ func ExecuteFeedbackTrigger(
 			return err
 		}
 		runCtx := WithAgentSessionID(ctx, common.GenerateUUID())
-		ch, err := agentRunner.RunAgentWithWebhook(runCtx, ownerID, cfg.TargetAgentID, payloadMap)
+		if ownerID != "" {
+			runCtx = permission.WithIdentity(runCtx, ownerID, tenantID)
+		}
+		ch, err := agentRunner.RunAgentWithWebhook(runCtx, cfg.TargetAgentID, payloadMap)
 		if err != nil {
 			return err
 		}

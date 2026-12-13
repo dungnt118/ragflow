@@ -904,8 +904,11 @@ export default {
       sitemapUrlTip:
         'URL của tệp sitemap.xml hoặc sitemap index cần thu thập (ví dụ: https://example.com/sitemap.xml). Nếu website có sitemap.xml bị thiếu đường dẫn (như một số trang Nuxt/Next.js chỉ có 1 URL trang chủ), hãy bật tùy chọn "Mở rộng quét liên kết trang" bên dưới hoặc dùng nguồn dữ liệu "Web Crawler (Spider)".',
       dataSourceFieldUrlFilter: 'Bộ lọc URL (Regex tùy chọn)',
+      dataSourceFieldUrlExcludeFilter: 'Bộ lọc loại trừ URL (Regex tùy chọn)',
       sitemapUrlFilterTip:
         'Biểu thức chính quy (Regex) tùy chọn. Chỉ các URL khớp với mẫu này mới được lập chỉ mục (ví dụ: ^https://example\\.com/docs/ để chỉ lấy phần tài liệu).',
+      sitemapUrlExcludeFilterTip:
+        'Biểu thức chính quy (Regex) tùy chọn. Các URL khớp mẫu này sẽ bị bỏ qua, bao gồm cả liên kết PDF tìm thấy trong trang (ví dụ: /(tags|archive)/ để loại trừ các mục không cần thiết).',
       sitemapFollowPageLinks:
         'Mở rộng quét liên kết HTML & SSR từ các trang trong Sitemap',
       sitemapFollowPageLinksTip:

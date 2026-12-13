@@ -185,16 +185,29 @@ func (s *FeedbackAuditService) ListFeedbackSessions(
 		return nil, common.CodeArgumentError, err
 	}
 
+	if permission.UserIDFromContext(ctx) == "" && userID != "" {
+		ctx = permission.WithIdentity(ctx, userID, userID)
+	}
+	callerID := permission.UserIDFromContext(ctx)
+	if callerID == "" {
+		callerID = userID
+	}
+	checker := permission.NewDatabaseChecker(dao.DB)
+
 	// 1. Resolve accessible Chat Assistants and Agents for this user
 	chatApps := make(map[string]appMetadata)
 	agentApps := make(map[string]appMetadata)
+	readOnlyChatIDs := make(map[string]bool)
+	readOnlyAgentIDs := make(map[string]bool)
 	allAppOptions := make([]FeedbackAppOption, 0)
 
 	if sourceType == "all" || sourceType == "chat" {
-		chatIDs, cErr := accessibleChatIDs(ctx, s.permissionChecker, userID, permission.OperationRead)
-		if cErr == nil && len(chatIDs) > 0 {
+		if chatScope, cErr := checker.QueryScope(ctx, permission.ScopeQuery{
+			Kind:      permission.ResourceKindChat,
+			Operation: permission.OperationRead,
+		}); cErr == nil {
 			var dialogs []entity.Chat
-			q := dao.DB.WithContext(ctx).Where("id IN ? AND status = ?", chatIDs, common.StatusDialogValid)
+			q := chatScope.Apply(dao.DB.WithContext(ctx).Model(&entity.Chat{})).Where("status = ?", common.StatusDialogValid)
 			if req.AppID != "" && sourceType == "chat" {
 				q = q.Where("id = ?", req.AppID)
 			}
@@ -218,16 +231,24 @@ func (s *FeedbackAuditService) ListFeedbackSessions(
 						SourceType:     "chat",
 						FeedbackConfig: cfg,
 					})
+					if access, aErr := checker.ResolveAccess(ctx, permission.ResourceRef{
+						Kind: permission.ResourceKindChat,
+						ID:   d.ID,
+					}); aErr != nil || !access.Allows(permission.OperationUpdate) {
+						readOnlyChatIDs[d.ID] = true
+					}
 				}
 			}
 		}
 	}
 
 	if sourceType == "all" || sourceType == "agent" {
-		canvasIDs, aErr := AccessibleCanvasIDs(ctx, permission.Subject{UserID: userID}, permission.OperationRead)
-		if aErr == nil && len(canvasIDs) > 0 {
+		if canvasScope, aErr := checker.QueryScope(ctx, permission.ScopeQuery{
+			Kind:      permission.ResourceKindCanvas,
+			Operation: permission.OperationRead,
+		}); aErr == nil {
 			var canvases []entity.UserCanvas
-			q := dao.DB.WithContext(ctx).Where("id IN ?", canvasIDs)
+			q := canvasScope.Apply(dao.DB.WithContext(ctx).Model(&entity.UserCanvas{}))
 			if req.AppID != "" && sourceType == "agent" {
 				q = q.Where("id = ?", req.AppID)
 			}
@@ -251,6 +272,12 @@ func (s *FeedbackAuditService) ListFeedbackSessions(
 						SourceType:     "agent",
 						FeedbackConfig: cfg,
 					})
+					if access, accErr := checker.ResolveAccess(ctx, permission.ResourceRef{
+						Kind: permission.ResourceKindCanvas,
+						ID:   c.ID,
+					}); accErr != nil || !access.Allows(permission.OperationUpdate) {
+						readOnlyAgentIDs[c.ID] = true
+					}
 				}
 			}
 		}
@@ -293,11 +320,20 @@ func (s *FeedbackAuditService) ListFeedbackSessions(
 			q = q.Where("update_time <= ?", toTime.UnixMilli())
 		}
 		if q.Order("update_time DESC").Find(&convs).Error == nil && len(convs) > 0 {
-			_ = dao.HydrateChatSessionsForAudit(ctx, dao.DB, convs)
+			filteredConvs := make([]*entity.ChatSession, 0, len(convs))
 			for _, conv := range convs {
-				meta := chatApps[conv.DialogID]
-				item := buildUnifiedItemFromChatSession(conv, meta)
-				candidateItems = append(candidateItems, item)
+				if readOnlyChatIDs[conv.DialogID] && (conv.UserID == nil || *conv.UserID != callerID) {
+					continue
+				}
+				filteredConvs = append(filteredConvs, conv)
+			}
+			if len(filteredConvs) > 0 {
+				_ = dao.HydrateChatSessionsForAudit(ctx, dao.DB, filteredConvs)
+				for _, conv := range filteredConvs {
+					meta := chatApps[conv.DialogID]
+					item := buildUnifiedItemFromChatSession(conv, meta)
+					candidateItems = append(candidateItems, item)
+				}
 			}
 		}
 	}
@@ -326,14 +362,27 @@ func (s *FeedbackAuditService) ListFeedbackSessions(
 			q = q.Where("update_time <= ?", toTime.UnixMilli())
 		}
 		if q.Order("update_time DESC").Find(&apiConvs).Error == nil && len(apiConvs) > 0 {
-			_ = dao.HydrateAPIConversationsForAudit(ctx, dao.DB, apiConvs)
+			filteredAPI := make([]*entity.API4Conversation, 0, len(apiConvs))
 			for _, apiConv := range apiConvs {
-				meta, ok := agentApps[apiConv.DialogID]
-				if !ok {
-					meta = chatApps[apiConv.DialogID]
+				if _, isAgent := agentApps[apiConv.DialogID]; isAgent {
+					if readOnlyAgentIDs[apiConv.DialogID] && apiConv.UserID != callerID {
+						continue
+					}
+				} else if readOnlyChatIDs[apiConv.DialogID] && apiConv.UserID != callerID {
+					continue
 				}
-				item := buildUnifiedItemFromAPI4Session(apiConv, meta)
-				candidateItems = append(candidateItems, item)
+				filteredAPI = append(filteredAPI, apiConv)
+			}
+			if len(filteredAPI) > 0 {
+				_ = dao.HydrateAPIConversationsForAudit(ctx, dao.DB, filteredAPI)
+				for _, apiConv := range filteredAPI {
+					meta, ok := agentApps[apiConv.DialogID]
+					if !ok {
+						meta = chatApps[apiConv.DialogID]
+					}
+					item := buildUnifiedItemFromAPI4Session(apiConv, meta)
+					candidateItems = append(candidateItems, item)
+				}
 			}
 		}
 	}
@@ -400,6 +449,9 @@ func buildUnifiedItemFromChatSession(conv *entity.ChatSession, meta appMetadata)
 			refMap["chunks"] = formatReferenceChunks(refMap)
 			references[index] = refMap
 		}
+	}
+	if len(references) == 0 {
+		references = extractReferencesFromMessages(messages)
 	}
 
 	// Attach per-turn reference onto assistant messages so AgentLogDetailModal & third-party consumers
@@ -483,6 +535,9 @@ func buildUnifiedItemFromAPI4Session(session *entity.API4Conversation, meta appM
 	normalized := normalizeAgentSession(session, false)
 	messages, _ := normalized["message"].([]map[string]interface{})
 	references := parseReferenceList(session.Reference)
+	if len(references) == 0 {
+		references = extractReferencesFromMessages(messages)
+	}
 
 	name := ""
 	if session.Name != nil {
@@ -542,6 +597,16 @@ func buildUnifiedItemFromAPI4Session(session *entity.API4Conversation, meta appM
 		CreateDate:      createDate,
 		UpdateDate:      updateDate,
 	}
+}
+
+func extractReferencesFromMessages(messages []map[string]interface{}) []interface{} {
+	var refs []interface{}
+	for _, msg := range messages {
+		if ref, ok := msg["reference"]; ok && ref != nil {
+			refs = append(refs, ref)
+		}
+	}
+	return refs
 }
 
 func attachReferencesToMessages(messages []map[string]interface{}, references []interface{}) {

@@ -146,7 +146,8 @@ func TestUpdateMessageFeedback_MultiCriteriaAndTriggerIdempotency(t *testing.T) 
 	}
 
 	// 1. Submit negative multi-criteria rating (CSAT=2, accuracy=true, comment="Thiếu bảng giá chi tiết")
-	resp, code, err := svc.UpdateMessageFeedback(t.Context(), "user-1", "chat-1", "session-1", "msg-1", map[string]any{
+	feedbackCtx := serviceTestContext(t, "user-1", "tenant-owner")
+	resp, code, err := svc.UpdateMessageFeedback(feedbackCtx, "chat-1", "session-1", "msg-1", map[string]any{
 		"criteria": map[string]any{
 			"content_quality":   2,
 			"business_accuracy": true,
@@ -177,7 +178,7 @@ func TestUpdateMessageFeedback_MultiCriteriaAndTriggerIdempotency(t *testing.T) 
 	}
 
 	// 2. Re-submit the exact same negative criteria -> ShouldFireTrigger in history update must be false (DEC-03 Option A)
-	_, code, err = svc.UpdateMessageFeedback(t.Context(), "user-1", "chat-1", "session-1", "msg-1", map[string]any{
+	_, code, err = svc.UpdateMessageFeedback(feedbackCtx, "chat-1", "session-1", "msg-1", map[string]any{
 		"criteria": map[string]any{
 			"content_quality":   2,
 			"business_accuracy": true,
@@ -195,7 +196,7 @@ type fakeTriggerAgentRunner struct {
 	payload  map[string]any
 }
 
-func (f *fakeTriggerAgentRunner) RunAgentWithWebhook(_ context.Context, _, canvasID string, payload map[string]any) (<-chan canvas.RunEvent, error) {
+func (f *fakeTriggerAgentRunner) RunAgentWithWebhook(_ context.Context, canvasID string, payload map[string]any) (<-chan canvas.RunEvent, error) {
 	f.called++
 	f.canvasID = canvasID
 	f.payload = payload

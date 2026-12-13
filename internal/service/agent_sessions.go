@@ -811,7 +811,7 @@ func (s *AgentService) UpdateAgentSessionFeedback(
 		return nil, common.CodeArgumentError, errors.New("msg_id is required")
 	}
 
-	ok, err := s.CheckCanvasAccess(ctx, userID, agentID)
+	ok, err := s.CheckCanvasAccess(ctx, agentID)
 	if err != nil {
 		if errors.Is(err, dao.ErrUserCanvasNotFound) {
 			return nil, common.CodeOperatingError, errors.New("agent not found or no permission")
@@ -836,6 +836,21 @@ func (s *AgentService) UpdateAgentSessionFeedback(
 	}
 	if conv == nil || conv.DialogID != agentID {
 		return nil, common.CodeNotFound, errors.New("agent session not found")
+	}
+	callerID := permission.UserIDFromContext(ctx)
+	if callerID == "" {
+		callerID = userID
+	}
+	if conv.UserID != callerID {
+		if err := permission.NewDatabaseChecker(dao.DB).CheckResourcePermission(ctx, permission.ResourceRef{
+			Kind: permission.ResourceKindCanvas,
+			ID:   agentID,
+		}, permission.ResourcePermissionWrite); err != nil {
+			if errors.Is(err, permission.ErrResourceNotFound) || errors.Is(err, permission.ErrPermissionDenied) || errors.Is(err, permission.ErrMembershipNotFound) {
+				return nil, common.CodeOperatingError, errors.New("agent not found or no permission")
+			}
+			return nil, common.CodeServerError, fmt.Errorf("failed to check permission to rate another user's agent session: %w", err)
+		}
 	}
 
 	var feedbackCfg *entity.FeedbackConfig

@@ -205,19 +205,18 @@ func (w *TaskWorker) handle(ctx context.Context, envelope TaskEnvelope) {
 		logSyncRetry(taskContext, attempts, failed, maxRetries, err)
 		if failed {
 			recordTaskEvent(envelope.TaskID, dao.EventTypeTerminal, taskContext.Task.TaskType, fmt.Sprintf("[ERROR] Task failed after %d attempts", attempts))
-		} else if attempts > 0 {
-			delay := transientRetryDelay(attempts)
-			recordTaskEvent(envelope.TaskID, dao.EventTypeSystem, taskContext.Task.TaskType, fmt.Sprintf("[WARN] Attempt %d failed. Retrying in %s", attempts, delay))
-			w.scheduleRetry(ctx, taskContext.Task.ID, delay)
-		} else {
-			w.scheduleRetry(ctx, taskContext.Task.ID, transientRetryDelay(attempts))
-		} else {
 			nextTaskID, nextErr := w.taskDAO.ScheduleNextAfterFailure(ctx, taskContext)
 			if nextErr != nil {
 				common.Warn("syncer schedule next task after failure failed", zap.String("task_id", taskContext.Task.ID), zap.Error(nextErr))
 			} else if nextTaskID != "" {
 				w.scheduleNext(ctx, nextTaskID)
 			}
+		} else if attempts > 0 {
+			delay := transientRetryDelay(attempts)
+			recordTaskEvent(envelope.TaskID, dao.EventTypeSystem, taskContext.Task.TaskType, fmt.Sprintf("[WARN] Attempt %d failed. Retrying in %s", attempts, delay))
+			w.scheduleRetry(ctx, taskContext.Task.ID, delay)
+		} else {
+			w.scheduleRetry(ctx, taskContext.Task.ID, transientRetryDelay(attempts))
 		}
 		ackEnvelope(envelope)
 		return

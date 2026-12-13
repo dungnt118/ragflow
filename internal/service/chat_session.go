@@ -622,7 +622,7 @@ func (s *ChatSessionService) UpdateMessageFeedback(ctx context.Context, chatID, 
 	if dialog != nil {
 		feedbackCfg = entity.ExtractFeedbackConfig(dialog.PromptConfig)
 	}
-	parsed, parseErr := ParseFeedbackRequest(req, feedbackCfg, "web", userID)
+	parsed, parseErr := ParseFeedbackRequest(req, feedbackCfg, "web", permission.UserIDFromContext(ctx))
 	if parseErr != nil {
 		return nil, common.CodeDataError, parseErr
 	}

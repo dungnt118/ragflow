@@ -864,6 +864,9 @@ func (m *ASRModel) Info() *ModelInfo {
 
 // Transcribe converts audio to text.
 func (m *ASRModel) Transcribe(ctx context.Context, audioFile *string, config *ASRConfig, usage *common.ModelUsage) (*ASRResponse, error) {
+	if m == nil || m.ModelDriver == nil {
+		return nil, errors.New("ASR model: driver is nil")
+	}
 	usage = prepareModelUsage(ctx, usage, m.info, m.ModelName, "speech2text")
 	resp, err := m.ModelDriver.TranscribeAudio(ctx, m.ModelName, audioFile, m.APIConfig, config, usage)
 	if err == nil && resp != nil {
@@ -874,6 +877,9 @@ func (m *ASRModel) Transcribe(ctx context.Context, audioFile *string, config *AS
 
 // TranscribeWithSender streams transcription results through sender.
 func (m *ASRModel) TranscribeWithSender(ctx context.Context, audioFile *string, config *ASRConfig, usage *common.ModelUsage, sender func(*string, *string) error) error {
+	if m == nil || m.ModelDriver == nil {
+		return errors.New("ASR model: driver is nil")
+	}
 	usage = prepareModelUsage(ctx, usage, m.info, m.ModelName, "speech2text")
 	var streamed string
 	wrappedSender := sender
@@ -929,6 +935,9 @@ func (m *TTSModel) Info() *ModelInfo {
 
 // Speech converts text to audio.
 func (m *TTSModel) Speech(ctx context.Context, audioContent *string, config *TTSConfig, usage *common.ModelUsage) (*TTSResponse, error) {
+	if m == nil || m.ModelDriver == nil {
+		return nil, errors.New("TTS model: driver is nil")
+	}
 	usage = prepareModelUsage(ctx, usage, m.info, m.ModelName, "tts")
 	resp, err := m.ModelDriver.AudioSpeech(ctx, m.ModelName, audioContent, m.APIConfig, config, usage)
 	if err == nil {
@@ -943,6 +952,9 @@ func (m *TTSModel) Speech(ctx context.Context, audioContent *string, config *TTS
 
 // SpeechWithSender streams synthesized audio through sender.
 func (m *TTSModel) SpeechWithSender(ctx context.Context, audioContent *string, config *TTSConfig, usage *common.ModelUsage, sender func(*string, *string) error) error {
+	if m == nil || m.ModelDriver == nil {
+		return errors.New("TTS model: driver is nil")
+	}
 	usage = prepareModelUsage(ctx, usage, m.info, m.ModelName, "tts")
 	err := m.ModelDriver.AudioSpeechWithSender(ctx, m.ModelName, audioContent, m.APIConfig, config, usage, sender)
 	if err == nil {

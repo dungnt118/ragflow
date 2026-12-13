@@ -30,6 +30,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	modelModule "ragflow/internal/entity/models"
+	"ragflow/internal/permission"
 )
 
 // GenerateAgentByAIRequest is the request payload for POST /api/v1/agents/generate-by-ai.
@@ -107,7 +108,11 @@ func (s *AgentService) GenerateAgentByAI(
 		return nil, common.CodeArgumentError, errors.New("prompt is required")
 	}
 
+	if permission.UserIDFromContext(ctx) == "" {
+		ctx = permission.WithIdentity(ctx, userID, userID)
+	}
 	tenantID := s.resolveEffectiveTenantID(ctx, userID)
+	ctx = permission.WithIdentity(ctx, userID, tenantID)
 	resolvedLLMID := s.resolveEffectiveChatModelID(ctx, userID, tenantID, strings.TrimSpace(req.LLMID))
 
 	var (
@@ -198,7 +203,7 @@ func (s *AgentService) GenerateAgentByAI(
 	if req.AutoCreate {
 		titleCopy := resp.Title
 		descCopy := resp.Description
-		created, code, err := s.CreateAgent(ctx, userID, &CreateAgentRequest{
+		created, code, err := s.CreateAgent(ctx, &CreateAgentRequest{
 			Title:          &titleCopy,
 			Description:    &descCopy,
 			Permission:     "me",
@@ -219,7 +224,10 @@ func (s *AgentService) GenerateAgentByAI(
 
 func (s *AgentService) resolveEffectiveTenantID(ctx context.Context, userID string) string {
 	if dao.DB != nil {
-		if tid, err := prepareAgentCreation(ctx, userID); err == nil && strings.TrimSpace(tid) != "" {
+		if permission.UserIDFromContext(ctx) == "" {
+			ctx = permission.WithIdentity(ctx, userID, userID)
+		}
+		if tid, err := prepareAgentCreation(ctx); err == nil && strings.TrimSpace(tid) != "" {
 			return tid
 		}
 	}
@@ -231,7 +239,10 @@ func (s *AgentService) resolveEffectiveChatModelID(ctx context.Context, userID, 
 		return requestedLLMID
 	}
 	if dao.DB != nil {
-		info, err := NewModelFactory().ResolveDefaultInfo(ctx, ModelAccess{UserID: userID, TenantID: tenantID}, entity.ModelTypeChat)
+		if permission.UserIDFromContext(ctx) == "" {
+			ctx = permission.WithIdentity(ctx, userID, tenantID)
+		}
+		info, err := NewModelFactory().ResolveDefaultInfo(ctx, entity.ModelTypeChat)
 		if err == nil && info != nil {
 			if strings.TrimSpace(info.ID) != "" {
 				return strings.TrimSpace(info.ID)
@@ -252,17 +263,19 @@ func (s *AgentService) planArchitectureWithLLM(
 	if dao.DB == nil {
 		return nil, errors.New("database not initialized")
 	}
+	if permission.UserIDFromContext(ctx) == "" {
+		ctx = permission.WithIdentity(ctx, userID, tenantID)
+	}
 	factory := NewModelFactory()
-	access := ModelAccess{UserID: userID, TenantID: tenantID}
 
 	var (
 		chatModel *modelModule.ChatModel
 		err       error
 	)
 	if strings.TrimSpace(req.LLMID) != "" {
-		chatModel, err = factory.NewChatModel(ctx, access, strings.TrimSpace(req.LLMID))
+		chatModel, err = factory.NewChatModel(ctx, strings.TrimSpace(req.LLMID))
 	} else {
-		chatModel, err = factory.NewDefaultChatModel(ctx, access)
+		chatModel, err = factory.NewDefaultChatModel(ctx)
 	}
 	if err != nil || chatModel == nil {
 		return nil, fmt.Errorf("resolve chat model: %w", err)

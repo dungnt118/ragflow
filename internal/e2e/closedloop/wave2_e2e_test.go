@@ -267,9 +267,21 @@ func TestWave2_GATE05A_TableChunkerRowsAndMultiLevelHeaders(t *testing.T) {
 	docID := env.uploadBytesDoc(dsID, "clt_doc_multipage_table.xlsx", xlsxBytes)
 	env.parseAndWait(dsID, []string{docID})
 
-	chunks := env.listDocChunks(dsID, docID)
+	// Wait briefly for Elasticsearch index refresh after ingestion marks progress=1.0.
+	var chunks []string
+	refreshDeadline := time.Now().Add(6 * time.Second)
+	for time.Now().Before(refreshDeadline) {
+		chunks = env.listDocChunks(dsID, docID)
+		if len(chunks) > 0 {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
 	if len(chunks) < 3 {
-		t.Fatalf("GATE-05A: got %d chunks for 14 rows with rows_per_chunk=5, want >= 3", len(chunks))
+		var parserID, progressMsg, parserCfg string
+		var chunkNum int
+		_ = env.db.QueryRow(`SELECT COALESCE(parser_id,''), COALESCE(chunk_num,0), COALESCE(progress_msg,''), COALESCE(CAST(parser_config AS CHAR),'') FROM document WHERE id = ?`, docID).Scan(&parserID, &chunkNum, &progressMsg, &parserCfg)
+		t.Fatalf("GATE-05A: got %d chunks for 14 rows with rows_per_chunk=5, want >= 3 (db parser_id=%q chunk_num=%d progress_msg=%q parser_config=%s)", len(chunks), parserID, chunkNum, progressMsg, parserCfg)
 	}
 	combined := strings.Join(chunks, "\n")
 	for i, content := range chunks {

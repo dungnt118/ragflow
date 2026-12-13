@@ -1109,6 +1109,7 @@ Commands (User Mode):
                                                            (run openai_chat -h for detailed options)
   CHAT COMPLETIONS 'question' [options] ;                - Chat completions via /api/v1/chat/completions
                                                            (run chat completions -h for detailed options)
+  RESYNC DATASET 'name';                                 - Rebuild a dataset's index by re-ingesting every document
 
 Commands (Admin Mode):
   LIST USERS;                                            - List the first page of users

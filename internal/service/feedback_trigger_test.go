@@ -117,10 +117,7 @@ func TestUpdateMessageFeedback_MultiCriteriaAndTriggerIdempotency(t *testing.T) 
 		Message: json.RawMessage(`[
 			{"role":"assistant","content":"Xin chào!"},
 			{"role":"user","content":"Giá dịch vụ là bao nhiêu?","id":"msg-1"},
-			{"role":"assistant","content":"Giá dịch vụ là 100k.","id":"msg-1"}
-		]`),
-		Reference: json.RawMessage(`[
-			{"chunks":[{"id":"chunk-1","kb_id":"kb-1","similarity":0.9}]}
+			{"role":"assistant","content":"Giá dịch vụ là 100k.","id":"msg-1","reference":{"chunks":[{"id":"chunk-1","kb_id":"kb-1","similarity":0.9}]}}
 		]`),
 	}
 	store.dialogExists["tenant-owner|chat-1"] = true

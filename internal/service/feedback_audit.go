@@ -443,15 +443,12 @@ func (s *FeedbackAuditService) ListFeedbackSessions(
 
 func buildUnifiedItemFromChatSession(conv *entity.ChatSession, meta appMetadata) UnifiedFeedbackSessionItem {
 	messages := parseMessages(conv.Message)
-	references := parseReferenceList(conv.Reference)
+	references := extractReferencesFromMessages(messages)
 	for index, ref := range references {
 		if refMap, ok := ref.(map[string]interface{}); ok {
 			refMap["chunks"] = formatReferenceChunks(refMap)
 			references[index] = refMap
 		}
-	}
-	if len(references) == 0 {
-		references = extractReferencesFromMessages(messages)
 	}
 
 	// Attach per-turn reference onto assistant messages so AgentLogDetailModal & third-party consumers
@@ -534,10 +531,7 @@ func buildUnifiedItemFromChatSession(conv *entity.ChatSession, meta appMetadata)
 func buildUnifiedItemFromAPI4Session(session *entity.API4Conversation, meta appMetadata) UnifiedFeedbackSessionItem {
 	normalized := normalizeAgentSession(session, false)
 	messages, _ := normalized["message"].([]map[string]interface{})
-	references := parseReferenceList(session.Reference)
-	if len(references) == 0 {
-		references = extractReferencesFromMessages(messages)
-	}
+	references := extractReferencesFromMessages(messages)
 
 	name := ""
 	if session.Name != nil {

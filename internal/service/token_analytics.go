@@ -402,7 +402,7 @@ func (s *TokenAnalyticsService) ensureHistoricalBackfill(ctx context.Context, db
 	defaultModel := "gpt-4o-mini"
 	var ut entity.UserTenant
 	if err := db.WithContext(ctx).Where("tenant_id = ? AND role = 'owner'", tenantID).First(&ut).Error; err == nil && ut.LLMID != "" {
-		mName, _, pName, parseErr := parseModelName(ut.LLMID)
+		mName, _, pName, parseErr := common.ParseCompositeModelName(ut.LLMID)
 		if parseErr == nil && mName != "" {
 			defaultModel = mName
 			if pName != "" {
@@ -423,7 +423,7 @@ func (s *TokenAnalyticsService) ensureHistoricalBackfill(ctx context.Context, db
 	for _, d := range dialogs {
 		prov, mdl := defaultProvider, defaultModel
 		if d.LLMID != "" {
-			mName, _, pName, err := parseModelName(d.LLMID)
+			mName, _, pName, err := common.ParseCompositeModelName(d.LLMID)
 			if err == nil && mName != "" {
 				mdl = mName
 				if pName != "" {

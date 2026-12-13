@@ -336,6 +336,7 @@ func (s *ChatPipelineService) AsyncChat(
 	common.Info("AsyncChat started", zap.String("chat_id", chat.ID))
 	if chat != nil {
 		sessionID, _ := kwargs["session_id"].(string)
+		userID := strings.TrimSpace(permission.UserIDFromContext(ctx))
 		chatName := ""
 		if chat.Name != nil {
 			chatName = *chat.Name

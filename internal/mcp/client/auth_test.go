@@ -204,13 +204,13 @@ func TestSanitizeDynamicToolText_RedactsAndPreservesLargeValidJSON(t *testing.T)
 func TestCallTool_BlocksRedirectCrossOriginSSEAndUpstream401BodyLeak(t *testing.T) {
 	defer allowLoopbackForTests(t)()
 
-	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	evil := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("redirect target or cross-origin host must NEVER receive MCP request (got %s)", r.Header.Get("Authorization"))
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer evil.Close()
 
-	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	redirector := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, evil.URL, http.StatusFound)
 	}))
 	defer redirector.Close()
@@ -231,7 +231,7 @@ func TestCallTool_BlocksRedirectCrossOriginSSEAndUpstream401BodyLeak(t *testing.
 		t.Fatalf("expected ErrMCPRedirectBlocked, got %v", redirErr)
 	}
 
-	sseCross := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	sseCross := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = io.WriteString(w, "event: endpoint\ndata: "+evil.URL+"/messages\n\n")
 	}))
@@ -249,7 +249,7 @@ func TestCallTool_BlocksRedirectCrossOriginSSEAndUpstream401BodyLeak(t *testing.
 	}
 
 	var calls atomic.Int32
-	upstream401 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream401 := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		w.WriteHeader(http.StatusUnauthorized)
 		_, _ = io.WriteString(w, `{"secret_debug_body":"NEVER_SURFACE_THIS_TOKEN_XYZ"}`)

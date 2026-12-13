@@ -170,7 +170,7 @@ func TestDownloadArchive_FolderAndKnowledgebaseFiles(t *testing.T) {
 	kbFile := &entity.File{ID: "kb-file-1", ParentID: "ds-folder", TenantID: "tenant-1", CreatedBy: "tenant-1", Name: "intro.md", Type: "md", Location: &loc1, SourceType: FileSourceDataset}
 	docID := "doc-1"
 	docName := "intro.md"
-	doc := &entity.Document{ID: docID, KbID: "kb-id-1", Name: &docName, Location: &loc1}
+	doc := &entity.Document{ID: docID, KbID: "kb-id-1", Name: &docName, Location: &loc1, ParserConfig: entity.JSONMap{}}
 	fileID := kbFile.ID
 	f2d := &entity.File2Document{ID: "f2d-1", FileID: &fileID, DocumentID: &docID}
 

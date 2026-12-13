@@ -101,7 +101,7 @@ func TestGetDownloadStatusCountsTerminalSyncFail(t *testing.T) {
 	pushServiceDB(t, db)
 
 	if err := db.Create(&entity.Connector{
-		ID: "conn-fail", TenantID: "tenant-1", Name: "failed-conn", Source: "web_crawler", InputType: "poll", Config: entity.JSONMap{}, Status: dao.SyncStatusFail,
+		ID: "conn-fail", TenantID: "tenant-1", Name: "failed-conn", Source: "web_crawler", InputType: "poll", Config: entity.ConnectorConfig{}, Status: dao.SyncStatusFail,
 	}).Error; err != nil {
 		t.Fatalf("create connector: %v", err)
 	}

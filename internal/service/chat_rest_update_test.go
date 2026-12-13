@@ -788,8 +788,8 @@ func TestChatServiceUpdateChatAcceptsNilDecisionIDAndRerankID(t *testing.T) {
 	createChatRESTUpdateServiceTestChat(t, db, "chat-1", "user-1")
 
 	svc := NewChatService()
-	ctx := t.Context()
-	resp, err := svc.UpdateChat(ctx, "user-1", "chat-1", map[string]interface{}{
+	ctx := serviceTestContext(t, "user-1", "user-1")
+	resp, err := svc.UpdateChat(ctx, "chat-1", map[string]interface{}{
 		"name":        "chat-chat-1",
 		"decision_id": nil,
 		"rerank_id":   nil,

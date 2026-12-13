@@ -98,7 +98,7 @@ func TestCreateConnectorDefaultFreq(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		conn, err := svc.CreateConnector(t.Context(), "user-1", &CreateConnectorRequest{
+		conn, err := svc.CreateConnector(serviceTestContext(t, "user-1", "user-1"), &CreateConnectorRequest{
 			Name:   "test-" + tc.source,
 			Source: tc.source,
 			Config: entity.JSONMap{},

@@ -88,6 +88,12 @@ func (dao *API4ConversationDAO) UpdateHistory(ctx context.Context, db *gorm.DB, 
 		if err := query.Session(&gorm.Session{}).Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "thumb_up").Take(&parent).Error; err != nil {
 			return err
 		}
+		if history.FeedbackMessageID == "" {
+			if err := query.Updates(updates).Error; err != nil {
+				return err
+			}
+			return updateConversationHistory(ctx, tx, apiConversationMessageTable, sessionID, history)
+		}
 		var thumbDelta int
 		if history.ThumbUpDelta == nil {
 			history.ThumbUpDelta = &thumbDelta

@@ -830,7 +830,7 @@ func (s *AgentService) UpdateAgentSessionFeedback(
 		return nil, common.CodeServerError, fmt.Errorf("failed to load agent canvas: %w", err)
 	}
 
-	conv, err := s.api4ConversationDAO.GetBySessionID(ctx, dao.DB, sessionID, agentID)
+	conv, err := s.api4ConversationDAO.GetBySessionID(ctx, dao.DB, sessionID, agentID, dao.ConversationHistoryOptions{IncludeReference: true})
 	if err != nil {
 		return nil, common.CodeServerError, fmt.Errorf("failed to fetch session: %w", err)
 	}
@@ -899,7 +899,6 @@ func updateAPI4ConversationFeedback(
 	thumbup := parsed.ThumbUp
 
 	messages := parseAgentSessionMessages(conv.Message)
-	references := parseAgentSessionReferences(conv.Reference)
 
 	messageIndex := -1
 	var priorThumb interface{}
@@ -944,11 +943,8 @@ func updateAPI4ConversationFeedback(
 	}
 
 	var feedbackReference map[string]interface{}
-	refIndex := sessionMessageReferenceIndex(messages, messageIndex)
-	if refIndex >= 0 && refIndex < len(references) {
-		if len(references[refIndex]) > 0 {
-			feedbackReference = references[refIndex]
-		}
+	if refMap, ok := messages[messageIndex]["reference"].(map[string]interface{}); ok && len(refMap) > 0 {
+		feedbackReference = refMap
 	}
 
 	messageRaw, err := json.Marshal(messages)

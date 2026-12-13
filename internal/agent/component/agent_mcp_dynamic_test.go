@@ -48,7 +48,7 @@ func TestBuildAgentMCPTools_DynamicOmissionAndExecution(t *testing.T) {
 
 	var seenAuth atomic.Value
 	var callCount atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seenAuth.Store(r.Header.Get("X-User-Auth"))
 		if r.Method == http.MethodDelete {
 			w.WriteHeader(http.StatusNoContent)

@@ -166,6 +166,7 @@ export default {
       noMoreData: 'Tất cả chỉ có thế, không còn gì nữa',
     },
     knowledgeDetails: {
+      matchedDocumentsCount: 'Tài liệu khớp ({{count}}):',
       reselectParserAfterUploadHint:
         'Tiếp tục tải lên, hệ thống sẽ tự động chuyển các tệp này sang cấu hình phân tích tích hợp được hỗ trợ.',
       dataset: 'Dữ liệu',
@@ -268,13 +269,22 @@ export default {
       filesParsing: '{{count}} tệp đang phân tích',
       filesPending: '{{count}} tệp đang chờ',
       cancelParsingConfirmTitle: 'Hủy phân tích',
-      cancelParsingConfirm:
-        'Hủy phân tích đối với {{count}} tệp đang xử lý?',
+      cancelParsingConfirm: 'Hủy phân tích đối với {{count}} tệp đang xử lý?',
       cancelPendingConfirm:
         'Gỡ bỏ {{count}} tệp đang chờ khỏi hàng đợi phân tích?',
       cancelTasksSuccess: 'Đã hủy {{count}} tác vụ phân tích',
     },
     knowledgeConfiguration: {
+      rebuildDatasetIndexTitle: 'Xây dựng lại chỉ mục kho tri thức',
+      rebuildDatasetIndexDescription:
+        'Xóa các chunk hiện có trong kho vector và chạy lại quá trình phân tích cho toàn bộ tài liệu trong kho tri thức.',
+      rebuildDatasetIndexConfirmTitle:
+        'Xây dựng lại chỉ mục toàn bộ kho tri thức?',
+      rebuildDatasetIndexConfirmDescription:
+        'Các chunk đã lập chỉ mục sẽ bị xóa và toàn bộ tài liệu sẽ được đưa vào hàng đợi phân tích lại. Thao tác này có thể tiêu tốn hạn mức LLM và embedding.',
+      rebuildDatasetIndexAction: 'Xây dựng lại chỉ mục',
+      rebuildDatasetIndexHint:
+        'Hữu ích sau khi đổi mô hình nhúng, chỉnh kích thước chunk hoặc khôi phục các chunk bị thiếu.',
       parsingMode: 'Chế độ phân tích',
       builtInSuffix: ' (dựng sẵn)',
       builtInPipelines:
@@ -649,11 +659,54 @@ export default {
       chatSetting: 'Cài đặt trò chuyện',
       cancel: 'Hủy',
       batchDeleteSessions: 'Xóa nhiều phiên hội thoại',
-      deleteSelectedConfirm: 'Bạn có chắc chắn muốn xóa {{count}} phiên đã chọn?',
+      deleteSelectedConfirm:
+        'Bạn có chắc chắn muốn xóa {{count}} phiên đã chọn?',
       addPhotosAndFiles: 'Thêm ảnh và tệp',
       feedbackLogs: 'Nhật ký & Đánh giá',
     },
     setting: {
+      runtimeGovernanceTitle: 'Quản trị vận hành & Độ tin cậy Runtime',
+      runtimeGovernanceDescription:
+        'Cấu hình chuỗi dự phòng mô hình OSS, theo dõi bộ nhớ đệm T0 theo phạm vi và chuyển đổi embd_id cũ không cần lập chỉ mục lại.',
+      failoverChainTitle:
+        'Chuỗi dự phòng mô hình & Ngắt mạch (Circuit Breaker)',
+      failoverChainDescription:
+        'Danh sách mô hình dự phòng theo thứ tự được tự động chuyển sang khi mô hình chat, embedding hoặc rerank chính gặp sự cố.',
+      failoverActivations: '{{count}} lần chuyển dự phòng',
+      resetBreakers: 'Đặt lại ngắt mạch',
+      failoverType_chat: 'Chuỗi dự phòng Chat',
+      failoverType_embedding: 'Chuỗi dự phòng Embedding',
+      failoverType_rerank: 'Chuỗi dự phòng Rerank',
+      selectBackupModelPlaceholder: 'Thêm mô hình dự phòng...',
+      noBackupModelsConfigured: 'Chưa cấu hình mô hình dự phòng',
+      failoverCooldownSeconds: 'Thời gian hồi (giây)',
+      trippedBreakersTitle: 'Các ngắt mạch đang kích hoạt',
+      t0CacheTitle: 'Bộ nhớ đệm phản hồi T0 theo phạm vi',
+      t0CacheDescription:
+        'Bộ nhớ đệm khớp chính xác TTL ngắn được cô lập theo workspace, trợ lý và chữ ký truy hồi tri thức.',
+      enabled: 'Đang bật',
+      disabled: 'Đang tắt',
+      refresh: 'Làm mới',
+      t0CacheFlushConfirmTitle: 'Xóa bộ nhớ đệm phản hồi T0?',
+      t0CacheFlushConfirmDescription:
+        'Toàn bộ dữ liệu phản hồi T0 đã lưu đệm cho workspace hiện tại sẽ bị xóa ngay lập tức.',
+      flushCache: 'Xóa cache',
+      t0Ttl: 'TTL',
+      t0Hits: 'Lượt trúng (Hits)',
+      t0Misses: 'Lượt trượt (Misses)',
+      t0HitRate: 'Tỷ lệ trúng',
+      embdMigrationTitle: 'Chuyển đổi embd_id cũ không cần lập chỉ mục lại',
+      embdMigrationDescription:
+        'Kiểm tra các kho tri thức đang dùng mã embedding cũ và ánh xạ sang UUID mô hình hiện hành mà không phải phân tích lại chunk.',
+      inspectLegacyDatasets: 'Kiểm tra kho tri thức',
+      dryRun: 'Chạy thử (Dry run)',
+      embdMigrationApplyConfirmTitle: 'Áp dụng chuyển đổi embd_id?',
+      embdMigrationApplyConfirmDescription:
+        'Các kho tri thức sẵn sàng sẽ được cập nhật trực tiếp sang UUID mô hình hiện hành.',
+      applyMigration: 'Áp dụng chuyển đổi',
+      verifyVectorDimensions: 'Kiểm tra khớp số chiều vector trước khi ánh xạ',
+      targetModel: 'Mô hình đích',
+      status: 'Trạng thái',
       profile: 'Hồ sơ',
       avatar: 'Avatar',
       profileDescription: 'Cập nhật ảnh và thông tin cá nhân của bạn tại đây.',
@@ -1014,7 +1067,8 @@ export default {
       dataSourceOptionContentFormatMarkdown: 'HTML sang Markdown (.md)',
       dataSourceFieldContentTemplate: 'Mẫu nội dung (Tùy chọn)',
       dataSourceFieldPageParam: 'Tham số trang (Page Param)',
-      dataSourceFieldPageSizeParam: 'Tham số kích thước trang (Page Size Param)',
+      dataSourceFieldPageSizeParam:
+        'Tham số kích thước trang (Page Size Param)',
       dataSourceFieldPageSize: 'Số mục mỗi trang (Page Size)',
       restApiDetailUrlTip:
         'Tùy chọn: Mẫu endpoint để lấy chi tiết từng mục (ví dụ: https://api.example.com/posts/{_id}). Các biến dạng {_id} sẽ được thay bằng giá trị từ danh sách.',
@@ -1035,7 +1089,8 @@ export default {
       editName: 'Chỉnh sửa tên',
       editTimeZone: 'Chỉnh sửa múi giờ',
       editPassword: 'Đổi mật khẩu',
-      credentialClearToRemove: 'Xóa trống trường này để gỡ thông tin xác thực đã lưu',
+      credentialClearToRemove:
+        'Xóa trống trường này để gỡ thông tin xác thực đã lưu',
       modelTypeFilter: 'Lọc theo loại mô hình',
       noChangesToSave: 'Không có thay đổi nào để lưu',
       moreActions: 'Thao tác khác',
@@ -1665,9 +1720,11 @@ export default {
       captureModelInputsHint:
         'Chạy thử sẽ thực thi Agent và các công cụ của nó. Mở rộng hoặc sao chép đầu vào đã ghi sẽ không chạy lại.',
       modelInputs: 'Đầu vào mô hình',
-      modelInputSummary: 'Số bản ghi: {{count}} · Lần gọi bỏ qua: {{omittedCount}}',
+      modelInputSummary:
+        'Số bản ghi: {{count}} · Lần gọi bỏ qua: {{omittedCount}}',
       noModelInputs: 'Không ghi nhận lần gọi mô hình nào trong lượt chạy này.',
-      modelInputsUnavailable: 'Không có dữ liệu đầu vào mô hình cho lượt chạy này.',
+      modelInputsUnavailable:
+        'Không có dữ liệu đầu vào mô hình cho lượt chạy này.',
       testRunError: 'Chạy thử thất bại ({{code}}): {{message}}',
       jsonUploadCategoryMismatch:
         'Loại tệp JSON không khớp với tab hiện tại. Vui lòng chuyển sang tab tương ứng rồi nhập lại.',
@@ -1681,10 +1738,18 @@ export default {
       tableRowsPerChunkRangeMessage: 'Nhập số nguyên từ {{min}} đến {{max}}',
       tableRowsPerChunkTip:
         'Số dòng dữ liệu không rỗng được gom vào mỗi chunk.',
-      tableChunkerIncludeHeader: 'Giữ tiêu đề bảng và chú thích trong mỗi chunk',
+      tableChunkerIncludeHeader:
+        'Giữ tiêu đề bảng và chú thích trong mỗi chunk',
       tableChunkerIncludeHeaderDescription:
         'Lặp lại các dòng tiêu đề bảng (bảo toàn tiêu đề gộp nhiều cấp) và chú thích ở mọi chunk. Khi tắt, các chunk chỉ chứa dòng dữ liệu.',
+      autoOcrOnEmptyScan: 'Tự động OCR khi trang quét trống',
+      autoOcrOnEmptyScanTip:
+        'Tự động chuyển sang OCR khi DeepDOC phát hiện trang PDF chỉ chứa ảnh hoặc không trích xuất được văn bản.',
       version: {
+        rollbackLive: 'Khôi phục phiên bản đang phát hành (Live)',
+        rollbackLiveConfirmTitle: 'Khôi phục Agent đang phát hành trực tiếp?',
+        rollbackLiveConfirmContent:
+          'Lưu lượng dùng release=true sẽ lập tức chuyển về bản chụp lịch sử này và xóa cache live.',
         label: 'Phiên bản Pipeline',
         latest: 'Phiên bản mới nhất',
         noPublished: 'Chưa có phiên bản phát hành',
@@ -1722,6 +1787,15 @@ export default {
         revokeCredentialDescription:
           'Các yêu cầu dùng URL này sẽ ngừng hoạt động. Bạn có thể tạo URL mới bất kỳ lúc nào.',
       },
+    },
+    knowledgeCompilation: {
+      manualPauseReason: 'Người vận hành tạm dừng từ giao diện quản trị',
+      statusPaused: 'Đã tạm dừng',
+      pausedDescription:
+        'Biên dịch tri thức đã tạm dừng để tránh lặp lại lỗi hạn mức hoặc chi phí upstream.',
+      pause: 'Tạm dừng',
+      resume: 'Tiếp tục',
+      compiling: 'Đang biên dịch…',
     },
     explore: {
       title: 'Khởi chạy',

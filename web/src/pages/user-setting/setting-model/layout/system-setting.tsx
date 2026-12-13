@@ -15,6 +15,7 @@
  */
 
 import { ModelTreeSelect, ModelTypeMap } from '@/components/model-tree-select';
+import Divider from '@/components/ui/divider';
 import {
   Tooltip,
   TooltipContent,
@@ -29,6 +30,7 @@ import {
 import { parseModelValue } from '@/utils/llm-util';
 import { CircleQuestionMark } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
+import { RuntimeGovernanceSection } from './runtime-governance-section';
 
 interface ModelFieldItemProps {
   id: string;
@@ -163,7 +165,7 @@ function SystemSetting() {
         </p>
       </header>
 
-      <div className="px-10 py-6 space-y-6 max-h-[70vh] overflow-y-auto ">
+      <div className="px-10 py-6 space-y-6 max-h-[75vh] overflow-y-auto ">
         {llmList.map((item) => (
           <ModelFieldItem
             key={item.id}
@@ -171,6 +173,8 @@ function SystemSetting() {
             onChange={handleFieldChange}
           />
         ))}
+        <Divider />
+        <RuntimeGovernanceSection />
       </div>
     </article>
   );

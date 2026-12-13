@@ -151,6 +151,9 @@ export const importDsl = (
     ...(rawParsed.widget_auth_config
       ? { widget_auth_config: rawParsed.widget_auth_config }
       : {}),
+    ...(rawParsed.token_budget !== undefined
+      ? { token_budget: rawParsed.token_budget }
+      : {}),
   } as unknown as DSL;
 };
 

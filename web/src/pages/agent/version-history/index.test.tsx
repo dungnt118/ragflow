@@ -38,6 +38,7 @@ jest.mock('react-router', () => ({
 }));
 
 const mockApplyVersion = jest.fn();
+const mockRollbackLiveVersion = jest.fn();
 const mockNavigateToAgent = jest.fn();
 const mockNavigate = jest.fn();
 const mockUpdateVersion = jest.fn();
@@ -93,6 +94,10 @@ jest.mock('@/hooks/use-agent-request', () => ({
   useSaveAgent: () => ({ saveAgent: jest.fn(), loading: false }),
   useApplyVersion: () => ({
     applyVersion: mockApplyVersion,
+    loading: false,
+  }),
+  useRollbackLiveVersion: () => ({
+    rollbackLiveVersion: mockRollbackLiveVersion,
     loading: false,
   }),
   useUpdateVersion: () => ({
@@ -304,5 +309,42 @@ describe('AgentVersionHistory restore navigation', () => {
     expect(mockApplyVersion).toHaveBeenCalledTimes(1);
     expect(mockNavigateToAgent).not.toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('rolls back live version on confirmation for agents and hides control for pipelines', async () => {
+    mockRollbackLiveVersion.mockResolvedValue(true);
+    const { unmount } = renderPage();
+
+    const rollbackBtn = screen.getByTestId('rollback-live-version-btn');
+    await waitFor(() => expect(rollbackBtn).toBeEnabled());
+    fireEvent.click(rollbackBtn);
+
+    const confirmation = screen.getByRole('alertdialog');
+    expect(confirmation).toHaveTextContent(
+      'flow.version.rollbackLiveConfirmTitle',
+    );
+    await act(async () => {
+      fireEvent.click(
+        within(confirmation).getByRole('button', {
+          name: 'flow.version.rollbackLive',
+        }),
+      );
+    });
+
+    expect(mockRollbackLiveVersion).toHaveBeenCalledWith({
+      canvasId: 'canvas-1',
+      versionId: 'v-latest',
+    });
+    expect(mockNavigateToAgent).toHaveBeenCalledWith(
+      'canvas-1',
+      AgentCategory.AgentCanvas,
+    );
+
+    unmount();
+    mockIsPipeline = true;
+    renderPage();
+    expect(
+      screen.queryByTestId('rollback-live-version-btn'),
+    ).not.toBeInTheDocument();
   });
 });

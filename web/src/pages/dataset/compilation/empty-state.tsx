@@ -28,7 +28,10 @@ export function CompilationEmptyState({
   const { t } = useTranslation();
   const { status } = useGenerateStatus(data);
 
-  const showProgress = status === 'running' || status === 'failed';
+  const showProgress =
+    status === 'running' ||
+    status === 'failed' ||
+    data?.compilationState === 'paused';
 
   return (
     <div className="flex-1 min-h-0 flex flex-col items-center justify-center">

@@ -50,6 +50,7 @@ import { normalizeParserConfigForComparison } from './parser-config';
 import { useFetchPipelineVersionList } from '@/hooks/use-pipeline-version-request';
 import { useRevealSubmitErrors } from './use-reveal-submit-errors';
 import { ApplyParserConfigDialog } from './apply-parser-config-dialog';
+import { RebuildDatasetIndexCard } from './components/rebuild-dataset-index-card';
 import { hasManagePermissionPermission } from '@/ee/utils/permission-util';
 
 export default function DatasetSetting() {
@@ -465,6 +466,12 @@ function DatasetSettingForm() {
                     fixedFileFormats
                     readOnly={readOnly}
                   />
+                )}
+                {!readOnly && knowledgeDetails?.id && (
+                  <>
+                    <Divider />
+                    <RebuildDatasetIndexCard datasetId={knowledgeDetails.id} />
+                  </>
                 )}
               </fieldset>
             </SettingsFormLayout>

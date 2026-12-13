@@ -25,6 +25,7 @@ import {
   useDeleteVersion,
   useFetchVersion,
   useFetchVersionList,
+  useRollbackLiveVersion,
   useUpdateVersion,
 } from '@/hooks/use-agent-request';
 import { useAgentVersionPermissions } from '@/ee/pages/agent/use-agent-version-permissions';
@@ -33,6 +34,7 @@ import { formatDate } from '@/utils/date';
 import { ConnectionMode, ReactFlow, ReactFlowProvider } from '@xyflow/react';
 import {
   ArrowDownToLine,
+  History,
   Pencil,
   RotateCcw,
   SavePlus,
@@ -64,6 +66,7 @@ function Dot() {
 type PendingAction =
   | { kind: 'delete'; versionId: string; title: string }
   | { kind: 'restore'; versionId: string; title: string }
+  | { kind: 'rollback-live'; versionId: string; title: string }
   | null;
 
 type EditingAlias = { versionId: string; alias: string } | null;
@@ -86,6 +89,8 @@ export default function AgentVersionHistory() {
 
   const { deleteVersion, loading: deleting } = useDeleteVersion();
   const { applyVersion, loading: applyRestoring } = useApplyVersion();
+  const { rollbackLiveVersion, loading: rollingBackLive } =
+    useRollbackLiveVersion();
   const { updateVersion } = useUpdateVersion();
   const { canRestore, canDelete } = useAgentVersionPermissions();
 
@@ -195,6 +200,14 @@ export default function AgentVersionHistory() {
     });
   }, [selectedId, agent?.title]);
 
+  const requestRollbackLive = useCallback(() => {
+    setPending({
+      kind: 'rollback-live',
+      versionId: selectedId,
+      title: agent?.title ?? '',
+    });
+  }, [selectedId, agent?.title]);
+
   const runPending = useCallback(async () => {
     if (!pending || !canvasId) return;
     if (pending.kind === 'delete') {
@@ -217,6 +230,14 @@ export default function AgentVersionHistory() {
           isPipeline ? AgentCategory.DataflowCanvas : AgentCategory.AgentCanvas,
         )();
       }
+    } else if (pending.kind === 'rollback-live') {
+      const ok = await rollbackLiveVersion({
+        canvasId,
+        versionId: pending.versionId,
+      });
+      if (ok) {
+        navigateToAgent(canvasId, AgentCategory.AgentCanvas)();
+      }
     }
     setPending(null);
   }, [
@@ -225,6 +246,7 @@ export default function AgentVersionHistory() {
     deleteVersion,
     selectedId,
     applyVersion,
+    rollbackLiveVersion,
     navigateToAgent,
     isPipeline,
   ]);
@@ -371,6 +393,22 @@ export default function AgentVersionHistory() {
                         </Button>
                       </RAGFlowTooltip>
                     )}
+                    {!isPipeline && canRestore && (
+                      <RAGFlowTooltip
+                        asChild
+                        tooltip={t('flow.version.rollbackLive')}
+                      >
+                        <Button
+                          variant={'ghost'}
+                          aria-label={t('flow.version.rollbackLive')}
+                          data-testid="rollback-live-version-btn"
+                          onClick={requestRollbackLive}
+                          disabled={!selectedId || rollingBackLive}
+                        >
+                          <History />
+                        </Button>
+                      </RAGFlowTooltip>
+                    )}
                     {canDelete && (
                       <RAGFlowTooltip
                         asChild
@@ -451,22 +489,28 @@ export default function AgentVersionHistory() {
       />
 
       <AlertDialog
-        open={pending?.kind === 'restore'}
+        open={pending?.kind === 'restore' || pending?.kind === 'rollback-live'}
         onOpenChange={handlePendingOpenChange}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {t('flow.version.restoreConfirmTitle')}
+              {pending?.kind === 'rollback-live'
+                ? t('flow.version.rollbackLiveConfirmTitle')
+                : t('flow.version.restoreConfirmTitle')}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {t('flow.version.restoreConfirmContent')}
+              {pending?.kind === 'rollback-live'
+                ? t('flow.version.rollbackLiveConfirmContent')
+                : t('flow.version.restoreConfirmContent')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction onClick={runPending}>
-              {t('flow.version.restore')}
+              {pending?.kind === 'rollback-live'
+                ? t('flow.version.rollbackLive')
+                : t('flow.version.restore')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

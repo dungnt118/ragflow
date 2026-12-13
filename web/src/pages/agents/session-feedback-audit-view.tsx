@@ -481,6 +481,34 @@ export const SessionFeedbackAuditView: React.FC<
     }
   }, [queryParams, sourceType]);
 
+  const handleExportJson = useCallback(async () => {
+    try {
+      setExporting(true);
+      const { data } = await request.get(api.feedbackSessions, {
+        params: {
+          ...queryParams,
+          page: 1,
+          page_size: 1000,
+        },
+      });
+      const rowsData: IUnifiedFeedbackSessionItem[] =
+        data?.data?.sessions || [];
+      if (!rowsData.length) {
+        message.warning('Không có dữ liệu phiên để xuất JSON');
+        return;
+      }
+      const blob = new Blob([JSON.stringify(rowsData, null, 2)], {
+        type: 'application/json;charset=utf-8;',
+      });
+      downloadFileFromBlob(
+        blob,
+        `feedback-sessions-${sourceType}-${new Date().toISOString().split('T')[0]}.json`,
+      );
+    } finally {
+      setExporting(false);
+    }
+  }, [queryParams, sourceType]);
+
   const apiCurlSnippet = useMemo(() => {
     const search = new URLSearchParams();
     Object.entries(queryParams).forEach(([k, v]) => {
@@ -639,6 +667,16 @@ export const SessionFeedbackAuditView: React.FC<
           >
             <Download className="size-4 mr-1.5" />
             Xuất CSV
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExportJson}
+            loading={exporting}
+            data-testid="export-feedback-json-btn"
+          >
+            <Download className="size-4 mr-1.5" />
+            Xuất JSON
           </Button>
           <Button
             variant="secondary"

@@ -125,37 +125,60 @@ export function parseAllowedParentOrigins(raw: string | undefined): {
   return { origins: normalized };
 }
 
-const FormSchema = z.object({
-  visibleAvatar: z.boolean(),
-  published: z.boolean(),
-  locale: z.string(),
-  embedType: z.enum(['fullscreen', 'widget']),
-  enableStreaming: z.boolean(),
-  muteWidget: z.boolean(),
-  theme: z.enum([ThemeEnum.Light, ThemeEnum.Dark]),
-  userId: z.string().max(MAX_EMBED_USER_ID_LENGTH).optional(),
-  dynamicMcpAuthEnabled: z.boolean().default(false),
-  allowedParentOriginsText: z
-    .string()
-    .default('')
-    .superRefine((val, ctx) => {
-      const { error } = parseAllowedParentOrigins(val);
-      if (error) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: error });
-      }
-    }),
-  streamToolNarration: z.boolean().default(true),
-  toolNarrationPrompt: z.string().max(2000).default(''),
-  widgetTitle: z.string(),
-  widgetSubtitle: z.string(),
-  widgetFooterText: z.string(),
-  widgetFooterLink: z.string(),
-  widgetAccentColor: z.string(),
-  widgetBackgroundColor: z.string(),
-  widgetTextColor: z.string(),
-  widgetHeaderTextColor: z.string(),
-  widgetFooterTextColor: z.string(),
-});
+const FormSchema = z
+  .object({
+    visibleAvatar: z.boolean(),
+    published: z.boolean(),
+    locale: z.string(),
+    embedType: z.enum(['fullscreen', 'widget']),
+    enableStreaming: z.boolean(),
+    muteWidget: z.boolean(),
+    theme: z.enum([ThemeEnum.Light, ThemeEnum.Dark]),
+    userId: z.string().max(MAX_EMBED_USER_ID_LENGTH).optional(),
+    dynamicMcpAuthEnabled: z.boolean().default(false),
+    strictOriginCheck: z.boolean().default(false),
+    allowedParentOriginsText: z
+      .string()
+      .default('')
+      .superRefine((val, ctx) => {
+        const { error } = parseAllowedParentOrigins(val);
+        if (error) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: error });
+        }
+      }),
+    streamToolNarration: z.boolean().default(true),
+    toolNarrationPrompt: z.string().max(2000).default(''),
+    tokenBudget: z.preprocess(
+      (val) =>
+        val === '' || val === null || val === undefined
+          ? undefined
+          : Number(val),
+      z.number().int().min(0).optional(),
+    ),
+    widgetTitle: z.string(),
+    widgetSubtitle: z.string(),
+    widgetFooterText: z.string(),
+    widgetFooterLink: z.string(),
+    widgetAccentColor: z.string(),
+    widgetBackgroundColor: z.string(),
+    widgetTextColor: z.string(),
+    widgetHeaderTextColor: z.string(),
+    widgetFooterTextColor: z.string(),
+  })
+  .superRefine((val, ctx) => {
+    if (
+      val.strictOriginCheck &&
+      parseAllowedParentOrigins(val.allowedParentOriginsText).origins.length ===
+        0
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['allowedParentOriginsText'],
+        message:
+          'Strict origin check requires at least one explicit http(s) origin.',
+      });
+    }
+  });
 
 export type WidgetSettings = z.infer<typeof FormSchema>;
 
@@ -167,9 +190,11 @@ export const defaultWidgetSettings: WidgetSettings = {
   locale: '',
   userId: '',
   dynamicMcpAuthEnabled: false,
+  strictOriginCheck: false,
   allowedParentOriginsText: '',
   streamToolNarration: true,
   toolNarrationPrompt: '',
+  tokenBudget: undefined,
   enableStreaming: false,
   muteWidget: false,
   widgetTitle: '',
@@ -549,54 +574,67 @@ window.addEventListener('message',e=>{
                         label="Dynamic Outbound MCP Authorization (postMessage bridge)"
                         tooltip="Opt-in: enables parent application postMessage handshake to pass session user tokens into dynamic MCP tools without blocking legacy embeds."
                       ></SwitchFormField>
-                      {values.dynamicMcpAuthEnabled && (
-                        <>
-                          {form.formState.isDirty && (
-                            <div className="rounded-md border border-state-warning/30 bg-state-warning/10 p-2.5 text-xs text-text-primary">
-                              Unsaved widget settings: click Save widget
-                              settings before copying the embed code.
+                      {form.formState.isDirty && (
+                        <div className="rounded-md border border-state-warning/30 bg-state-warning/10 p-2.5 text-xs text-text-primary">
+                          Unsaved widget settings: click Save widget settings
+                          before copying the embed code.
+                        </div>
+                      )}
+                      {values.published && (
+                        <div className="rounded-md border border-state-warning/30 bg-state-warning/10 p-2.5 text-xs text-text-primary">
+                          Save widget settings AND re-publish if using{' '}
+                          <code>release=true</code> so public widgets load this
+                          updated <code>widget_auth_config</code>.
+                        </div>
+                      )}
+                      <FormField
+                        control={form.control}
+                        name="allowedParentOriginsText"
+                        render={({ field }) => (
+                          <FormItem>
+                            <div className="flex items-center gap-1.5">
+                              <FormLabel>
+                                Allowed Parent Origins (empty = Allow-All *)
+                              </FormLabel>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Info className="size-3.5 text-text-secondary cursor-help" />
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs text-xs">
+                                  Leave empty (or enter *) to allow any
+                                  embedding origin for frictionless testing. For
+                                  stricter lockdown later, list up to 20 origins
+                                  (e.g. https://erp.company.local).
+                                </TooltipContent>
+                              </Tooltip>
                             </div>
-                          )}
-                          {values.published && (
-                            <div className="rounded-md border border-state-warning/30 bg-state-warning/10 p-2.5 text-xs text-text-primary">
-                              Save widget settings AND re-publish if using{' '}
-                              <code>release=true</code> so public widgets load
-                              this updated <code>widget_auth_config</code>.
-                            </div>
-                          )}
-                          <FormField
-                            control={form.control}
-                            name="allowedParentOriginsText"
-                            render={({ field }) => (
-                              <FormItem>
-                                <div className="flex items-center gap-1.5">
-                                  <FormLabel>
-                                    Allowed Parent Origins (empty = Allow-All *)
-                                  </FormLabel>
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <Info className="size-3.5 text-text-secondary cursor-help" />
-                                    </TooltipTrigger>
-                                    <TooltipContent className="max-w-xs text-xs">
-                                      Leave empty (or enter *) to allow any
-                                      embedding origin for frictionless testing.
-                                      For stricter lockdown later, list up to 20
-                                      origins (e.g. https://erp.company.local).
-                                    </TooltipContent>
-                                  </Tooltip>
-                                </div>
-                                <FormControl>
-                                  <Textarea
-                                    rows={2}
-                                    placeholder="* (empty = Allow-All) or one http(s)://host[:port] per line"
-                                    {...field}
-                                  />
-                                </FormControl>
-                                <FormMessage />
-                              </FormItem>
-                            )}
-                          />
-                        </>
+                            <FormControl>
+                              <Textarea
+                                rows={2}
+                                placeholder="* (empty = Allow-All) or one http(s)://host[:port] per line"
+                                {...field}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <SwitchFormField
+                        name="strictOriginCheck"
+                        label="Strict Parent Origin Check"
+                        tooltip="Block widget embeds from parent origins outside the explicit allowlist above."
+                      ></SwitchFormField>
+                      {parseAllowedParentOrigins(
+                        values.allowedParentOriginsText,
+                      ).origins.length === 0 && (
+                        <div
+                          className="rounded-md border border-state-warning/30 bg-state-warning/10 p-2.5 text-xs text-text-primary"
+                          data-testid="widget-wildcard-origin-warning"
+                        >
+                          {values.strictOriginCheck
+                            ? 'Strict origin check is enabled with an empty/wildcard allowlist. Add at least one explicit http(s) origin before saving.'
+                            : 'Wildcard (*) origin mode active: any website can embed this widget. Add explicit parent origins and enable Strict Parent Origin Check for production lockdown.'}
+                        </div>
                       )}
                     </div>
                   )}
@@ -657,6 +695,48 @@ window.addEventListener('message',e=>{
                           )}
                         />
                       )}
+                      <FormField
+                        control={form.control}
+                        name="tokenBudget"
+                        render={({ field }) => (
+                          <FormItem>
+                            <div className="flex items-center gap-1.5">
+                              <FormLabel>
+                                Max Token Budget (per session/run, 0 =
+                                unlimited)
+                              </FormLabel>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Info className="size-3.5 text-text-secondary cursor-help" />
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs text-xs">
+                                  Optional hard token ceiling stored on
+                                  dsl.token_budget to bound multi-turn or deep
+                                  agent loops.
+                                </TooltipContent>
+                              </Tooltip>
+                            </div>
+                            <FormControl>
+                              <Input
+                                type="number"
+                                min={0}
+                                step={1000}
+                                placeholder="e.g. 64000 (empty = unlimited)"
+                                data-testid="agent-token-budget-input"
+                                value={field.value ?? ''}
+                                onChange={(e) =>
+                                  field.onChange(
+                                    e.target.value === ''
+                                      ? undefined
+                                      : Number(e.target.value),
+                                  )
+                                }
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
                     </div>
                   )}
                 </TabsContent>

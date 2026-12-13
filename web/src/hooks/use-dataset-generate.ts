@@ -26,8 +26,11 @@ import {
 import {
   deletePipelineTask,
   getDatasetCompilationStatus,
+  pauseDatasetCompilation,
+  resumeDatasetCompilation,
+  resyncDatasetIndex,
 } from '@/services/knowledge-service';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
@@ -202,6 +205,92 @@ export const useDatasetGenerate = () => {
     },
   });
   return { runGenerate: mutateAsync, pauseGenerate, data, loading };
+};
+
+export const usePauseDatasetCompilation = () => {
+  const { id } = useParams();
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+
+  const { mutateAsync, isPending: loading } = useMutation({
+    mutationFn: async (reason?: string) => {
+      if (!id) throw new Error('Dataset id is required');
+      const { data } = await pauseDatasetCompilation(id, reason);
+      if (data?.code !== 0) {
+        throw new Error(data?.message || 'Failed to pause compilation');
+      }
+      return data.data;
+    },
+    onSuccess: () => {
+      message.success(t('message.operated'));
+      queryClient.invalidateQueries({
+        queryKey: DatasetGenerateKeys.traceById(GenerateType.Artifact, id),
+      });
+      queryClient.invalidateQueries({ queryKey: [GenerateType.Artifact, id] });
+    },
+  });
+
+  return { pauseCompilation: mutateAsync, loading };
+};
+
+export const useResumeDatasetCompilation = () => {
+  const { id } = useParams();
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+
+  const { mutateAsync, isPending: loading } = useMutation({
+    mutationFn: async () => {
+      if (!id) throw new Error('Dataset id is required');
+      const { data } = await resumeDatasetCompilation(id);
+      if (data?.code !== 0) {
+        throw new Error(data?.message || 'Failed to resume compilation');
+      }
+      return data.data;
+    },
+    onSuccess: () => {
+      message.success(t('message.operated'));
+      queryClient.invalidateQueries({
+        queryKey: DatasetGenerateKeys.traceById(GenerateType.Artifact, id),
+      });
+      queryClient.invalidateQueries({ queryKey: [GenerateType.Artifact, id] });
+    },
+  });
+
+  return { resumeCompilation: mutateAsync, loading };
+};
+
+export const useResyncDatasetIndex = () => {
+  const { t } = useTranslation();
+
+  const { mutateAsync, isPending: loading } = useMutation({
+    mutationFn: async ({
+      datasetId,
+      deleteExisting = true,
+    }: {
+      datasetId: string;
+      deleteExisting?: boolean;
+    }) => {
+      const { data } = await resyncDatasetIndex(datasetId, {
+        delete: deleteExisting,
+      });
+      if (data?.code !== 0) {
+        throw new Error(data?.message || 'Failed to rebuild dataset index');
+      }
+      return data.data as {
+        dataset_id: string;
+        total: number;
+        authorized: number;
+        started: number;
+      };
+    },
+    onSuccess: (res) => {
+      message.success(
+        `${t('message.operated')} (${res?.started ?? 0}/${res?.total ?? 0})`,
+      );
+    },
+  });
+
+  return { rebuildIndex: mutateAsync, loading };
 };
 
 export function useGenerateStatus(data?: ITraceInfo) {

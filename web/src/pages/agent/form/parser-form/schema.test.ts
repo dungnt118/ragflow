@@ -1,5 +1,6 @@
 import { FileType } from '@/constants/file';
 import { ParserFields } from '../../constant/pipeline';
+import { transformParserParams } from '../../utils';
 import { FormSchema } from './schema';
 
 describe('parser FormSchema', () => {
@@ -159,5 +160,27 @@ describe('parser FormSchema', () => {
       setups: [{ fileFormat: FileType.Image, ocr_enabled: true }],
     });
     expect(result.success).toBe(true);
+  });
+
+  it('retains auto_ocr_on_empty_scan in PDF schema and transformParserParams', () => {
+    const parsed = FormSchema.parse({
+      setups: [
+        {
+          fileFormat: FileType.PDF,
+          parse_method: 'DeepDOC',
+          auto_ocr_on_empty_scan: true,
+        },
+      ],
+    });
+    expect(parsed.setups[0]).toMatchObject({
+      auto_ocr_on_empty_scan: true,
+    });
+
+    const transformed = transformParserParams({
+      setups: parsed.setups,
+    });
+    expect((transformed as Record<string, any>)[FileType.PDF]).toMatchObject({
+      auto_ocr_on_empty_scan: true,
+    });
   });
 });

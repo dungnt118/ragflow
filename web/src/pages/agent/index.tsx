@@ -175,6 +175,7 @@ export default function Agent() {
       dynamicMcpAuthEnabled: Boolean(
         widgetAuthConfig?.dynamic_mcp_auth_enabled,
       ),
+      strictOriginCheck: Boolean(widgetAuthConfig?.strict_origin_check),
       allowedParentOriginsText: Array.isArray(
         widgetAuthConfig?.allowed_parent_origins,
       )
@@ -182,6 +183,10 @@ export default function Agent() {
         : '',
       streamToolNarration: widgetAuthConfig?.stream_tool_narration ?? true,
       toolNarrationPrompt: widgetAuthConfig?.tool_narration_prompt ?? '',
+      tokenBudget:
+        typeof agentDetail?.dsl?.token_budget === 'number'
+          ? agentDetail.dsl.token_budget
+          : undefined,
     };
   }, [agentDetail]);
 
@@ -190,52 +195,73 @@ export default function Agent() {
       const dsl = buildDslData();
       const {
         dynamicMcpAuthEnabled,
+        strictOriginCheck,
         allowedParentOriginsText,
         streamToolNarration,
         toolNarrationPrompt,
+        tokenBudget,
         ...uiSettings
       } = widgetSettings;
       const { origins } = parseAllowedParentOrigins(allowedParentOriginsText);
       const trimmedNarrationPrompt = (toolNarrationPrompt || '').trim();
       const nextWidgetAuthConfig = {
         dynamic_mcp_auth_enabled: Boolean(dynamicMcpAuthEnabled),
+        strict_origin_check: Boolean(strictOriginCheck),
         allowed_parent_origins: origins,
         stream_tool_narration: Boolean(streamToolNarration),
         ...(trimmedNarrationPrompt
           ? { tool_narration_prompt: trimmedNarrationPrompt }
           : {}),
       };
+      const normalizedBudget =
+        typeof tokenBudget === 'number' &&
+        Number.isFinite(tokenBudget) &&
+        tokenBudget > 0
+          ? Math.floor(tokenBudget)
+          : undefined;
+      const nextDsl = {
+        ...dsl,
+        globals: {
+          ...dsl.globals,
+          [AgentWidgetSettingsGlobalKey]: uiSettings,
+        },
+        widget_auth_config: nextWidgetAuthConfig,
+      };
+      if (normalizedBudget !== undefined) {
+        nextDsl.token_budget = normalizedBudget;
+      } else {
+        delete nextDsl.token_budget;
+      }
 
       const ret = await saveAgent({
         id: id!,
         title: agentDetail.title,
-        dsl: {
-          ...dsl,
-          globals: {
-            ...dsl.globals,
-            [AgentWidgetSettingsGlobalKey]: uiSettings,
-          },
-          widget_auth_config: nextWidgetAuthConfig,
-        },
+        dsl: nextDsl,
       });
       if (ret?.code === 0) {
         if (id) {
           queryClient.setQueryData<IFlow | undefined>(
             AgentKeys.detail(id),
-            (prev) =>
-              prev
-                ? {
-                    ...prev,
-                    dsl: {
-                      ...prev.dsl,
-                      globals: {
-                        ...prev.dsl?.globals,
-                        [AgentWidgetSettingsGlobalKey]: uiSettings,
-                      },
-                      widget_auth_config: nextWidgetAuthConfig,
-                    },
-                  }
-                : prev,
+            (prev) => {
+              if (!prev) return prev;
+              const updatedDsl = {
+                ...prev.dsl,
+                globals: {
+                  ...prev.dsl?.globals,
+                  [AgentWidgetSettingsGlobalKey]: uiSettings,
+                },
+                widget_auth_config: nextWidgetAuthConfig,
+              };
+              if (normalizedBudget !== undefined) {
+                updatedDsl.token_budget = normalizedBudget;
+              } else {
+                delete updatedDsl.token_budget;
+              }
+              return {
+                ...prev,
+                dsl: updatedDsl,
+              };
+            },
           );
         }
         message.success(t('message.modified'));

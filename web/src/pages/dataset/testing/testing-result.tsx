@@ -3,6 +3,8 @@ import Empty from '@/components/empty/empty';
 import { FilterButton } from '@/components/list-filter-bar';
 import { FilterPopover } from '@/components/list-filter-bar/filter-popover';
 import { FilterCollection } from '@/components/list-filter-bar/interface';
+import { TruncatedText } from '@/components/truncated-text';
+import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { useTranslate } from '@/hooks/common-hooks';
 import { useTestRetrieval } from '@/hooks/use-knowledge-request';
@@ -81,6 +83,33 @@ export function TestingResult({
       <>
         {data.chunks?.length > 0 && !loading && (
           <>
+            {(data.doc_aggs?.length ?? 0) > 0 && (
+              <div
+                className="mx-5 mb-3 flex flex-wrap items-center gap-2 rounded-md border border-border-button bg-bg-card px-3 py-2 text-xs"
+                data-testid="testing-matched-docs-summary"
+              >
+                <span className="shrink-0 font-medium text-text-secondary">
+                  {t('knowledgeDetails.matchedDocumentsCount', {
+                    count: data.doc_aggs.length,
+                    defaultValue: 'Matched docs ({{count}}):',
+                  })}
+                </span>
+                {data.doc_aggs.map((doc) => (
+                  <Badge
+                    key={doc.doc_id}
+                    variant="secondary"
+                    className="flex max-w-64 min-w-0 items-center gap-1.5"
+                  >
+                    <TruncatedText className="truncate min-w-0">
+                      {doc.doc_name}
+                    </TruncatedText>
+                    <span className="shrink-0 text-[10px] text-text-secondary">
+                      ({doc.count} · {doc.doc_id.slice(0, 8)})
+                    </span>
+                  </Badge>
+                ))}
+              </div>
+            )}
             <section className="px-5 pb-5 flex-1 min-h-0 flex flex-col gap-5 overflow-auto scrollbar-thin">
               {data.chunks?.map((x) => (
                 <article key={x.id}>

@@ -459,6 +459,7 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
       dataFlowRequired: 'Data flow is required',
     },
     knowledgeDetails: {
+      matchedDocumentsCount: 'Matched docs ({{count}}):',
       infoFields: {
         name: 'Name',
         size: 'Size',
@@ -853,6 +854,15 @@ Example: A 1 KB message with 1024-dim embedding uses ~9 KB. The 5 MB default lim
       autoParse: 'Auto parse',
       rebuildTip:
         'Re-downloads files from the linked data source and parses them again.',
+      rebuildDatasetIndexTitle: 'Rebuild dataset index',
+      rebuildDatasetIndexDescription:
+        'Purge existing chunks in the vector store and re-run parsing for all files in this dataset.',
+      rebuildDatasetIndexConfirmTitle: 'Rebuild index for entire dataset?',
+      rebuildDatasetIndexConfirmDescription:
+        'Existing indexed chunks will be deleted and every document will be queued for re-parsing. This may consume LLM and embedding quota.',
+      rebuildDatasetIndexAction: 'Rebuild index',
+      rebuildDatasetIndexHint:
+        'Useful after switching embedding models, adjusting chunk size, or recovering missing chunks.',
       baseInfo: 'Basic',
       globalIndex: 'Global index',
       dataSource: 'Data source',
@@ -1479,6 +1489,47 @@ This auto-tagging feature enhances retrieval by adding another layer of domain-s
       deleteSelectedConfirm: 'Delete the selected {{count}} session(s)?',
     },
     setting: {
+      runtimeGovernanceTitle: 'Runtime governance & reliability',
+      runtimeGovernanceDescription:
+        'Configure OSS model failover chains, inspect T0 exact response caching, and migrate legacy dataset embedding IDs without re-indexing.',
+      failoverChainTitle: 'Model failover chain & circuit breakers',
+      failoverChainDescription:
+        'Ordered backup models automatically tried when the active chat, embedding, or rerank provider fails or trips.',
+      failoverActivations: '{{count}} failovers',
+      resetBreakers: 'Reset breakers',
+      failoverType_chat: 'Chat backup chain',
+      failoverType_embedding: 'Embedding backup chain',
+      failoverType_rerank: 'Rerank backup chain',
+      selectBackupModelPlaceholder: 'Add backup model...',
+      noBackupModelsConfigured: 'No backup models configured',
+      failoverCooldownSeconds: 'Cooldown (seconds)',
+      trippedBreakersTitle: 'Tripped circuit breakers',
+      t0CacheTitle: 'T0 scoped response cache',
+      t0CacheDescription:
+        'Exact-match short-TTL cache bounded per tenant, assistant, and knowledge retrieval signature.',
+      enabled: 'Enabled',
+      disabled: 'Disabled',
+      refresh: 'Refresh',
+      t0CacheFlushConfirmTitle: 'Flush T0 response cache?',
+      t0CacheFlushConfirmDescription:
+        'All cached T0 responses for your workspace will be cleared immediately.',
+      flushCache: 'Flush cache',
+      t0Ttl: 'TTL',
+      t0Hits: 'Cache hits',
+      t0Misses: 'Cache misses',
+      t0HitRate: 'Hit rate',
+      embdMigrationTitle: 'Legacy embd_id zero-reindex migration',
+      embdMigrationDescription:
+        'Inspect datasets using legacy composite embedding IDs and remap them to active model UUIDs without re-indexing chunks.',
+      inspectLegacyDatasets: 'Inspect datasets',
+      dryRun: 'Dry run',
+      embdMigrationApplyConfirmTitle: 'Apply embd_id migration?',
+      embdMigrationApplyConfirmDescription:
+        'Ready datasets will be updated to reference active model UUIDs in place.',
+      applyMigration: 'Apply migration',
+      verifyVectorDimensions: 'Verify vector dimensions before remapping',
+      targetModel: 'Target model',
+      status: 'Status',
       gpustack: {
         serverUrl: 'GPUStack server URL',
         serverUrlTip: 'Must be reachable from the RAGFlow container.',
@@ -2874,6 +2925,12 @@ Example: Virtual Hosted Style`,
       modelMaxTokensMinMessage: 'Max tokens must be at least 0',
     },
     knowledgeCompilation: {
+      manualPauseReason: 'Paused by operator from console',
+      statusPaused: 'Paused',
+      pausedDescription:
+        'Compilation is paused to prevent repeated upstream billing or quota retries.',
+      pause: 'Pause',
+      resume: 'Resume',
       addTemplateGroup: 'Add template',
       addTemplateGroupDescription:
         'Configure the template and save it to create a compilation template group.',
@@ -4064,8 +4121,15 @@ This delimiter is used to split the input text into several text pieces echo of 
       mergePath: 'Merge path',
       mergePathTip:
         'When enabled, a dot suffix immediately after a variable is merged into a path query, such as {node@result.name}.',
+      autoOcrOnEmptyScan: 'Auto OCR on empty scan',
+      autoOcrOnEmptyScanTip:
+        'Automatically fall back to OCR when DeepDOC detects an image-only or empty-text PDF page.',
       historyVersion: 'Versions',
       version: {
+        rollbackLive: 'Rollback live version',
+        rollbackLiveConfirmTitle: 'Roll back the live published agent?',
+        rollbackLiveConfirmContent:
+          'Traffic using release=true will immediately switch to this historical snapshot and flush live cache.',
         created: 'Created',
         details: 'Version details',
         dsl: 'DSL',

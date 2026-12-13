@@ -39,6 +39,7 @@ import {
 } from '@/interfaces/database/agent';
 import { IAgentWebhookTraceRequest } from '@/interfaces/request/agent';
 import i18n from '@/locales/config';
+import { useTranslation } from 'react-i18next';
 import { IInputs } from '@/pages/agent/interface';
 import { useGetSharedChatSearchParams } from '@/pages/next-chats/hooks/use-send-shared-message';
 import agentService, {
@@ -909,6 +910,43 @@ export const useApplyVersion = () => {
   });
 
   return { loading, applyVersion: mutateAsync };
+};
+
+export const useRollbackLiveVersion = () => {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const { isPending: loading, mutateAsync } = useMutation({
+    mutationFn: async ({
+      canvasId,
+      versionId,
+    }: {
+      canvasId: string;
+      versionId: string;
+    }) => {
+      const { data } = await agentService.rollbackLiveVersion({
+        agentId: canvasId,
+        versionId,
+      });
+      if (data?.code !== 0) {
+        throw new Error(data?.message || 'Failed to rollback live version');
+      }
+      return true;
+    },
+    onSuccess: (ok, { canvasId }) => {
+      if (!ok) return;
+      message.success(t('message.operated'));
+      queryClient.invalidateQueries({ queryKey: AgentKeys.list() });
+      queryClient.invalidateQueries({
+        queryKey: AgentKeys.versionList(canvasId),
+      });
+      queryClient.invalidateQueries({ queryKey: AgentKeys.detail(canvasId) });
+      queryClient.invalidateQueries({
+        queryKey: PipelineVersionKeys.catalog(),
+      });
+    },
+  });
+
+  return { loading, rollbackLiveVersion: mutateAsync };
 };
 
 export const useUpdateVersion = () => {

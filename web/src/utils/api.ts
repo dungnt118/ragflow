@@ -270,6 +270,18 @@ const apiEndpoints = {
   // Go scheduler compile-status contract.
   compilationStatus: (datasetId: string) =>
     `${restAPIv1}/datasets/${datasetId}/compilation/status`,
+  compilationPause: (datasetId: string) =>
+    `${restAPIv1}/datasets/${datasetId}/compilation/pause`,
+  compilationResume: (datasetId: string) =>
+    `${restAPIv1}/datasets/${datasetId}/compilation/resume`,
+  resyncDataset: (datasetId: string) =>
+    `${restAPIv1}/datasets/${datasetId}/documents/resync`,
+  embdMigrationInspect: `${restAPIv1}/datasets/embd-migration/inspect`,
+  embdMigrationApply: `${restAPIv1}/datasets/embd-migration/apply`,
+  modelFailover: `${restAPIv1}/models/failover`,
+  modelFailoverReset: `${restAPIv1}/models/failover/reset`,
+  t0CacheStats: `${restAPIv1}/cache/t0/stats`,
+  t0CacheFlush: `${restAPIv1}/cache/t0/flush`,
   unbindPipelineTask: (datasetId: string, indexType: string, wipe?: boolean) =>
     `${restAPIv1}/datasets/${datasetId}/${indexType.toLowerCase()}${wipe === false ? '?wipe=false' : ''}`,
   getMetaData: (datasetId: string) =>
@@ -417,6 +429,8 @@ const apiEndpoints = {
     `${restAPIv1}/agents/${agentId}/versions/${versionId}`,
   applyVersion: (agentId: string, versionId: string) =>
     `${restAPIv1}/agents/${agentId}/versions/${versionId}/apply`,
+  rollbackLiveVersion: (agentId: string, versionId: string) =>
+    `${restAPIv1}/agents/${agentId}/versions/${versionId}/rollback-live`,
   getAgent: (id: string) => `${restAPIv1}/agents/${id}`,
   uploadAgentFile: (id?: string) => `${restAPIv1}/agents/${id}/upload`,
   createAgentSession: (agentId: string) =>

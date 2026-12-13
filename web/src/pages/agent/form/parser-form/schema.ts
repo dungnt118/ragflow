@@ -30,6 +30,7 @@ export const SetupSchema = z
     table_result_type: z.string().optional(),
     markdown_image_response_type: z.string().optional(),
     enable_multi_column: z.boolean().optional(),
+    auto_ocr_on_empty_scan: z.boolean().optional(),
     remove_toc: z.boolean().optional(),
     remove_header_footer: z.boolean().optional(),
     pages: z

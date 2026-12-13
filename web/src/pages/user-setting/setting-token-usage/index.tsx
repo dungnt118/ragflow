@@ -21,6 +21,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import message from '@/components/ui/message';
 import { Modal } from '@/components/ui/modal/modal';
+import {
+  useFetchModelFailover,
+  useFetchT0CacheStats,
+} from '@/hooks/use-runtime-governance';
 import request from '@/utils/request';
 import {
   Select,
@@ -235,13 +239,18 @@ const currentYearMonth = (): string => {
 };
 
 const TokenCostDashboardPage: React.FC = () => {
-  const [selectedMonth, setSelectedMonth] = useState<string>(currentYearMonth());
+  const [selectedMonth, setSelectedMonth] =
+    useState<string>(currentYearMonth());
+  const { data: t0Stats } = useFetchT0CacheStats();
+  const { data: failoverStatus } = useFetchModelFailover();
   const [providerFilter, setProviderFilter] = useState<string>('all');
   const [modelTypeFilter, setModelTypeFilter] = useState<string>('all');
   const [appTypeFilter, setAppTypeFilter] = useState<string>('all');
   const [currency, setCurrency] = useState<'USD' | 'VND'>('USD');
   const [chartMode, setChartMode] = useState<'daily' | 'monthly'>('daily');
-  const [chartScaleMode, setChartScaleMode] = useState<'detail' | 'budget'>('detail');
+  const [chartScaleMode, setChartScaleMode] = useState<'detail' | 'budget'>(
+    'detail',
+  );
   const [activeTab, setActiveTab] = useState<
     'providers' | 'models' | 'apps' | 'logs'
   >('providers');
@@ -503,7 +512,8 @@ const TokenCostDashboardPage: React.FC = () => {
       );
     }
 
-    const budgetUSD = kpi && kpi.monthly_budget_usd > 0 ? kpi.monthly_budget_usd : 0;
+    const budgetUSD =
+      kpi && kpi.monthly_budget_usd > 0 ? kpi.monthly_budget_usd : 0;
     let maxY = 0.05;
 
     if (chartScaleMode === 'budget' && budgetUSD > 0) {
@@ -635,20 +645,22 @@ const TokenCostDashboardPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setCurrency('USD')}
-              className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${currency === 'USD'
+              className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
+                currency === 'USD'
                   ? 'bg-bg-card text-text-primary shadow-sm'
                   : 'text-text-secondary hover:text-text-primary'
-                }`}
+              }`}
             >
               USD ($)
             </button>
             <button
               type="button"
               onClick={() => setCurrency('VND')}
-              className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${currency === 'VND'
+              className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
+                currency === 'VND'
                   ? 'bg-bg-card text-text-primary shadow-sm'
                   : 'text-text-secondary hover:text-text-primary'
-                }`}
+              }`}
             >
               VNĐ (₫)
             </button>
@@ -965,12 +977,13 @@ const TokenCostDashboardPage: React.FC = () => {
               </div>
               <div className="w-full h-1.5 bg-bg-input rounded-full overflow-hidden">
                 <div
-                  className={`h-full rounded-full transition-all ${kpi?.budget_status === 'exceeded'
+                  className={`h-full rounded-full transition-all ${
+                    kpi?.budget_status === 'exceeded'
                       ? 'bg-red-500'
                       : kpi?.budget_status === 'warning'
                         ? 'bg-amber-500'
                         : 'bg-emerald-500'
-                    }`}
+                  }`}
                   style={{
                     width: `${Math.min(100, kpi?.budget_utilization_pct || 0)}%`,
                   }}
@@ -1010,7 +1023,10 @@ const TokenCostDashboardPage: React.FC = () => {
                   Dự kiến vượt ngân sách
                 </Badge>
               ) : kpi?.budget_status === 'warning' ? (
-                <Badge variant="secondary" className="text-[10px] text-amber-400">
+                <Badge
+                  variant="secondary"
+                  className="text-[10px] text-amber-400"
+                >
                   Sắp chạm ngưỡng
                 </Badge>
               ) : (
@@ -1091,6 +1107,61 @@ const TokenCostDashboardPage: React.FC = () => {
         </Card>
       </div>
 
+      {/* Runtime Reliability Strip: T0 Exact Cache + OSS Model Failover */}
+      <div
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3"
+        data-testid="finops-runtime-reliability-strip"
+      >
+        <Card className="bg-bg-card border-border-default">
+          <CardContent className="p-3.5">
+            <div className="text-[11px] uppercase tracking-wide text-text-secondary">
+              T0 Exact Cache
+            </div>
+            <div className="mt-1 text-lg font-semibold text-text-primary tabular-nums">
+              {t0Stats
+                ? t0Stats.enabled
+                  ? `${((t0Stats.hit_rate || 0) * 100).toFixed(1)}% hit`
+                  : 'Tắt'
+                : '—'}
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-bg-card border-border-default">
+          <CardContent className="p-3.5">
+            <div className="text-[11px] uppercase tracking-wide text-text-secondary">
+              T0 Hits / Misses
+            </div>
+            <div className="mt-1 text-lg font-semibold text-text-primary tabular-nums">
+              {t0Stats
+                ? `${formatNumber(t0Stats.hits)} / ${formatNumber(t0Stats.misses)}`
+                : '—'}
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-bg-card border-border-default">
+          <CardContent className="p-3.5">
+            <div className="text-[11px] uppercase tracking-wide text-text-secondary">
+              T0 Cache TTL
+            </div>
+            <div className="mt-1 text-lg font-semibold text-text-primary tabular-nums">
+              {t0Stats ? `${t0Stats.ttl_seconds}s` : '—'}
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-bg-card border-border-default">
+          <CardContent className="p-3.5">
+            <div className="text-[11px] uppercase tracking-wide text-text-secondary">
+              Model Failover Chain
+            </div>
+            <div className="mt-1 text-lg font-semibold text-text-primary tabular-nums">
+              {failoverStatus?.config
+                ? `${failoverStatus.config.chat?.length || 0} chat · ${failoverStatus.config.embedding?.length || 0} emb · ${failoverStatus.config.rerank?.length || 0} rerank`
+                : '—'}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
       {/* Charts Row: Left = Cumulative Trajectory & Forecast, Right = Provider Breakdown */}
       <div
         className="grid grid-cols-1 lg:grid-cols-12 gap-4"
@@ -1114,10 +1185,11 @@ const TokenCostDashboardPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setChartScaleMode('detail')}
-                    className={`px-2.5 py-1 text-xs rounded transition-colors ${chartScaleMode === 'detail'
+                    className={`px-2.5 py-1 text-xs rounded transition-colors ${
+                      chartScaleMode === 'detail'
                         ? 'bg-bg-card text-emerald-400 font-semibold shadow-sm'
                         : 'text-text-secondary hover:text-text-primary'
-                      }`}
+                    }`}
                     title="Thu phóng chi tiết để thấy rõ biến động của chi phí thực tế và đường cong dự báo"
                   >
                     🔍 Phóng to chi tiết
@@ -1125,10 +1197,11 @@ const TokenCostDashboardPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setChartScaleMode('budget')}
-                    className={`px-2.5 py-1 text-xs rounded transition-colors ${chartScaleMode === 'budget'
+                    className={`px-2.5 py-1 text-xs rounded transition-colors ${
+                      chartScaleMode === 'budget'
                         ? 'bg-bg-card text-red-400 font-semibold shadow-sm'
                         : 'text-text-secondary hover:text-text-primary'
-                      }`}
+                    }`}
                     title="Hiển thị toàn cảnh trần ngân sách"
                   >
                     📊 Toàn cảnh ngân sách
@@ -1139,20 +1212,22 @@ const TokenCostDashboardPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setChartMode('daily')}
-                  className={`px-2.5 py-1 text-xs rounded ${chartMode === 'daily'
+                  className={`px-2.5 py-1 text-xs rounded ${
+                    chartMode === 'daily'
                       ? 'bg-bg-card text-text-primary font-medium'
                       : 'text-text-secondary'
-                    }`}
+                  }`}
                 >
                   Theo Ngày ({selectedMonth})
                 </button>
                 <button
                   type="button"
                   onClick={() => setChartMode('monthly')}
-                  className={`px-2.5 py-1 text-xs rounded ${chartMode === 'monthly'
+                  className={`px-2.5 py-1 text-xs rounded ${
+                    chartMode === 'monthly'
                       ? 'bg-bg-card text-text-primary font-medium'
                       : 'text-text-secondary'
-                    }`}
+                  }`}
                 >
                   Xu hướng 6 Tháng & Tháng tới
                 </button>
@@ -1169,14 +1244,42 @@ const TokenCostDashboardPage: React.FC = () => {
                 >
                   <defs>
                     {/* Gradient Fill for Actual Area */}
-                    <linearGradient id="actualAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#10b981" stopOpacity="0.25" />
-                      <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
+                    <linearGradient
+                      id="actualAreaGrad"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="0%"
+                        stopColor="#10b981"
+                        stopOpacity="0.25"
+                      />
+                      <stop
+                        offset="100%"
+                        stopColor="#10b981"
+                        stopOpacity="0.0"
+                      />
                     </linearGradient>
                     {/* Gradient Fill for Forecast Area */}
-                    <linearGradient id="forecastAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.20" />
-                      <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.0" />
+                    <linearGradient
+                      id="forecastAreaGrad"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="0%"
+                        stopColor="#38bdf8"
+                        stopOpacity="0.20"
+                      />
+                      <stop
+                        offset="100%"
+                        stopColor="#38bdf8"
+                        stopOpacity="0.0"
+                      />
                     </linearGradient>
                   </defs>
 
@@ -1265,7 +1368,8 @@ const TokenCostDashboardPage: React.FC = () => {
                         fill="#f87171"
                         className="text-[11px] font-semibold"
                       >
-                        ▲ Trần ngân sách: {formatMoney(svgChart.budgetUSD, 2)} (Dùng {(kpi?.budget_utilization_pct || 0).toFixed(1)}%)
+                        ▲ Trần ngân sách: {formatMoney(svgChart.budgetUSD, 2)}{' '}
+                        (Dùng {(kpi?.budget_utilization_pct || 0).toFixed(1)}%)
                       </text>
                     </g>
                   )}
@@ -1318,7 +1422,11 @@ const TokenCostDashboardPage: React.FC = () => {
                     const isFirst = idx === 0;
                     const isLast = idx === dailySeries.length - 1;
                     const isNearEnd = idx >= dailySeries.length - 2;
-                    if (!isFirst && !isLast && (pt.day_of_month % 5 !== 0 || isNearEnd)) {
+                    if (
+                      !isFirst &&
+                      !isLast &&
+                      (pt.day_of_month % 5 !== 0 || isNearEnd)
+                    ) {
                       return null;
                     }
                     const x = svgChart.xForIndex(idx);
@@ -1349,20 +1457,28 @@ const TokenCostDashboardPage: React.FC = () => {
                 <div className="flex flex-wrap items-center justify-center gap-6 text-xs text-text-secondary mt-2 pb-1 border-t border-border-button/40 pt-2.5">
                   <span className="flex items-center gap-2">
                     <span className="w-4 h-1 bg-emerald-500 rounded-sm inline-block" />
-                    <strong className="text-text-primary font-medium">Chi phí thực tế lũy kế (Actual MTD)</strong>
+                    <strong className="text-text-primary font-medium">
+                      Chi phí thực tế lũy kế (Actual MTD)
+                    </strong>
                   </span>
                   <span className="flex items-center gap-2">
                     <span className="w-4 h-1 bg-sky-400 rounded-sm inline-block border-b-2 border-dashed border-sky-300" />
-                    <strong className="text-text-primary font-medium">Quỹ đạo dự báo cuối tháng (Forecast P50)</strong>
+                    <strong className="text-text-primary font-medium">
+                      Quỹ đạo dự báo cuối tháng (Forecast P50)
+                    </strong>
                   </span>
                   <span className="flex items-center gap-2">
                     <span className="w-4 h-1 bg-amber-500 rounded-sm inline-block border-b border-dotted" />
-                    <strong className="text-text-primary font-medium">Biên độ thận trọng (P90 Upper Bound)</strong>
+                    <strong className="text-text-primary font-medium">
+                      Biên độ thận trọng (P90 Upper Bound)
+                    </strong>
                   </span>
                   {svgChart.budgetUSD > 0 && (
                     <span className="flex items-center gap-2">
                       <span className="w-4 h-1 bg-red-500 rounded-sm inline-block border-b border-dashed border-red-300" />
-                      <strong className="text-red-400 font-medium">Trần ngân sách tháng</strong>
+                      <strong className="text-red-400 font-medium">
+                        Trần ngân sách tháng
+                      </strong>
                     </span>
                   )}
                 </div>
@@ -1399,10 +1515,11 @@ const TokenCostDashboardPage: React.FC = () => {
                       </div>
                       <div className="flex-1 h-5 bg-bg-input rounded overflow-hidden relative">
                         <div
-                          className={`h-full transition-all ${m.is_forecast
+                          className={`h-full transition-all ${
+                            m.is_forecast
                               ? 'bg-sky-500/70 border-r-2 border-dashed border-sky-300'
                               : 'bg-emerald-500/80'
-                            }`}
+                          }`}
                           style={{ width: `${Math.max(pct, 2)}%` }}
                         />
                       </div>
@@ -1512,10 +1629,11 @@ const TokenCostDashboardPage: React.FC = () => {
                 type="button"
                 onClick={() => setActiveTab('providers')}
                 data-testid="tab-provider-breakdown"
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${activeTab === 'providers'
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  activeTab === 'providers'
                     ? 'bg-accent-primary text-white'
                     : 'bg-bg-input text-text-secondary hover:text-text-primary'
-                  }`}
+                }`}
               >
                 Theo LLM Provider ({providers.length})
               </button>
@@ -1523,10 +1641,11 @@ const TokenCostDashboardPage: React.FC = () => {
                 type="button"
                 onClick={() => setActiveTab('models')}
                 data-testid="tab-model-breakdown"
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${activeTab === 'models'
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  activeTab === 'models'
                     ? 'bg-accent-primary text-white'
                     : 'bg-bg-input text-text-secondary hover:text-text-primary'
-                  }`}
+                }`}
               >
                 Theo từng Model & Đơn giá ({models.length})
               </button>
@@ -1534,10 +1653,11 @@ const TokenCostDashboardPage: React.FC = () => {
                 type="button"
                 onClick={() => setActiveTab('apps')}
                 data-testid="tab-app-breakdown"
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${activeTab === 'apps'
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  activeTab === 'apps'
                     ? 'bg-accent-primary text-white'
                     : 'bg-bg-input text-text-secondary hover:text-text-primary'
-                  }`}
+                }`}
               >
                 Theo Chat Assistant / Agent ({apps.length})
               </button>
@@ -1545,10 +1665,11 @@ const TokenCostDashboardPage: React.FC = () => {
                 type="button"
                 onClick={() => setActiveTab('logs')}
                 data-testid="tab-usage-logs"
-                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${activeTab === 'logs'
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  activeTab === 'logs'
                     ? 'bg-accent-primary text-white'
                     : 'bg-bg-input text-text-secondary hover:text-text-primary'
-                  }`}
+                }`}
               >
                 Sổ cái Chi tiết Lượt gọi ({formatNumber(logsTotal)})
               </button>
@@ -1647,16 +1768,10 @@ const TokenCostDashboardPage: React.FC = () => {
                   <th className="py-2.5 px-3 text-right">Lượt gọi</th>
                   <th className="py-2.5 px-3 text-right">Input Tokens</th>
                   <th className="py-2.5 px-3 text-right">Output Tokens</th>
-                  <th className="py-2.5 px-3 text-right">
-                    Đơn giá In ($/1M)
-                  </th>
-                  <th className="py-2.5 px-3 text-right">
-                    Đơn giá Out ($/1M)
-                  </th>
+                  <th className="py-2.5 px-3 text-right">Đơn giá In ($/1M)</th>
+                  <th className="py-2.5 px-3 text-right">Đơn giá Out ($/1M)</th>
                   <th className="py-2.5 px-3 text-right">Chi phí MTD</th>
-                  <th className="py-2.5 px-3 text-right">
-                    Dự báo Cuối tháng
-                  </th>
+                  <th className="py-2.5 px-3 text-right">Dự báo Cuối tháng</th>
                   <th className="py-2.5 px-3 text-center">Đơn giá</th>
                 </tr>
               </thead>

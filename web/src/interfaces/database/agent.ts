@@ -41,6 +41,7 @@ export type DSLComponents = Record<string, IOperator>;
 export interface IWidgetAuthConfig {
   dynamic_mcp_auth_enabled: boolean;
   allowed_parent_origins: string[];
+  strict_origin_check?: boolean;
   stream_tool_narration?: boolean;
   tool_narration_prompt?: string;
 }
@@ -58,6 +59,7 @@ export interface DSL {
   retrieval: IReference[];
   feedback_config?: IFeedbackConfig;
   widget_auth_config?: IWidgetAuthConfig;
+  token_budget?: number;
 }
 
 export interface IOperator {

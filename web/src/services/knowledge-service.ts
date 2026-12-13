@@ -399,10 +399,42 @@ const compilationStatusProxy = registerNextServer({
       api.compilationStatus(datasetId),
     method: 'get',
   },
+  pauseDatasetCompilation: {
+    url: ({ datasetId }: { datasetId: string }) =>
+      api.compilationPause(datasetId),
+    method: 'post',
+  },
+  resumeDatasetCompilation: {
+    url: ({ datasetId }: { datasetId: string }) =>
+      api.compilationResume(datasetId),
+    method: 'post',
+  },
+  resyncDatasetIndex: {
+    url: ({ datasetId }: { datasetId: string }) => api.resyncDataset(datasetId),
+    method: 'post',
+  },
 } as const);
 export const getDatasetCompilationStatus = (datasetId: string, kind: string) =>
   compilationStatusProxy.getDatasetCompilationStatus(
     { datasetId, params: { kind } },
+    true,
+  );
+export const pauseDatasetCompilation = (datasetId: string, reason?: string) =>
+  compilationStatusProxy.pauseDatasetCompilation(
+    { datasetId, data: reason ? { reason } : {} },
+    true,
+  );
+export const resumeDatasetCompilation = (datasetId: string) =>
+  compilationStatusProxy.resumeDatasetCompilation(
+    { datasetId, data: {} },
+    true,
+  );
+export const resyncDatasetIndex = (
+  datasetId: string,
+  options?: { delete?: boolean; dry_run?: boolean },
+) =>
+  compilationStatusProxy.resyncDatasetIndex(
+    { datasetId, data: options ?? { delete: true } },
     true,
   );
 

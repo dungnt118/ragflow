@@ -306,6 +306,7 @@ export function transformParserParams(params: ParserFormSchemaType) {
             unlimited_ocr_page_guard: cur.unlimited_ocr_page_guard ?? true,
             lang: cur.lang,
             enable_multi_column: cur.enable_multi_column || false,
+            auto_ocr_on_empty_scan: cur.auto_ocr_on_empty_scan || false,
             remove_toc: cur.remove_toc || false,
             remove_header_footer: cur.remove_header_footer || false,
             pages: cur.pages?.map((x) => [x.from, x.to]) ?? [],

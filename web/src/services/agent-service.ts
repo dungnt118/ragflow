@@ -87,6 +87,11 @@ const methods = {
       api.applyVersion(config.agentId, config.versionId),
     method: 'post',
   },
+  rollbackLiveVersion: {
+    url: (config: { agentId: string; versionId: string }) =>
+      api.rollbackLiveVersion(config.agentId, config.versionId),
+    method: 'post',
+  },
   listAgents: {
     url: listAgents,
     method: 'get',

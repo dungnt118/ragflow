@@ -150,6 +150,27 @@ export function TwoColumnCheckFormField({ prefix }: CommonProps) {
   );
 }
 
+export function AutoOCROnEmptyScanFormField({ prefix }: CommonProps) {
+  const { t } = useTranslation();
+  return (
+    <RAGFlowFormItem
+      name={buildFieldNameWithPrefix(`auto_ocr_on_empty_scan`, prefix)}
+      label={t('flow.autoOcrOnEmptyScan')}
+      horizontal={true}
+      labelClassName="w-full"
+      valueClassName="w-8"
+      tooltip={t('flow.autoOcrOnEmptyScanTip')}
+    >
+      {(field) => (
+        <Switch
+          checked={Boolean(field.value)}
+          onCheckedChange={field.onChange}
+        />
+      )}
+    </RAGFlowFormItem>
+  );
+}
+
 export function RmdirFormField({ prefix }: CommonProps) {
   const { t } = useTranslation();
   return (

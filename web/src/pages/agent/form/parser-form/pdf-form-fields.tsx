@@ -3,6 +3,7 @@ import { isEmpty } from 'lodash';
 import { useMemo } from 'react';
 import { useWatch } from 'react-hook-form';
 import {
+  AutoOCROnEmptyScanFormField,
   LanguageFormField,
   ParserMethodFormField,
   RemoveHeaderFooterFormField,
@@ -31,6 +32,9 @@ export function PdfFormFields({ prefix }: CommonProps) {
     );
   }, [parseMethod]);
 
+  const showAutoOCROnEmptyScan =
+    isEmpty(parseMethod) || parseMethod === ParseDocumentType.DeepDOC;
+
   useSetInitialLanguage({ prefix, languageShown });
 
   return (
@@ -39,6 +43,9 @@ export function PdfFormFields({ prefix }: CommonProps) {
       <RmdirFormField prefix={prefix} />
       <RemoveHeaderFooterFormField prefix={prefix} />
       <ParserMethodFormField prefix={prefix} showMineruOptions />
+      {showAutoOCROnEmptyScan && (
+        <AutoOCROnEmptyScanFormField prefix={prefix} />
+      )}
       <DynamicPageRange prefix={prefix} />
 
       {languageShown && <LanguageFormField prefix={prefix}></LanguageFormField>}

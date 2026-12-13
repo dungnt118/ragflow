@@ -28,7 +28,6 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
 	mcpclient "ragflow/internal/mcp/client"
-	"ragflow/internal/permission"
 )
 
 func TestUpdateMCPServer_DynamicSwitchPurgesStaticSecretsAndPreservesTools(t *testing.T) {

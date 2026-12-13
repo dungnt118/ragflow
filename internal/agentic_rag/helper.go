@@ -122,9 +122,23 @@ func withDocumentScope(ctx context.Context, ids []string) context.Context {
 	return context.WithValue(ctx, documentScopeContextKey{}, ids)
 }
 
+// effectiveDocumentScope merges the agentic document scope and any backend
+// enforced document scope into a single non-nil slice when either is active.
+func effectiveDocumentScope(ctx context.Context) ([]string, bool) {
+	bound, hasBound := ctx.Value(documentScopeContextKey{}).([]string)
+	if !hasBound {
+		bound = nil
+	}
+	enforced, hasEnforced := common.EnforcedDocScopeFromContext(ctx)
+	if (!hasBound || bound == nil) && (!hasEnforced || enforced == nil) {
+		return nil, false
+	}
+	return common.IntersectDocScopes(bound, enforced), true
+}
+
 func resolveDocumentScope(ctx context.Context, requested []string) ([]string, error) {
-	bound, ok := ctx.Value(documentScopeContextKey{}).([]string)
-	if !ok || bound == nil {
+	bound, strict := effectiveDocumentScope(ctx)
+	if !strict {
 		return requested, nil
 	}
 	if len(requested) == 0 {
@@ -143,21 +157,11 @@ func resolveDocumentScope(ctx context.Context, requested []string) ([]string, er
 }
 
 func intersectDocumentScope(ctx context.Context, ids []string) []string {
-	bound, ok := ctx.Value(documentScopeContextKey{}).([]string)
-	if !ok || bound == nil {
+	bound, strict := effectiveDocumentScope(ctx)
+	if !strict {
 		return ids
 	}
-	allowed := make(map[string]struct{}, len(bound))
-	for _, id := range bound {
-		allowed[id] = struct{}{}
-	}
-	out := make([]string, 0, len(ids))
-	for _, id := range ids {
-		if _, ok := allowed[id]; ok {
-			out = append(out, id)
-		}
-	}
-	return out
+	return common.IntersectDocScopes(ids, bound)
 }
 
 // grepChunksSelectFields is the ES _source fields the retrieval tools request.

@@ -196,15 +196,26 @@ func TestMCPDynamicAuthMiddleware_RoutesAndValidation(t *testing.T) {
 				t.Fatalf("POST %s expected HTTP 400 from MCPDynamicAuthMiddleware, got %d", concrete, w.Code)
 			}
 		}
-		if !hasRoute(http.MethodPost, "/api/v1/agents/:canvas_id/webhook") {
-			t.Fatal("missing webhook POST route")
+		if !hasRoute(http.MethodPost, "/api/v1/agents/:canvas_id/webhook/test") {
+			t.Fatal("missing webhook test POST route")
 		}
 		wHook := httptest.NewRecorder()
-		reqHook := httptest.NewRequest(http.MethodPost, "/api/v1/agents/c1/webhook", nil)
+		reqHook := httptest.NewRequest(http.MethodPost, "/api/v1/agents/c1/webhook/test", nil)
 		reqHook.Header.Set(handler.HeaderMCPAuthorization, "Bearer bad\x7ftoken")
 		eng.ServeHTTP(wHook, reqHook)
 		if wHook.Code == http.StatusBadRequest {
-			t.Fatal("webhook POST route must NOT attach MCPDynamicAuthMiddleware (got 400)")
+			t.Fatal("webhook test POST route must NOT attach MCPDynamicAuthMiddleware (got 400)")
+		}
+
+		pubEng := gin.New()
+		pubGroup := pubEng.Group("/api/v1/agents")
+		RegisterPublicAgentWebhookRoutes(pubGroup, &handler.AgentHandler{})
+		wPub := httptest.NewRecorder()
+		reqPub := httptest.NewRequest(http.MethodPost, "/api/v1/agents/c1/webhook", nil)
+		reqPub.Header.Set(handler.HeaderMCPAuthorization, "Bearer bad\x7ftoken")
+		pubEng.ServeHTTP(wPub, reqPub)
+		if wPub.Code == http.StatusBadRequest {
+			t.Fatal("public webhook POST route must NOT attach MCPDynamicAuthMiddleware (got 400)")
 		}
 	})
 }

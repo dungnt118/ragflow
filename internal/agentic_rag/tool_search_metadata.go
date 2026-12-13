@@ -63,12 +63,12 @@ const metadataSearchToolDescription = `Document-metadata SELECTOR: given metadat
 Use this to narrow the corpus to the documents that satisfy a metadata predicate (e.g. author = "X", year contains "2024", doc_type in ["report","memo"]) before reading them. The returned doc_ids are a handle the model spends on other tools: pass them as search_chunks' "doc_scope" to search ONLY inside those documents, or as list_chunks' "doc_id" for a deep read.
 
 ## Arguments
-- "filters" (required, 1-10): each is {key, op, value}. key is a metadata field name (see the dataset's available fields); op is one of: contains | = | start with | end with | not contains | in | not in | empty | not empty; value is the comparison value — a single value for scalar ops, or a list for "in"/"not in".
+- "filters" (required, 1-10): each is {key, op, value}. key is a metadata field name (see the dataset's available fields); op is one of: contains | = | != (≠) | > | < | >= (≥) | <= (≤) | start with | end with | not contains | in | not in | empty | not empty; value is the comparison value — a single value for scalar ops, or a list for "in"/"not in".
 - "logic" (optional): "and" (default) or "or" — how multiple filters combine.
 - "dataset_ids" (optional): restrict to these dataset ids; omit to use the conversation's bound datasets.
 
 ## Output (JSON)
-{"kind":"search_metadata","doc_ids":[...],"documents":[{"doc_id":...,"metadata":{...}}],"filters":[...]}. doc_ids is the result to act on; documents carries each matched doc's own metadata values so you can answer from the selection without another call. An empty doc_ids with a "note" means no document matched (loosen the filters) or the dataset has no metadata (use search_chunks / grep_chunks instead).`
+{"kind":"search_metadata","doc_ids":[...],"documents":[{"doc_id":...,"metadata":{...}}],"filters":[...]}. doc_ids is the result to act on; documents carries each matched doc's own metadata values so you can answer from the selection without another call. An empty doc_ids with a "note" means no document matched (loosen the filters) or the dataset has no metadata.`
 
 type metadataFilterArg struct {
 	Key   string `json:"key"`
@@ -102,7 +102,7 @@ func (m *MetadataSearchTool) Info(_ context.Context) (*schema.ToolInfo, error) {
   "properties": {
     "filters": {
       "type": "array",
-      "description": "REQUIRED: 1-10 metadata conditions. Each: {key, op, value}. key is a metadata field name; op is one of contains | = | start with | end with | not contains | in | not in | empty | not empty; value is a single value for scalar ops or a list for in/not in.",
+      "description": "REQUIRED: 1-10 metadata conditions. Each: {key, op, value}. key is a metadata field name; op is one of contains | = | != (≠) | > | < | >= (≥) | <= (≤) | start with | end with | not contains | in | not in | empty | not empty; value is a single value for scalar ops or a list for in/not in.",
       "items": {
         "type": "object",
         "properties": {
@@ -150,15 +150,26 @@ func (m *MetadataSearchTool) invokableRun(ctx context.Context, argumentsInJSON s
 	if err := json.Unmarshal([]byte(argumentsInJSON), &args); err != nil {
 		return "", fmt.Errorf("search_metadata: parse arguments: %w", err)
 	}
+	bound, strictScope := effectiveDocumentScope(ctx)
+	if strictScope && len(bound) == 0 {
+		return metadataSearchResult([]string{}, nil,
+			"No documents are available within the enforced access scope.")
+	}
 	filters := normalizeMetadataFilters(args.Filters)
 	if len(filters) == 0 {
-		return metadataSearchResult([]string{}, nil,
-			"No metadata conditions given. search_metadata needs at least one {key, op, value} filter; otherwise use search_chunks / grep_chunks to locate by content.")
+		note := "No metadata conditions given. search_metadata needs at least one {key, op, value} filter; otherwise use search_chunks / grep_chunks to locate by content."
+		if strictScope {
+			note = "No metadata conditions given. search_metadata needs at least one {key, op, value} filter within the enforced scope."
+		}
+		return metadataSearchResult([]string{}, nil, note)
 	}
 	svc := getMetadataService()
 	if svc == nil {
-		return metadataSearchResult([]string{}, nil,
-			"search_metadata is unavailable in this deployment (no metadata resolver is wired). Use search_chunks / grep_chunks / list_chunks.")
+		note := "search_metadata is unavailable in this deployment (no metadata resolver is wired). Use search_chunks / grep_chunks / list_chunks."
+		if strictScope {
+			note = "search_metadata is unavailable in this deployment (no metadata resolver is wired)."
+		}
+		return metadataSearchResult([]string{}, nil, note)
 	}
 	kbIDs, err := resolveDatasetScope(m.datasetIDs, args.DatasetIDs)
 	if err != nil {
@@ -177,7 +188,7 @@ func (m *MetadataSearchTool) invokableRun(ctx context.Context, argumentsInJSON s
 	}
 	if len(bad) > 0 {
 		return metadataSearchResult([]string{}, nil,
-			fmt.Sprintf("Metadata key(s) %v do not exist in this dataset. Available: %s.", bad, metadataAvailableKeys(known)))
+			fmt.Sprintf("Metadata key(s) %v do not exist in this dataset. Available: %s.", bad, metadataAvailableKeys(known, strictScope)))
 	}
 	logic := args.Logic
 	if logic != "or" {
@@ -187,8 +198,11 @@ func (m *MetadataSearchTool) invokableRun(ctx context.Context, argumentsInJSON s
 	if !ok {
 		metas, ferr := svc.GetFlattedMetaByKBs(ctx, kbIDs)
 		if ferr != nil || metas == nil {
-			return metadataSearchResult([]string{}, nil,
-				"The document-metadata index could not be read (infrastructure failure — NOT a statement about the dataset). Fall back to search_chunks / grep_chunks / list_chunks.")
+			note := "The document-metadata index could not be read (infrastructure failure — NOT a statement about the dataset). Fall back to search_chunks / grep_chunks / list_chunks."
+			if strictScope {
+				note = "The document-metadata index could not be read within the enforced access scope."
+			}
+			return metadataSearchResult([]string{}, nil, note)
 		}
 		docIDs = common.MetaFilter(metas, &common.MetaFilterInput{
 			Conditions: metadataConditions(filters),
@@ -197,22 +211,24 @@ func (m *MetadataSearchTool) invokableRun(ctx context.Context, argumentsInJSON s
 	}
 	docIDs = intersectDocumentScope(ctx, docIDs)
 	if len(docIDs) == 0 {
-		return metadataSearchResult([]string{}, nil,
-			"No documents match the given metadata conditions. Loosen or change the filters, or use search_chunks / grep_chunks for unfiltered search.")
+		note := "No documents match the given metadata conditions. Loosen or change the filters, or use search_chunks / grep_chunks for unfiltered search."
+		if strictScope {
+			note = "No documents match the given metadata conditions within the enforced scope."
+		}
+		return metadataSearchResult([]string{}, nil, note)
 	}
 	docs := metadataContextDocs(ctx, svc, kbIDs, docIDs, known)
 	return metadataSearchResult(docIDs, docs, "")
 }
 
 // normalizeMetadataFilters turns the model-supplied filters into the {key, op,
-// value} form the resolver expects, coercing a value that arrives as a list into
-// a single keyword for scalar ops (in / not in keep their list). An entry without
-// a key or op is dropped so a malformed entry cannot ride along as a match-all.
+// value} form the resolver expects, normalising operator aliases (e.g. >= -> ≥)
+// up front so both ES pushdown and in-memory fallback receive canonical ops.
 func normalizeMetadataFilters(in []metadataFilterArg) []map[string]any {
 	out := make([]map[string]any, 0, len(in))
 	for _, f := range in {
 		key := strings.TrimSpace(f.Key)
-		op := strings.TrimSpace(f.Op)
+		op := common.NormalizeOperator(strings.TrimSpace(f.Op))
 		if key == "" || op == "" {
 			continue
 		}
@@ -267,8 +283,9 @@ func metadataConditions(filters []map[string]any) []common.MetaCondition {
 	return out
 }
 
-// metadataKnownFields merges the dataset's declared and observed metadata fields
-// into the set the tool will accept as a valid filter key.
+// metadataKnownFields uses declared metadata fields when present so high-volume
+// turns do not scan up to 10,000 documents into RAM via GetFlattedMetaByKBs.
+// It only falls back to GetFlattedMetaByKBs when no schema fields are declared.
 func metadataKnownFields(ctx context.Context, svc metadataResolver, kbIDs []string) map[string]bool {
 	known := map[string]bool{}
 	if declared, err := svc.DeclaredMetadataFields(ctx, kbIDs); err == nil {
@@ -278,6 +295,9 @@ func metadataKnownFields(ctx context.Context, svc metadataResolver, kbIDs []stri
 			}
 		}
 	}
+	if len(known) > 0 {
+		return known
+	}
 	if metas, err := svc.GetFlattedMetaByKBs(ctx, kbIDs); err == nil {
 		for k := range metas {
 			known[k] = true
@@ -286,8 +306,11 @@ func metadataKnownFields(ctx context.Context, svc metadataResolver, kbIDs []stri
 	return known
 }
 
-func metadataAvailableKeys(known map[string]bool) string {
+func metadataAvailableKeys(known map[string]bool, strictScope bool) string {
 	if len(known) == 0 {
+		if strictScope {
+			return "NONE — this dataset has no metadata"
+		}
 		return "NONE — this dataset has no metadata; use search_chunks / grep_chunks"
 	}
 	keys := make([]string, 0, len(known))

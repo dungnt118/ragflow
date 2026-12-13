@@ -1008,6 +1008,50 @@ func (h *DatasetsHandler) GetCompilationStatus(c *gin.Context) {
 	common.RespondSuccess(c, st, "success")
 }
 
+// PauseCompilation pauses dataset-level knowledge compilation for the dataset.
+func (h *DatasetsHandler) PauseCompilation(c *gin.Context) {
+	_, errorCode, errorMessage := GetUser(c)
+	if errorCode != common.CodeSuccess {
+		common.RespondError(c, errorCode, errorMessage)
+		return
+	}
+	datasetID := strings.TrimSpace(c.Param("dataset_id"))
+	if datasetID == "" {
+		common.RespondError(c, common.CodeDataError, "dataset_id is required")
+		return
+	}
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	_ = c.ShouldBindJSON(&body)
+	st, code, err := h.datasetsService.PauseDatasetCompilation(c.Request.Context(), datasetID, strings.TrimSpace(body.Reason))
+	if err != nil {
+		common.RespondError(c, code, err.Error())
+		return
+	}
+	common.RespondSuccess(c, st, "success")
+}
+
+// ResumeCompilation resumes a paused dataset-level knowledge compilation.
+func (h *DatasetsHandler) ResumeCompilation(c *gin.Context) {
+	_, errorCode, errorMessage := GetUser(c)
+	if errorCode != common.CodeSuccess {
+		common.RespondError(c, errorCode, errorMessage)
+		return
+	}
+	datasetID := strings.TrimSpace(c.Param("dataset_id"))
+	if datasetID == "" {
+		common.RespondError(c, common.CodeDataError, "dataset_id is required")
+		return
+	}
+	st, code, err := h.datasetsService.ResumeDatasetCompilation(c.Request.Context(), datasetID)
+	if err != nil {
+		common.RespondError(c, code, err.Error())
+		return
+	}
+	common.RespondSuccess(c, st, "success")
+}
+
 // checkDatasetsReadable verifies read access to every requested dataset with
 // one shared resource load instead of one authorization round-trip per dataset.
 func checkDatasetsReadable(ctx context.Context, db *gorm.DB, datasetIDs []string) error {

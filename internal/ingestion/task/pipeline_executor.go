@@ -345,6 +345,18 @@ func (s *PipelineExecutor) Doc() *entity.Document     { return &s.taskCtx.Doc }
 func (s *PipelineExecutor) Tenant() *entity.Tenant    { return &s.taskCtx.Tenant }
 
 func (s *PipelineExecutor) Execute(ctx context.Context) (*PipelineResult, error) {
+	if s.taskCtx != nil && s.taskCtx.KB.ID != "" {
+		tenantID := s.taskCtx.KB.TenantID
+		if tenantID == "" {
+			tenantID = s.taskCtx.Tenant.ID
+		}
+		ctx = common.WithModelUsageMeta(ctx, common.ModelUsageMeta{
+			TenantID: tenantID,
+			AppID:    s.taskCtx.KB.ID,
+			AppName:  s.taskCtx.KB.Name,
+			AppType:  "ingestion",
+		})
+	}
 	ctx = s.withProgressMessageReporter(ctx)
 	ctx, finishIOProgress := agentruntime.WithIOProgress(ctx)
 	defer finishIOProgress()

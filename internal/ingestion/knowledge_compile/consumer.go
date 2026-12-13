@@ -220,6 +220,12 @@ func (c *Consumer) tryClaimAndProcess(ctx context.Context) {
 // no Nak-churn routing.
 func (c *Consumer) processClaim(ctx context.Context, cr ClaimResult) {
 	datasetID := cr.DatasetID
+	// Tag every downstream LLM/embedding call made by dataset compilation as ingestion.
+	ctx = common.WithModelUsageMeta(ctx, common.ModelUsageMeta{
+		TenantID: cr.TenantID,
+		AppID:    datasetID,
+		AppType:  "ingestion",
+	})
 
 	c.mu.Lock()
 	paused := c.rebuildPause[datasetID]
@@ -292,6 +298,26 @@ func (c *Consumer) processClaim(ctx context.Context, cr ClaimResult) {
 	// than silently dropping it (C5: never ack what we failed to merge).
 	if batchErr != nil {
 		if errors.Is(batchErr, errClaimSuperseded) {
+			return
+		}
+		if IsTerminalCompileError(batchErr) {
+			if pauser, ok := c.scheduler.(Pauser); ok {
+				if perr := pauser.PauseOnTerminalError(ctx, datasetID, cr.Token, batchErr.Error()); perr != nil {
+					common.Warn("knowledge_compile: failed to pause dataset after terminal error",
+						zap.String("dataset_id", datasetID), zap.Error(perr))
+				}
+			} else if err := c.scheduler.SetError(ctx, datasetID, cr.Token, batchErr.Error()); err != nil {
+				common.Warn("knowledge_compile: failed to record error_msg",
+					zap.String("dataset_id", datasetID), zap.Error(err))
+			}
+			common.Error("knowledge_compile: terminal batch error, dataset compilation paused",
+				batchErr,
+				zap.String("dataset_id", datasetID),
+				zap.Int("entries", len(cr.Entries)))
+			if err := c.finishDatasetCompileLog(ctx, cr.Token, logTaskTypes, common.FAILED, "[PAUSED] "+batchErr.Error(), -1); err != nil {
+				common.Warn("knowledge_compile: failed to finalize dataset ingestion log",
+					zap.String("dataset_id", datasetID), zap.Error(err))
+			}
 			return
 		}
 		common.Error("knowledge_compile: batch processing failed, leaving batch for retry",

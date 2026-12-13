@@ -139,6 +139,12 @@ func LoadFromIngestionTask(ctx context.Context, db *gorm.DB, ingestionTask *enti
 	}
 
 	pipelineID := resolvePipelineID(doc)
+	ctx = common.WithModelUsageMeta(ctx, common.ModelUsageMeta{
+		TenantID: kb.TenantID,
+		AppID:    kb.ID,
+		AppName:  kb.Name,
+		AppType:  "ingestion",
+	})
 
 	return &TaskContext{
 		Ctx:               ctx,

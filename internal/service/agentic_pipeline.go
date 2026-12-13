@@ -220,6 +220,12 @@ func (s *ChatPipelineService) agenticRag(
 			}
 		}
 		docIDs := s.chatMetadataDocIDs(runCtx, chat, lastUserQuestion(messages), chain[0], nil, chatDatasetIDs(chat))
+		if len(docIDs) == 1 && docIDs[0] == NoMatchDocIDSentinel {
+			docIDs = []string{}
+		}
+		if docIDs != nil {
+			runCtx = common.WithEnforcedDocScope(runCtx, docIDs)
+		}
 		modelType := entity.ModelTypeChat.String()
 		if info := chain[0].Info(); info != nil && entity.ModelTypeFromStrings(info.ModelTypes).Has(entity.ModelTypeImage2Text) {
 			modelType = entity.ModelTypeImage2Text.String()

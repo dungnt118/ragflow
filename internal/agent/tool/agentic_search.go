@@ -26,6 +26,7 @@ import (
 	einotool "github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/schema"
 
+	"ragflow/internal/common"
 	"ragflow/internal/dao"
 )
 
@@ -110,6 +111,21 @@ func (a *AgenticSearchTool) InvokableRun(ctx context.Context, argumentsInJSON st
 	if svc == nil || tenantID == "" || len(datasetIDs) == 0 {
 		return jsonChunksEmpty(), nil
 	}
+	enforcedScope, strictScope := common.EnforcedDocScopeFromContext(ctx)
+	docScope := args.DocScope
+	if strictScope {
+		if len(enforcedScope) == 0 {
+			return jsonChunksEmpty(), nil
+		}
+		if len(docScope) == 0 {
+			docScope = enforcedScope
+		} else {
+			docScope = common.IntersectDocScopes(docScope, enforcedScope)
+			if len(docScope) == 0 {
+				return jsonChunksEmpty(), nil
+			}
+		}
+	}
 
 	weight := a.weight
 	similarityThreshold := 0.2
@@ -121,7 +137,7 @@ func (a *AgenticSearchTool) InvokableRun(ctx context.Context, argumentsInJSON st
 		SimilarityThreshold:      &similarityThreshold,
 		AllowDenseFallback:       new(false),
 		KeywordsSimilarityWeight: &weight,
-		DocScope:                 args.DocScope,
+		DocScope:                 docScope,
 		TenantID:                 tenantID,
 		ExcludeCompiled:          true,
 	}

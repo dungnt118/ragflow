@@ -308,7 +308,11 @@ func (s *TokenAnalyticsService) RecordUsageSync(ctx context.Context, db *gorm.DB
 	if modelType == "" {
 		modelType = "chat"
 	}
+	meta, hasMeta := common.ModelUsageMetaFromContext(ctx)
 	appType := strings.ToLower(strings.TrimSpace(usage.AppType))
+	if appType == "" && hasMeta {
+		appType = strings.ToLower(strings.TrimSpace(meta.AppType))
+	}
 	if appType == "" {
 		switch modelType {
 		case "embedding", "ocr":
@@ -321,6 +325,9 @@ func (s *TokenAnalyticsService) RecordUsageSync(ctx context.Context, db *gorm.DB
 	}
 
 	tenantID := strings.TrimSpace(usage.TenantID)
+	if tenantID == "" && hasMeta {
+		tenantID = strings.TrimSpace(meta.TenantID)
+	}
 	if tenantID == "" {
 		tenantID = strings.TrimSpace(usage.UserID)
 	}

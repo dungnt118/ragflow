@@ -222,3 +222,36 @@ func TestTokenAnalyticsService_RecordPricingAndMonthlyForecast(t *testing.T) {
 		t.Fatalf("expected recalculated OpenAI cost ~1.51, got %.6f", dashAfter.KPI.ActualMTDCostUSD)
 	}
 }
+
+func TestTokenAnalyticsService_ContextMetaIngestionAttribution(t *testing.T) {
+	db := setupTokenAnalyticsTestDB(t)
+	svc := NewTokenAnalyticsService()
+	ctx := common.WithModelUsageMeta(context.Background(), common.ModelUsageMeta{
+		TenantID: "tenant_ingest_99",
+		AppID:    "kb_ingest_01",
+		AppName:  "KB Compile",
+		AppType:  "ingestion",
+	})
+
+	err := svc.RecordUsageSync(ctx, db, &common.ModelUsage{
+		AppID:        "kb_ingest_01",
+		AppType:      "ingestion",
+		ProviderName: "DeepSeek",
+		ModelName:    "deepseek-chat",
+		Type:         "chat",
+		InputTokens:  1000,
+		OutputTokens: 200,
+		TotalTokens:  1200,
+		StartAt:      time.Now(),
+	})
+	if err != nil {
+		t.Fatalf("RecordUsageSync failed: %v", err)
+	}
+	var rows []entity.LLMUsageLog
+	if err := db.Where("tenant_id = ?", "tenant_ingest_99").Find(&rows).Error; err != nil {
+		t.Fatalf("query usage logs: %v", err)
+	}
+	if len(rows) != 1 || rows[0].AppType != "ingestion" || rows[0].AppID != "kb_ingest_01" {
+		t.Fatalf("expected 1 ingestion row for tenant_ingest_99/kb_ingest_01, got %+v", rows)
+	}
+}

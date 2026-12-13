@@ -229,9 +229,9 @@ func filterOut(v2docs MetaValueDocs, operator string, value interface{}) []strin
 // map from the filter value list once (O(m)) then tests each metadata entry in
 // O(1) time (O(n)), yielding O(n+m) overall.
 //
-// Case sensitivity follows the same contract as matchValue:
-//   - "in":      case-sensitive  (exact match via toString(item) == input)
-//   - "not in":  case-insensitive (strings.ToLower on both sides)
+// Case sensitivity matches ES pushdown (meta_filter.go):
+//   - "in":     case-insensitive (strings.ToLower on both sides)
+//   - "not in": case-insensitive (strings.ToLower on both sides)
 //
 // When value is not a []interface{} (should not happen in normal call paths),
 // filterSet returns nil — no metadata values match "in", and for "not in" it
@@ -258,14 +258,14 @@ func filterSet(v2docs MetaValueDocs, operator string, value interface{}) []strin
 		return ids
 	}
 
-	// "in": build case-sensitive inclusion set.
+	// "in": build case-insensitive inclusion set (parity with ES pushdown).
 	lookup := make(map[string]bool, len(list))
 	for _, item := range list {
-		lookup[toString(item)] = true
+		lookup[strings.ToLower(toString(item))] = true
 	}
 	var ids []string
 	for input, docids := range v2docs {
-		if lookup[input] {
+		if lookup[strings.ToLower(input)] {
 			ids = append(ids, docids...)
 		}
 	}

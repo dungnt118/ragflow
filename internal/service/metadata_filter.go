@@ -893,20 +893,87 @@ func ApplyMetaDataFilter(
 
 // chatMetadataDocIDs is shared by standard retrieval and the agent's corpus tools.
 func (s *ChatPipelineService) chatMetadataDocIDs(ctx context.Context, chat *entity.Chat, question string, model *modelModule.ChatModel, docIDs, kbIDs []string) []string {
-	if chat.MetaDataFilter == nil || len(*chat.MetaDataFilter) == 0 || len(kbIDs) == 0 || question == "" {
+	if chat == nil || chat.MetaDataFilter == nil || len(*chat.MetaDataFilter) == 0 || len(kbIDs) == 0 {
 		return docIDs
 	}
+	filterCfg := *chat.MetaDataFilter
+	method, _ := filterCfg["method"].(string)
+	if method != "manual" && question == "" {
+		return docIDs
+	}
+
+	if method == "manual" {
+		manualFilters, _ := filterCfg["manual"].([]interface{})
+		if len(manualFilters) == 0 {
+			return docIDs
+		}
+		logic := "and"
+		if logicVal, ok := filterCfg["logic"].(string); ok && strings.EqualFold(strings.TrimSpace(logicVal), "or") {
+			logic = "or"
+		}
+		if s.MetadataSvc != nil {
+			pushdownFilters := make([]map[string]any, 0, len(manualFilters))
+			for _, item := range manualFilters {
+				cond, ok := item.(map[string]interface{})
+				if !ok {
+					continue
+				}
+				key, _ := cond["key"].(string)
+				op, _ := cond["op"].(string)
+				key = strings.TrimSpace(key)
+				op = common.NormalizeOperator(strings.TrimSpace(op))
+				if key == "" || op == "" {
+					continue
+				}
+				val := cond["value"]
+				if op == "in" || op == "not in" {
+					if rawStr, isStr := val.(string); isStr {
+						parts := strings.Split(rawStr, ",")
+						items := make([]interface{}, 0, len(parts))
+						for _, part := range parts {
+							if trimmed := strings.TrimSpace(part); trimmed != "" {
+								items = append(items, trimmed)
+							}
+						}
+						val = items
+					}
+				}
+				pushdownFilters = append(pushdownFilters, map[string]any{
+					"key":   key,
+					"op":    op,
+					"value": val,
+				})
+			}
+			if len(pushdownFilters) > 0 {
+				if pushed, ok := s.MetadataSvc.FilterDocIDsByMetaPushdown(ctx, kbIDs, pushdownFilters, logic); ok {
+					constrained := constrainDocIDs(docIDs, pushed)
+					if len(constrained) == 0 {
+						return []string{NoMatchDocIDSentinel}
+					}
+					return constrained
+				}
+			}
+		}
+	}
+
 	var meta common.MetaData
 	var err error
 	if s.MetadataSvc != nil {
 		meta, err = s.MetadataSvc.GetFlattedMetaByKBs(ctx, kbIDs)
 	}
 	if err != nil {
-		common.Warn("loadMetaData failed; skipping meta_data_filter", zap.Error(err))
+		common.Warn("loadMetaData failed", zap.Error(err), zap.String("method", method))
+		// Manual policies must fail closed rather than exposing the full dataset.
+		if method == "manual" {
+			return []string{NoMatchDocIDSentinel}
+		}
 		return docIDs
 	}
+	if meta == nil && method == "manual" {
+		return []string{NoMatchDocIDSentinel}
+	}
 	chatRef := &ChatModelRef{TenantID: chat.TenantID, Ref: strings.TrimSpace(chat.LLMID), Model: model}
-	if filtered := ApplyMetaDataFilter(ctx, *chat.MetaDataFilter, meta, question, chatRef, docIDs, kbIDs); filtered != nil {
+	if filtered := ApplyMetaDataFilter(ctx, filterCfg, meta, question, chatRef, docIDs, kbIDs); filtered != nil {
 		common.Debug("meta_data_filter applied", zap.Int("filtered_count", len(filtered)), zap.Int("pre_filter_count", len(docIDs)))
 		return filtered
 	}

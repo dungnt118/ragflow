@@ -2537,6 +2537,7 @@ func (s *AgentService) buildRunFunc(canvasID string, versionRow *entity.UserCanv
 			MessageID: messageID,
 			SessionID: sessionID,
 		})
+		ctx2 = s.withAgentEnforcedDocScope(ctx2, root, userInput)
 		ctx2 = runtime.WithDeferredNodeRegistry(ctx2)
 		agentMessageEmit, agentMessageFinalize, agentMessageReset := makeAgentMessageDeltaEmitterWithFinalizer(emit)
 		ctx2 = runtime.WithAgentMessageEmitterControl(ctx2, agentMessageEmit, agentMessageFinalize, agentMessageReset)
@@ -3500,4 +3501,81 @@ func (s *AgentService) CancelSessionRun(ctx context.Context, sessionID string) e
 	// an idempotent no-op. Publishing a session-scoped marker here would race
 	// completed-run cleanup and could cancel a later run that reuses sessionID.
 	return nil
+}
+
+func (s *AgentService) withAgentEnforcedDocScope(ctx context.Context, root map[string]any, userInput any) context.Context {
+	extractMap := func(key string) (any, bool) {
+		if m, ok := userInput.(map[string]any); ok {
+			if v, exists := m[key]; exists && v != nil {
+				return v, true
+			}
+		}
+		if root != nil {
+			if v, exists := root[key]; exists && v != nil {
+				return v, true
+			}
+		}
+		return nil, false
+	}
+
+	var lockedScope []string
+	hasScope := false
+
+	if rawIDs, ok := extractMap("locked_doc_ids"); ok {
+		hasScope = true
+		switch v := rawIDs.(type) {
+		case []string:
+			lockedScope = append([]string(nil), v...)
+		case []any:
+			lockedScope = make([]string, 0, len(v))
+			for _, item := range v {
+				if id, isStr := item.(string); isStr && strings.TrimSpace(id) != "" {
+					lockedScope = append(lockedScope, strings.TrimSpace(id))
+				}
+			}
+		default:
+			lockedScope = []string{}
+		}
+		if lockedScope == nil {
+			lockedScope = []string{}
+		}
+	}
+
+	if rawFilter, ok := extractMap("locked_meta_data_filter"); ok {
+		if filterCfg, isMap := rawFilter.(map[string]any); isMap && len(filterCfg) > 0 {
+			kbIDs := []string{}
+			if rawKBs, hasKBs := filterCfg["dataset_ids"]; hasKBs {
+				switch list := rawKBs.(type) {
+				case []string:
+					kbIDs = list
+				case []any:
+					for _, item := range list {
+						if id, isStr := item.(string); isStr && strings.TrimSpace(id) != "" {
+							kbIDs = append(kbIDs, strings.TrimSpace(id))
+						}
+					}
+				}
+			}
+			jmap := entity.JSONMap(filterCfg)
+			tmpChat := &entity.Chat{MetaDataFilter: &jmap}
+			pipe := &ChatPipelineService{MetadataSvc: NewMetadataService()}
+			filtered := pipe.chatMetadataDocIDs(ctx, tmpChat, "", nil, nil, kbIDs)
+			if len(filtered) == 1 && filtered[0] == NoMatchDocIDSentinel {
+				filtered = []string{}
+			}
+			if filtered != nil {
+				if !hasScope {
+					lockedScope = filtered
+					hasScope = true
+				} else {
+					lockedScope = common.IntersectDocScopes(lockedScope, filtered)
+				}
+			}
+		}
+	}
+
+	if hasScope {
+		return common.WithEnforcedDocScope(ctx, lockedScope)
+	}
+	return ctx
 }

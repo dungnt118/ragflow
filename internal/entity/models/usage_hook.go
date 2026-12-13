@@ -171,29 +171,33 @@ func finalizeEmbeddingUsage(usage *common.ModelUsage, texts []string, embeds []E
 	if usage.ResponseTimeMS <= 0 && !usage.StartAt.IsZero() {
 		usage.ResponseTimeMS = time.Since(usage.StartAt).Milliseconds()
 	}
-	if usage.TotalTokens <= 0 && usage.InputTokens <= 0 {
+	rec := *usage
+	if rec.TotalTokens <= 0 && rec.InputTokens <= 0 {
 		sumEmbedTokens := 0
 		for _, e := range embeds {
 			sumEmbedTokens += e.TokenCount
 		}
 		if sumEmbedTokens > 0 {
-			usage.InputTokens = sumEmbedTokens
-			usage.TotalTokens = sumEmbedTokens
+			rec.InputTokens = sumEmbedTokens
+			rec.TotalTokens = sumEmbedTokens
 		} else {
 			est := 0
 			for _, t := range texts {
 				est += tokenizer.NumTokensFromString(t)
 			}
 			if est > 0 {
-				usage.InputTokens = est
-				usage.TotalTokens = est
-				usage.IsEstimated = true
+				// Record estimated usage on a copy so caller usage.InputTokens stays 0
+				// when the embedding provider did not report real token usage.
+				rec.InputTokens = est
+				rec.TotalTokens = est
+				rec.IsEstimated = true
 			}
 		}
-	} else if usage.TotalTokens <= 0 {
-		usage.TotalTokens = usage.InputTokens + usage.OutputTokens
+	} else if rec.TotalTokens <= 0 {
+		rec.TotalTokens = rec.InputTokens + rec.OutputTokens
 	}
-	common.RecordModelUsage(usage)
+	common.RecordModelUsage(&rec)
+	usage.Recorded = rec.Recorded
 }
 
 func finalizeRerankUsage(usage *common.ModelUsage, req RerankRequest) {

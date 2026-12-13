@@ -197,6 +197,11 @@ func (r *RetrievalTool) InvokableRun(ctx context.Context, argumentsInJSON string
 	}
 	args.MetaDataFilter = resolvedFilter
 
+	enforcedScope, strictScope := common.EnforcedDocScopeFromContext(ctx)
+	if strictScope && len(enforcedScope) == 0 {
+		return stubJSONWithErr(retrievalResult{FormalizedContent: args.EmptyResponse})
+	}
+
 	// Dispatch to the registered RetrievalService. When the
 	// default stub is in place, the call surfaces
 	// ErrRetrievalServiceMissing; once a real impl is installed
@@ -220,6 +225,7 @@ func (r *RetrievalTool) InvokableRun(ctx context.Context, argumentsInJSON string
 		CrossLanguages:           append([]string(nil), args.CrossLanguages...),
 		Highlight:                highlightEnabled(args.Highlight),
 		MetaDataFilter:           maps.Clone(args.MetaDataFilter),
+		DocScope:                 enforcedScope,
 		RetrievalFrom:            args.RetrievalFrom,
 		UserID:                   args.UserID,
 		TenantID:                 canvasTenantID(ctx),

@@ -50,8 +50,18 @@ const (
 	DatasetStateIdle      = entity.DatasetStateIdle
 	DatasetStatePending   = entity.DatasetStatePending
 	DatasetStateRunning   = entity.DatasetStateRunning
+	DatasetStatePaused    = entity.DatasetStatePaused
 	DatasetStateCompleted = entity.DatasetStateCompleted
 )
+
+// Pauser is an optional scheduler capability that pauses dataset compilation on
+// terminal configuration/quota errors (401/402/403) or explicit operator request,
+// preventing endless lease-reclaim retry loops until the dataset is resumed.
+type Pauser interface {
+	PauseOnTerminalError(ctx context.Context, datasetID, token, errMsg string) error
+	PauseDataset(ctx context.Context, datasetID, reason string) error
+	ResumeDataset(ctx context.Context, datasetID string) error
+}
 
 // BacklogEntry is one scheduling unit appended to a KB's backlog (Option E
 // §11.4). It carries the doc id plus the original event kind so the consumer
@@ -253,6 +263,7 @@ func (s *mysqlScheduler) publishEntry(ctx context.Context, tenantID, datasetID s
 	if s.db == nil {
 		return nil
 	}
+	var isPaused bool
 	// KnowledgeCompileDataset.dataset_id is the PRIMARY KEY, so the SELECT ... FOR
 	// UPDATE below also takes an InnoDB gap lock for a not-yet-existing dataset;
 	// concurrent publishers for the same dataset serialize on that lock and the
@@ -280,10 +291,11 @@ func (s *mysqlScheduler) publishEntry(ctx context.Context, tenantID, datasetID s
 			[]entity.KnowledgeCompileEntry{{DocID: entry.DocID, EventType: entry.EventType, Variants: entry.Variants, TaskTypes: entry.TaskTypes}}); err != nil {
 			return err
 		}
-		// Surface a pending state unless a worker is already running (a live lease
-		// means the consumer is mid-merge on this KB; a pending transition would
-		// wrongly hide that). completed -> pending when new work arrives.
-		if row.State != DatasetStateRunning {
+		// Keep paused datasets paused so newly published documents queue without
+		// restarting a terminal-error loop; resume is required to drain them.
+		if row.State == DatasetStatePaused {
+			isPaused = true
+		} else if row.State != DatasetStateRunning {
 			row.State = DatasetStatePending
 		}
 		return tx.Save(&row).Error
@@ -295,7 +307,11 @@ func (s *mysqlScheduler) publishEntry(ctx context.Context, tenantID, datasetID s
 		zap.String("dataset_id", datasetID),
 		zap.String("tenant_id", tenantID),
 		zap.String("doc_id", entry.DocID),
-		zap.String("event_type", entry.EventType))
+		zap.String("event_type", entry.EventType),
+		zap.Bool("paused", isPaused))
+	if isPaused {
+		return nil
+	}
 	return s.notify(ctx, datasetID)
 }
 
@@ -343,6 +359,9 @@ func (s *mysqlScheduler) claimRow(ctx context.Context, tx *gorm.DB, datasetID st
 			return ClaimResult{}, false, nil // nothing to claim
 		}
 		return ClaimResult{}, false, err
+	}
+	if row.State == DatasetStatePaused {
+		return ClaimResult{}, false, nil
 	}
 	now := time.Now()
 	liveLease := row.ClaimOwner != "" && row.ClaimExpiresAt != nil && row.ClaimExpiresAt.After(now)
@@ -621,6 +640,120 @@ func (s *mysqlScheduler) TouchClaim(ctx context.Context, datasetID, token string
 	return res.RowsAffected > 0, nil
 }
 
+// PauseOnTerminalError atomically pauses compilation for the active claim when a
+// batch fails with a terminal error (401/402/403), requeuing inflight work and
+// clearing the lease so reclaimOne cannot loop over it.
+func (s *mysqlScheduler) PauseOnTerminalError(ctx context.Context, datasetID, token, errMsg string) error {
+	if s.db == nil {
+		return nil
+	}
+	msg := errMsg
+	if len(msg) > 4000 {
+		msg = msg[:4000]
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row entity.KnowledgeCompileDataset
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("dataset_id = ?", datasetID).First(&row).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		if token != "" && row.ClaimToken != token {
+			return nil
+		}
+		if _, err := requeueInflight(tx, datasetID); err != nil {
+			return err
+		}
+		row.ClaimOwner = ""
+		row.ClaimToken = ""
+		row.ClaimExpiresAt = nil
+		row.State = DatasetStatePaused
+		if msg != "" {
+			row.ErrorMsg = msg
+		}
+		return tx.Save(&row).Error
+	})
+}
+
+// PauseDataset pauses compilation for datasetID manually, requeuing any live
+// inflight batch and clearing the claim lease.
+func (s *mysqlScheduler) PauseDataset(ctx context.Context, datasetID, reason string) error {
+	if s.db == nil {
+		return nil
+	}
+	msg := reason
+	if len(msg) > 4000 {
+		msg = msg[:4000]
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row entity.KnowledgeCompileDataset
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("dataset_id = ?", datasetID).First(&row).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		if _, err := requeueInflight(tx, datasetID); err != nil {
+			return err
+		}
+		row.ClaimOwner = ""
+		row.ClaimToken = ""
+		row.ClaimExpiresAt = nil
+		row.State = DatasetStatePaused
+		if msg != "" {
+			row.ErrorMsg = msg
+		}
+		return tx.Save(&row).Error
+	})
+}
+
+// ResumeDataset moves a paused dataset back to pending (when backlog is non-empty)
+// or idle, clears error_msg, and wakes workers if pending.
+func (s *mysqlScheduler) ResumeDataset(ctx context.Context, datasetID string) error {
+	if s.db == nil {
+		return nil
+	}
+	var notifyPending bool
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row entity.KnowledgeCompileDataset
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("dataset_id = ?", datasetID).First(&row).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return err
+		}
+		if row.State != DatasetStatePaused {
+			return nil
+		}
+		var backlogCount int64
+		if err := tx.Model(&entity.KnowledgeCompileBacklog{}).Where("dataset_id = ?", datasetID).Count(&backlogCount).Error; err != nil {
+			return err
+		}
+		if backlogCount > 0 {
+			row.State = DatasetStatePending
+			notifyPending = true
+		} else {
+			row.State = DatasetStateIdle
+		}
+		row.ErrorMsg = ""
+		row.ClaimOwner = ""
+		row.ClaimToken = ""
+		row.ClaimExpiresAt = nil
+		return tx.Save(&row).Error
+	})
+	if err != nil {
+		return err
+	}
+	if notifyPending {
+		_ = s.notify(ctx, datasetID)
+	}
+	return nil
+}
+
 // TryClaim finds a dataset with ready backlog and no live lease, or reclaims an
 // expired lease, claims it atomically within a single transaction, and returns
 // the closed batch. ok is false when there is nothing to claim or reclaim.
@@ -677,7 +810,7 @@ func (s *mysqlScheduler) findClaimableID(ctx context.Context, tx *gorm.DB, now t
 	backlog := tx.Model(&entity.KnowledgeCompileBacklog{}).Select("1").
 		Where("dataset_id = knowledge_compile_docs.dataset_id")
 	err := tx.Model(&entity.KnowledgeCompileDataset{}).
-		Where("(claim_expires_at IS NULL OR claim_expires_at <= ?) AND EXISTS (?)", now, backlog).
+		Where("state <> ? AND (claim_expires_at IS NULL OR claim_expires_at <= ?) AND EXISTS (?)", DatasetStatePaused, now, backlog).
 		Order("priority DESC, updated_at ASC").
 		Limit(1).
 		Pluck("dataset_id", &id).Error
@@ -693,7 +826,7 @@ func (s *mysqlScheduler) reclaimOne(ctx context.Context, tx *gorm.DB, now time.T
 	inflight := tx.Model(&entity.KnowledgeCompileInflight{}).Select("1").
 		Where("dataset_id = knowledge_compile_docs.dataset_id")
 	if err := tx.Model(&entity.KnowledgeCompileDataset{}).
-		Where("claim_expires_at IS NOT NULL AND claim_expires_at <= ? AND EXISTS (?)", now, inflight).
+		Where("state <> ? AND claim_expires_at IS NOT NULL AND claim_expires_at <= ? AND EXISTS (?)", DatasetStatePaused, now, inflight).
 		Find(&rows).Error; err != nil {
 		return "", false, err
 	}
@@ -705,6 +838,9 @@ func (s *mysqlScheduler) reclaimOne(ctx context.Context, tx *gorm.DB, now time.T
 				continue
 			}
 			return "", false, err
+		}
+		if cur.State == DatasetStatePaused {
+			continue
 		}
 		if cur.ClaimExpiresAt != nil && cur.ClaimExpiresAt.After(now) {
 			continue
@@ -852,7 +988,10 @@ func (f *FakeScheduler) publishEntry(tenantID, datasetID string, entry BacklogEn
 		r.tenant = tenantID
 	}
 	r.backlog = append(r.backlog, entry)
-	// Mirror the MySQL scheduler: surface pending unless a worker is running.
+	// Mirror the MySQL scheduler: keep paused datasets paused; otherwise pending unless running.
+	if r.state == DatasetStatePaused {
+		return nil
+	}
 	if r.state != DatasetStateRunning {
 		r.state = DatasetStatePending
 	}
@@ -867,7 +1006,7 @@ func (f *FakeScheduler) Claim(_ context.Context, datasetID string) (ClaimResult,
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	r, ok := f.rows[datasetID]
-	if !ok {
+	if !ok || r.state == DatasetStatePaused {
 		return ClaimResult{}, false, nil
 	}
 	now := time.Now()
@@ -959,6 +1098,94 @@ func (f *FakeScheduler) UpdateProgress(_ context.Context, datasetID, token strin
 	return nil
 }
 
+func (f *FakeScheduler) PauseOnTerminalError(_ context.Context, datasetID, token, errMsg string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.rows[datasetID]
+	if !ok {
+		return nil
+	}
+	if token != "" && r.token != token {
+		return nil
+	}
+	r.backlog = append(r.backlog, r.inflight...)
+	r.inflight = nil
+	r.owner, r.token, r.expires = "", "", nil
+	r.state = DatasetStatePaused
+	if errMsg != "" {
+		r.errorMsg = errMsg
+	}
+	return nil
+}
+
+func (f *FakeScheduler) PauseDataset(_ context.Context, datasetID, reason string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.rows[datasetID]
+	if !ok {
+		return nil
+	}
+	r.backlog = append(r.backlog, r.inflight...)
+	r.inflight = nil
+	r.owner, r.token, r.expires = "", "", nil
+	r.state = DatasetStatePaused
+	if reason != "" {
+		r.errorMsg = reason
+	}
+	return nil
+}
+
+func (f *FakeScheduler) ResumeDataset(_ context.Context, datasetID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	r, ok := f.rows[datasetID]
+	if !ok || r.state != DatasetStatePaused {
+		return nil
+	}
+	r.errorMsg = ""
+	r.owner, r.token, r.expires = "", "", nil
+	if len(r.backlog) > 0 {
+		r.state = DatasetStatePending
+		select {
+		case f.notifyCh <- datasetID:
+		default:
+		}
+	} else {
+		r.state = DatasetStateIdle
+	}
+	return nil
+}
+
+// State reports the FakeScheduler's current dataset state for tests.
+func (f *FakeScheduler) State(datasetID string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r, ok := f.rows[datasetID]; ok {
+		return r.state
+	}
+	return DatasetStateIdle
+}
+
+// ErrorMsg reports the FakeScheduler's current diagnostic error for tests.
+func (f *FakeScheduler) ErrorMsg(datasetID string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r, ok := f.rows[datasetID]; ok {
+		return r.errorMsg
+	}
+	return ""
+}
+
+// BacklogLen reports the queued backlog count for tests.
+func (f *FakeScheduler) BacklogLen(datasetID string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r, ok := f.rows[datasetID]; ok {
+		return len(r.backlog)
+	}
+	return 0
+}
+
 // WithDatasetLock executes fn under the per-row write mutex, mirroring the MySQL
 // scheduler's row-lock semantics: a rebuild and a writer's destructive side
 // effect on the same dataset are mutually exclusive. claimToken is read under
@@ -1007,6 +1234,9 @@ func (f *FakeScheduler) CancelInflight(_ context.Context, datasetID, _ string) e
 // be held by the caller.
 func (f *FakeScheduler) fakeReclaimExpired(now time.Time) string {
 	for id, r := range f.rows {
+		if r.state == DatasetStatePaused {
+			continue
+		}
 		if r.owner != "" && r.expires != nil && r.expires.After(now) {
 			continue
 		}
@@ -1029,6 +1259,9 @@ func (f *FakeScheduler) TryClaim(ctx context.Context) (ClaimResult, bool, error)
 	now := time.Now()
 	var readyID, expiredID string
 	for id, r := range f.rows {
+		if r.state == DatasetStatePaused {
+			continue
+		}
 		if len(r.backlog) > 0 && (r.owner == "" || r.expires == nil || !r.expires.After(now)) {
 			readyID = id
 			break

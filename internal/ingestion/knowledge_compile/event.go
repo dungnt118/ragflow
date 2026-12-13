@@ -149,3 +149,21 @@ func PublishDisabled(ctx context.Context, tenantID, datasetID, docID string, var
 	}
 	return defaultPublisher.Publish(ctx, tenantID, datasetID, docID, string(EventTypeDisabled), variants, taskTypes)
 }
+
+// PauseDataset pauses compilation for datasetID (manual operator pause or
+// recovery control), moving inflight items back to backlog and clearing the claim.
+func PauseDataset(ctx context.Context, datasetID, reason string) error {
+	if pauser, ok := defaultClaimer.(Pauser); ok {
+		return pauser.PauseDataset(ctx, datasetID, reason)
+	}
+	return nil
+}
+
+// ResumeDataset resumes a paused dataset back to pending (when backlog is non-empty)
+// or idle, clears error_msg, and triggers worker notification.
+func ResumeDataset(ctx context.Context, datasetID string) error {
+	if pauser, ok := defaultClaimer.(Pauser); ok {
+		return pauser.ResumeDataset(ctx, datasetID)
+	}
+	return nil
+}

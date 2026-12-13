@@ -549,12 +549,14 @@ func TestFilterSet_In_NoMatch(t *testing.T) {
 	}
 }
 
-func TestFilterSet_In_CaseSensitive(t *testing.T) {
-	v2docs := MetaValueDocs{"ABC": {"doc1"}, "abc": {"doc2"}}
+func TestFilterSet_In_CaseInsensitive(t *testing.T) {
+	v2docs := MetaValueDocs{"ABC": {"doc1"}, "abc": {"doc2"}, "XYZ": {"doc3"}}
 	value := []interface{}{"abc"}
 	result := filterSet(v2docs, "in", value)
-	if len(result) != 1 || result[0] != "doc2" {
-		t.Errorf("expected only [doc2] (case-sensitive), got %v", result)
+	sort.Strings(result)
+	want := []string{"doc1", "doc2"}
+	if !reflect.DeepEqual(result, want) {
+		t.Errorf("expected %v (case-insensitive), got %v", want, result)
 	}
 }
 
@@ -659,16 +661,18 @@ func TestMetaFilter_NotIn_CaseInsensitive(t *testing.T) {
 	}
 }
 
-func TestMetaFilter_In_CaseSensitive(t *testing.T) {
+func TestMetaFilter_In_CaseInsensitive(t *testing.T) {
 	metas := MetaData{
-		"code": {"ABC": {"doc1"}, "abc": {"doc2"}},
+		"code": {"ABC": {"doc1"}, "abc": {"doc2"}, "XYZ": {"doc3"}},
 	}
 	input := &MetaFilterInput{
 		Conditions: []MetaCondition{{Operator: "in", Key: "code", Value: []interface{}{"abc"}}},
 	}
 	result := MetaFilter(metas, input)
-	if len(result) != 1 || result[0] != "doc2" {
-		t.Errorf("expected only [doc2] (case-sensitive), got %v", result)
+	sort.Strings(result)
+	want := []string{"doc1", "doc2"}
+	if !reflect.DeepEqual(result, want) {
+		t.Errorf("expected %v (case-insensitive), got %v", want, result)
 	}
 }
 

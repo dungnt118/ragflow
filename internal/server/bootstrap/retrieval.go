@@ -86,4 +86,13 @@ func InitializeRetrievalServices(metadataService *service.MetadataService, memor
 	// server starts serving.
 	runtime.SetRetrievalService(retrievalbridge.NewRuntimeAdapter(retrievalAdapter))
 	common.Info("agent: runtime retrieval service wired")
+
+	agentic_rag.SetMetadataService(metadataService)
+	agenttool.SetMetadataSearchRunner(func(ctx context.Context, tenantID string, datasetIDs []string, argsJSON string) (string, error) {
+		return agentic_rag.NewMetadataSearchTool(tenantID, datasetIDs).InvokableRun(ctx, argsJSON)
+	})
+	agenttool.SetStructureNavRunner(func(ctx context.Context, tenantID string, datasetIDs []string, argsJSON string) (string, error) {
+		return agentic_rag.NewNavigateStructureTool(tenantID, datasetIDs).InvokableRun(ctx, argsJSON)
+	})
+	common.Info("agent: canvas metadata and structure navigation tools wired")
 }

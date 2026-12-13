@@ -24,6 +24,7 @@ const (
 	DatasetStateIdle      = "idle"      // no scheduling row / nothing to do
 	DatasetStatePending   = "pending"   // backlog non-empty, awaiting claim
 	DatasetStateRunning   = "running"   // a worker holds the lease and is merging
+	DatasetStatePaused    = "paused"    // paused (manual or terminal error), excluded from claim/reclaim until resumed
 	DatasetStateCompleted = "completed" // backlog drained to empty
 )
 
@@ -41,7 +42,7 @@ type KnowledgeCompileDataset struct {
 	ClaimExpiresAt *time.Time `gorm:"column:claim_expires_at;default:null" json:"claim_expires_at"`
 	Priority       int        `gorm:"column:priority;not null;default:0" json:"priority"`
 	// State is the dataset-level compile lifecycle state surfaced to the API:
-	// idle | pending | running | completed. It is written by the scheduler and
+	// idle | pending | running | paused | completed. It is written by the scheduler and
 	// consumer; the API never derives it from the backlog alone. Default is a
 	// scalar string literal on a varchar column, which MySQL allows (Error 1101
 	// only affects TEXT/BLOB, not varchar).

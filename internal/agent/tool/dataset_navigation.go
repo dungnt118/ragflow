@@ -153,6 +153,19 @@ func (d *DatasetNavigationByTree) InvokableRun(ctx context.Context, argumentsInJ
 	// rather than only at the Search call, because the cluster-walk fallback's
 	// ListClusters/ListChildren take no scope argument.
 	docScope := compactStrings(args.DocScope)
+	if enforcedScope, strictScope := common.EnforcedDocScopeFromContext(ctx); strictScope {
+		if len(enforcedScope) == 0 {
+			return datasetNavigationJSON(datasetNavigationResult{NotFound: true}), nil
+		}
+		if len(docScope) == 0 {
+			docScope = enforcedScope
+		} else {
+			docScope = common.IntersectDocScopes(docScope, enforcedScope)
+			if len(docScope) == 0 {
+				return datasetNavigationJSON(datasetNavigationResult{NotFound: true}), nil
+			}
+		}
+	}
 	scopeSet := make(map[string]struct{}, len(docScope))
 	for _, id := range docScope {
 		scopeSet[id] = struct{}{}

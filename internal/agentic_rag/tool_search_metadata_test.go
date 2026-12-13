@@ -27,18 +27,22 @@ import (
 // fakeMetadataService is a metadataResolver implementation with no external
 // dependencies, driving the search_metadata tool through every branch.
 type fakeMetadataService struct {
-	fields     []common.MetadataFieldDef
-	metas      common.MetaData
-	pushdown   []string
-	pushdownOK bool
-	docMeta    map[string]map[string]any
+	fields           []common.MetadataFieldDef
+	metas            common.MetaData
+	pushdown         []string
+	pushdownOK       bool
+	docMeta          map[string]map[string]any
+	capturedFilters  []map[string]any
+	flattedMetaCalls int
 }
 
-func (f *fakeMetadataService) FilterDocIDsByMetaPushdown(_ context.Context, _ []string, _ []map[string]any, _ string) ([]string, bool) {
+func (f *fakeMetadataService) FilterDocIDsByMetaPushdown(_ context.Context, _ []string, filters []map[string]any, _ string) ([]string, bool) {
+	f.capturedFilters = filters
 	return f.pushdown, f.pushdownOK
 }
 
 func (f *fakeMetadataService) GetFlattedMetaByKBs(_ context.Context, _ []string) (common.MetaData, error) {
+	f.flattedMetaCalls++
 	return f.metas, nil
 }
 
@@ -156,5 +160,66 @@ func TestMetadataSearchTool_ContextDocs(t *testing.T) {
 	}
 	if got, ok := r.Documents[0].Metadata["author"]; !ok || got != "Zhang San" {
 		t.Fatalf("want author=Zhang San in metadata, got %+v", r.Documents[0].Metadata)
+	}
+}
+
+func TestMetadataSearchTool_NormalizesOperatorsAndSkipsFullScanWhenDeclared(t *testing.T) {
+	svc := &fakeMetadataService{
+		fields: []common.MetadataFieldDef{
+			{Key: "effective_date", Type: "date"},
+			{Key: "status", Type: "string"},
+		},
+		pushdown:   []string{"doc_active"},
+		pushdownOK: true,
+	}
+	r := runMetadataSearch(t, svc, `{"filters":[{"key":"effective_date","op":">=","value":"2025-01-01"},{"key":"status","op":"!=","value":"superseded"}]}`)
+	if len(r.DocIDs) != 1 || r.DocIDs[0] != "doc_active" {
+		t.Fatalf("want [doc_active], got %v", r.DocIDs)
+	}
+	if svc.flattedMetaCalls != 0 {
+		t.Fatalf("expected 0 GetFlattedMetaByKBs calls when DeclaredMetadataFields is non-empty, got %d", svc.flattedMetaCalls)
+	}
+	if len(svc.capturedFilters) != 2 || svc.capturedFilters[0]["op"] != "≥" || svc.capturedFilters[1]["op"] != "≠" {
+		t.Fatalf("expected normalized unicode ops ≥/≠ before pushdown, got %+v", svc.capturedFilters)
+	}
+}
+
+func TestMetadataSearchTool_StrictScopeSuppressesUnfilteredFallback(t *testing.T) {
+	svc := &fakeMetadataService{
+		fields:     []common.MetadataFieldDef{{Key: "project_code", Type: "string"}},
+		pushdown:   []string{},
+		pushdownOK: true,
+	}
+	SetMetadataService(svc)
+	defer SetMetadataService(nil)
+
+	ctx := common.WithEnforcedDocScope(context.Background(), []string{"doc_a"})
+	out, err := NewMetadataSearchTool("t", []string{"kb1"}).InvokableRun(ctx, `{"filters":[{"key":"project_code","op":"=","value":"DU_AN_B"}]}`)
+	if err != nil {
+		t.Fatalf("InvokableRun returned error: %v", err)
+	}
+	var r msResult
+	if e := json.Unmarshal([]byte(out), &r); e != nil {
+		t.Fatalf("unmarshal: %v", e)
+	}
+	if len(r.DocIDs) != 0 {
+		t.Fatalf("expected empty doc_ids, got %v", r.DocIDs)
+	}
+	if strings.Contains(r.Note, "unfiltered") || strings.Contains(r.Note, "search_chunks") {
+		t.Fatalf("strict scope must suppress unfiltered fallback hint, got %q", r.Note)
+	}
+
+	// Empty enforced scope must short-circuit with zero pushdown/scan calls.
+	emptyCtx := common.WithEnforcedDocScope(context.Background(), []string{})
+	svc.capturedFilters = nil
+	outEmpty, err := NewMetadataSearchTool("t", []string{"kb1"}).InvokableRun(emptyCtx, `{"filters":[{"key":"project_code","op":"=","value":"DU_AN_A"}]}`)
+	if err != nil {
+		t.Fatalf("InvokableRun empty scope error: %v", err)
+	}
+	if svc.capturedFilters != nil {
+		t.Fatal("expected pushdown not called on empty enforced scope")
+	}
+	if strings.Contains(outEmpty, "search_chunks") {
+		t.Fatalf("empty enforced scope must not suggest search_chunks, got %q", outEmpty)
 	}
 }

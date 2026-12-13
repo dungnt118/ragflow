@@ -891,6 +891,10 @@ type kcChatInvoker struct {
 }
 
 func (c *kcChatInvoker) Chat(ctx context.Context, req kc.ChatRequest) (*kc.ChatResponse, error) {
+	ctx = appcommon.WithModelUsageMeta(ctx, appcommon.ModelUsageMeta{
+		TenantID: c.tenantID,
+		AppType:  "ingestion",
+	})
 	llmID := c.llmID
 	if req.LLMID != "" {
 		llmID = req.LLMID
@@ -1040,6 +1044,10 @@ func (e *kcEmbedder) Encode(ctx context.Context, texts []string) ([][]float32, e
 	if len(texts) == 0 {
 		return nil, nil
 	}
+	ctx = appcommon.WithModelUsageMeta(ctx, appcommon.ModelUsageMeta{
+		TenantID: e.tenantID,
+		AppType:  "ingestion",
+	})
 	// Group failover: a gp- reference whose member fails any batch flips
 	// inactive and the whole Encode replays once on the next member. A
 	// rejected payload fails identically on any member and must not flip

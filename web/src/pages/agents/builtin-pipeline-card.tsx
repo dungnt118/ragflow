@@ -11,7 +11,7 @@ import { useSidebarCollapse } from '@/layouts/components/app-sidebar/use-sidebar
 import { CopyPlus } from 'lucide-react';
 import { useCallback, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { resolveBuiltinPipelineText } from './builtin-pipeline-list';
+import { resolveBuiltinPipelineText } from './builtin-pipeline-text';
 import { useCopyBuiltinPipeline } from '@/components/agent-creation/hooks/use-copy-builtin-pipeline';
 
 // BuiltinPipelineCard renders a read-only built-in ingestion pipeline in the
@@ -36,12 +36,12 @@ export function BuiltinPipelineCard({
   const resolvedTitle = resolveBuiltinPipelineText(
     data.titles,
     data.title,
-    i18n.language,
+    i18n?.language,
   );
   const resolvedDescription = resolveBuiltinPipelineText(
     data.descriptions,
     data.description,
-    i18n.language,
+    i18n?.language,
   );
 
   const handleCopyClick = (e: MouseEvent) => {

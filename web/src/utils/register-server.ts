@@ -15,10 +15,10 @@
  */
 
 /* oxlint-disable guard-for-in */
-import { AxiosRequestConfig, AxiosResponse, ResponseType } from 'axios';
+import { AxiosRequestConfig, AxiosResponse } from 'axios';
 import { isObject } from 'lodash';
 import omit from 'lodash/omit';
-import { RequestMethod } from 'umi-request';
+import { RequestMethod, RequestOptionsWithoutResponse } from 'umi-request';
 import request from './next-request';
 
 type Service<T extends string> = Record<
@@ -29,7 +29,14 @@ type Service<T extends string> = Record<
 const Methods = ['post', 'delete', 'put', 'patch'];
 
 const registerServer = <T extends string>(
-  opt: Record<T, { url: string; method: string; responseType?: ResponseType }>,
+  opt: Record<
+    T,
+    {
+      url: string;
+      method: string;
+      responseType?: RequestOptionsWithoutResponse['responseType'];
+    }
+  >,
   request: RequestMethod,
 ) => {
   const server: Service<T> = {} as Service<T>;

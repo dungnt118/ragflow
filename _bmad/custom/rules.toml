@@ -1,0 +1,46 @@
+# Team cross-skill rules for RagFlowMaster (committed)
+# Tham chiếu: AGENTS.md
+
+[[rules]]
+id = "ragflow-workflow-governance"
+match = [
+  "bmad-advanced-elicitation",
+  "bmad-brainstorming",
+  "bmad-build*",
+  "bmad-code-review",
+  "bmad-deep-recon",
+  "bmad-facilitate",
+  "bmad-forge-idea",
+  "bmad-ingest",
+  "bmad-party-mode",
+  "bmad-project-context",
+  "bmad-qa-generate-e2e-tests",
+  "bmad-retrospective",
+  "bmad-review",
+  "bmad-tea-*",
+  "bmad-walkthrough",
+]
+surface = "workflow"
+
+[rules.workflow]
+persistent_facts = [
+  "file:{project-root}/AGENTS.md",
+  "Luôn giao tiếp, viết kế hoạch, đặc tả, ticket và báo cáo bằng tiếng Việt.",
+  "Backend chạy thuần Go single-process (cmd/ragflow_server.go); kiểm thử Go chạy qua `bash build.sh --test ./...` trong môi trường CGO Linux, Frontend chạy trong `web/` (`npm run lint`, `npm run build`).",
+  "Bảo toàn toàn vẹn 9 cụm tính năng custom trên nền v1.1.0-custom (Dynamic MCP Auth, FinOps Token Cost & Forecasting Dashboard, Chat Channels Telegram/Discord, Session Feedback Audit & Batch Delete, AI Agent Generator, Data Source Connectors, Bulk File Management, Docker/Portainer pipeline, vi.ts).",
+  "Mọi thay đổi mã nguồn trước khi bàn giao hoặc cập nhật Portainer Production (Stack #110) bắt buộc kiểm chứng trên Docker Desktop cục bộ (`http://localhost:3060`) và sao lưu DB trước `--migrate`.",
+]
+
+[[rules]]
+id = "ragflow-agent-governance"
+match = ["bmad-agent-*", "bmad-tea", "bmad-toolsmith"]
+surface = "agent"
+
+[rules.agent]
+persistent_facts = [
+  "file:{project-root}/AGENTS.md",
+  "Luôn phản hồi và lập tài liệu bằng tiếng Việt.",
+]
+principles = [
+  "Mọi đặc tả dữ liệu & kiến trúc kho tri thức ngành QLTN phải bám sát mã nguồn thực tế của `v1.1.0-custom` và số liệu thực nghiệm trên Production, tách bạch rạch ròi tính năng OSS thật với EE stub (`//go:build !ee`).",
+]

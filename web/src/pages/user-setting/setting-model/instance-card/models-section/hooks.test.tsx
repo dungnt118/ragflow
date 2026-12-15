@@ -695,6 +695,7 @@ describe('model edit tool-calling default', () => {
         name: 'model',
         model_types: ['chat'],
         max_tokens: 0,
+        features: null,
       });
     });
     expect(result.current.editDefaultValues?.features).toEqual(['is_tools']);
@@ -707,6 +708,7 @@ describe('model edit tool-calling default', () => {
         name: 'model',
         model_types: ['chat'],
         max_tokens: 0,
+        features: null,
         extra: { is_tools: false },
       });
     });
@@ -720,6 +722,7 @@ describe('model edit tool-calling default', () => {
         name: 'model',
         model_types: ['chat'],
         max_tokens: 0,
+        features: null,
       });
     });
     expect(result.current.editDefaultValues?.features).toEqual([]);

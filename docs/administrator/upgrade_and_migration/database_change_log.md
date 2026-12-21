@@ -29,8 +29,9 @@ individual services against an uninitialized or older database.
 The runner records completed changes in `database_version`, using the
 highest ID as the database version. ID 0 records completion of the historical
 upgrade below. Application startup requires the same version as the binary.
-The baseline uses the historical `system_settings` marker. Migration `000001` deletes the `mysql_migration.database.version` setting after the baseline completes. Other system settings are preserved.
-Migration `000002` adds `failover_from_model_id` (`varchar(64) NOT NULL DEFAULT ''`) to `llm_usage_log` for FinOps attribution of OSS model failover calls.
+The baseline uses the historical `system_settings` marker. Migration `000001`
+deletes the `mysql_migration.database.version` setting after the baseline
+completes. Other system settings are preserved.
 
 ### Historical baseline execution order
 

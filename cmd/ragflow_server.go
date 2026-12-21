@@ -39,6 +39,7 @@ import (
 	"ragflow/internal/engine"
 	"ragflow/internal/engine/kvrocks"
 	"ragflow/internal/entity/models"
+	extschema "ragflow/internal/ext/schema"
 	"ragflow/internal/ingestion/ingestor"
 	_ "ragflow/internal/ingestion/wire"
 	"ragflow/internal/migration"
@@ -370,6 +371,9 @@ func runServer(ctx context.Context, _ context.CancelFunc, arguments *bootstrap.S
 			return err
 		}
 		common.Info("Database migrations completed")
+	}
+	if err = extschema.EnsureCustomSchema(ctx, dao.DB); err != nil {
+		return fmt.Errorf("ensure custom schema: %w", err)
 	}
 	if serverType == common.ServerTypeMigrate {
 		return nil

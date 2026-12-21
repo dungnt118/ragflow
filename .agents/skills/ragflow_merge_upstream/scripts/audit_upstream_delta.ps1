@@ -86,10 +86,15 @@ try {
     }
     $migCollisions = @()
     $rfx02Violations = @()
+    $cherryPickedMigrations = @()
     foreach ($f in $forkMigFiles) {
-        $rfx02Violations += $f
         if ($f -match 'v(\d{6})_') {
             $id = $Matches[1]
+            if ($upMigById.ContainsKey($id) -and $upMigById[$id] -eq $f) {
+                $cherryPickedMigrations += $f
+                continue
+            }
+            $rfx02Violations += $f
             if ($upMigById.ContainsKey($id)) {
                 $migCollisions += [PSCustomObject]@{
                     VersionID    = $id

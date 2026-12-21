@@ -1,6 +1,12 @@
 # Upstream-First Supersession Decision Matrix & Known Hotspots
 
-Last audited: **2026-12-21** (`merge/upstream-1-1-custom @ e889e4794` vs `v1.1.0 @ 43ee1ef65` and `upstream/main @ 90e964ccd`).
+Last audited: **2026-12-21** (`patch/upstream-wave-20261221` vs `v1.1.0 @ 43ee1ef65` and `upstream/main @ 90e964ccd`).
+
+## Wave 5 Landed Updates (`patch/upstream-wave-20261221`, 2026-12-21)
+
+- **RFX-02 Migration Slot Isolation (`12245315d`):** Retired `internal/migration/v000002_add_llm_usage_failover_column.go` + test into idempotent `internal/ext/schema/ensure.go` (wired right after `migration.Migrate` in `cmd/ragflow_server.go`), including legacy fork `database_version = 2` repair/backfill for `sync_logs`.
+- **Dead Code Retired (`12245315d`):** Removed orphaned `web/src/layouts/components/mobile-bottom-nav.tsx`.
+- **Upstream Wave 5 P0/P1 Cherry-Picks (24 PRs):** `#23270` (`v000002_sync_log_identity.go`), `#23352` (BIFF8 XLS + retired duplicate spacer-row skip in `table.go`), `#23369` (dataset role write), `#23378` (decision model `user_id`), `#23104` (citation document scope + `EnforcedDocScope` intersection), `#23374`, `#23438`, `#23436`, `#23444` (DeepDoc table extraction/merging), `#23451` (PDF preview re-render loop), `#20008` (tool-round final answer), `#20769` (SSE retry stop), `#21544` & `#21075` (retrieval), `#22061` (Ollama `tool_calls`), `#20522` (Infinity dataset delete cleanup), `#23404` (chained rowspans), `#23512` (dataset aggregate ACL), `#23698` (Nginx host port), `#23684` (MCP service access), `#23708` (ES startup readiness), `#23795` (malformed-PDF panic containment), `#23802` (remote download timeout), `#23854` (storage self-move safety).
 
 ## Four-Way Triage Rubric
 

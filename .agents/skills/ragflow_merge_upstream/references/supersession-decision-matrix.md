@@ -1,0 +1,43 @@
+# Upstream-First Supersession Decision Matrix & Known Hotspots
+
+Last audited: **2026-12-21** (`merge/upstream-1-1-custom @ e889e4794` vs `v1.1.0 @ 43ee1ef65` and `upstream/main @ 90e964ccd`).
+
+## Four-Way Triage Rubric
+
+| Verdict | Criteria | Action |
+|---|---|---|
+| **`DROP_ADOPT_UPSTREAM`** | Upstream fixed the exact same bug or shipped a broader/cleaner superset | Delete custom patch in a pre-merge Retirement Commit; adopt upstream cleanly. |
+| **`ALREADY_CHERRY_PICKED`** | Exact upstream PR was cherry-picked earlier (matched by PR `#` or `git patch-id`) | Accept upstream's latest version (including follow-up fixes); retain only explicitly documented branch-only deltas. |
+| **`SHRINK_TO_SEAM`** | Upstream covers part of the scope (e.g. offline DB rewrite), leaving a smaller unique custom surface | Delete overlapped custom code; keep only the unique delta behind an RFX-1 seam. |
+| **`ISOLATE_AS_EXTENSION`** | Unique custom capability absent in OSS upstream (verify upstream isn't EE-only behind `!ee` stubs!) | Keep 100%; isolate behind RFX-1 `internal/ext/` & `web/src/ext/` thin seams. |
+
+## Baseline Cluster Audit (`e889e4794` vs `90e964ccd`)
+
+| Custom Feature / Patch | Upstream Counterpart | Verdict | Notes & Required Delta |
+|---|---|---|---|
+| Offline `embd_id -> UUID` DB rewrite (`embd_migration.go`) | `#23700` (`v000015`), `#23778` (`v000016`), `#23801` (`v000017`), `#23739`, `#23852` | `DROP_ADOPT_UPSTREAM` (DB rewrite) + `SHRINK_TO_SEAM` (inspect/probe) | Upstream auto-normalizes 5 tables + 9 JSON columns at startup. Retire custom DB rewrite on `v1.2.0+`; keep only read-only `InspectLegacyEmbdIDs` + `detectIndexedVectorDimension` if needed. |
+| TableChunker vertical-merge spacer-row skip (`table.go`) | `#23352` (`cf5a7c0ea`) + `#23404` (`843355aac`) | `DROP_ADOPT_UPSTREAM` | Upstream `#23352` has the identical skip + BIFF8 XLS merged cells; `#23404` adds chained-rowspan split protection. |
+| Chat Session Sidebar Batch Delete (`sessions.tsx`) | `v1.1.0` `sidebar/index.tsx:339` | `DROP_ADOPT_UPSTREAM` | Already superseded; keep only mobile drawer props. |
+| `web/src/layouts/components/mobile-bottom-nav.tsx` | Unused (0 imports) | `DROP_ADOPT_UPSTREAM` (dead code) | Delete orphaned file. |
+| Cherry-picked PRs: `#23169`, `#21701`, `#23385`, `#23344`, `#23376`, `#23397` | Native upstream commits + follow-ups (`#23352`, `#23404`, `#23278`, `#23369`, `#23448`, `#23512`) | `ALREADY_CHERRY_PICKED` | Take upstream latest; preserve only: (1) `EnforcedDocScope` guard in `dataset/search.go`, (2) `RebuildDatasetIndexCard` UI, (3) `followPageLinks`/`maxPageDepth` in `sitemap.go`. |
+| ACL gaps, Decision-model `user_id`, Corrupt-PDF Panic | `#23278`, `#23369`, `#23448`, `#23512`, `#23378`, `#23513`, `#23795` | `DROP_ADOPT_UPSTREAM` (Adopt Superset) | Upstream fixes real gaps absent from our branch; prioritize adoption. |
+| Tenant `userId` compat key (`tenant.go`) | Upstream uses `user_id` | `SHRINK_TO_SEAM` / Drop | Drop once FE confirms 100% `user_id`. |
+| **OSS Model Failover & Rerank-to-RRF Degrade** | `#23358`, `#23473`, `#23596`, `#23707`, `#23827` (**EE-only `gp-` groups**, stubbed no-op in OSS!) | `ISOLATE_AS_EXTENSION` | **CRITICAL:** Do NOT retire! Upstream failover does nothing in OSS (`MarkGroupMemberInactive` returns `false, nil`). Adapt to `bindToolSession` & `RetrievalFailoverTargets`. |
+| **Dynamic Outbound MCP Auth + TLS/SSRF + Strict Widget Origin Guard** | `#23684`, `#23785` (distinct problems) | `ISOLATE_AS_EXTENSION` | Adapt SSE security guard to generic `withSSESession[T any]`. |
+| **FinOps Token Cost/Forecasting & Ingestion Attribution** | None in OSS | `ISOLATE_AS_EXTENSION` | Move `failover_from_model_id` out of `v000002` into `internal/ext/schema/ensure.go`. |
+| **Session Feedback Audit & Auto-Trigger** | `#23600` Chat Turn Queue (distinct) | `ISOLATE_AS_EXTENSION` | Adapt `UpdateMessageFeedback` to 5-param `buildSessionPayload(ctx, ...)`. |
+| **Scan PDF Empty-Page OCR Fallback, `sop_qltn`, Compile Pause/Resume, T0 Cache, 64K Budget, Live Rollback** | None in OSS (`rebuildPause` is transient; `#23418` is EE Dataset versioning) | `ISOLATE_AS_EXTENSION` | In `parser.go`, keep `maybeFallbackEmptyScanPDF` **before** upstream's `cachePDFFigures`. |
+| **AI Agent Generator, WebCrawler, File Bulk ZIP, Telegram/Discord UX, `vi.ts`, Local AI Hub `GATE-09`** | None in OSS | `ISOLATE_AS_EXTENSION` | Local AI Hub (`6 A / 0 M`) is the reference additive template. |
+
+## Known Breaking Signature & Infra Watchlist (Check Every Sync)
+
+1. **`internal/migration/`:** Verify 0 custom `v000xxx_*.go` files. If an existing DB already recorded `database_version = 2` from our legacy `v000002_add_llm_usage_failover_column.go`, run upstream `preserveSyncLogIdentity` explicitly on upgrade!
+2. **`internal/service/chat_pipeline.go`:** Watch `TurnUsage.CachedInputTokens` (`int` vs `*int`), `bindToolSession(model, kwargs) error`, `pipelineBlocks(ctx)`, and `nlp.RetrievalFailoverTargets`.
+3. **`internal/service/chat_session.go`:** Watch `buildSessionPayload(ctx, ...)` and `ChatCompletions` split into `chat_turn.go`/`chat_control.go`.
+4. **`internal/mcp/client/mcp_client.go`:** Watch generic `withSSESession[T any]` and cursor-paginated `listTools`.
+5. **`web/src/routes.tsx` & `routes-base.tsx`:** Watch `enum Routes` extracted into `routes-base.tsx`.
+6. **Infra / Build / Deps:**
+   - `go.mod`: watch `gorm.io/gorm` jumps (`v1.25.7 -> v1.31.2`) and `infinity-go-sdk`.
+   - `Dockerfile`: watch `ARG NEED_MIRROR=1` default (override `NEED_MIRROR=0` for Vietnam/global builds) and removal of `./build.sh --cpp` in favor of prebuilt Infinity dev packages.
+   - `docker/.env` & `docker/docker-compose-base.yml`: watch Elasticsearch (`8.11.3 -> 8.19.4`) and Infinity (`v0.7.5 -> v0.7.6-dev4`) bumps.
+   - `AGENTS.md` & `api/`/`rag/`/`deepdoc/`: track upstream Python removal milestones.

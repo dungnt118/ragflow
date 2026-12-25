@@ -1008,9 +1008,22 @@ func (s *MemoryService) DeleteMemory(ctx context.Context, memoryID string) error
 		return err
 	}
 
-	// TODO: Delete associated message index - Implementation pending MessageService
-	if s.docEngine != nil && (engine.IsOceanBaseFamily(s.docEngine.GetType()) || engine.IsVastbase(s.docEngine.GetType()) || engine.Type(s.docEngine) == engine.EngineOpenGauss) {
-		if err := s.docEngine.DropChunkStore(ctx, MemoryIndexName(memory.TenantID), memoryID); err != nil {
+	// Remove the memory's rows before the record, so a failed delete leaves the
+	// memory visible instead of orphaning rows nobody can reach. Infinity,
+	// OceanBase-family, Vastbase and openGauss stores keep one table per memory,
+	// which DropChunkStore removes whole; the others share one tenant-wide index,
+	// so the rows are deleted by the memory id, which is also their kb_id.
+	if s.docEngine != nil {
+		engineName := s.docEngine.GetType()
+		if engine.EngineType(engineName) == engine.EngineInfinity ||
+			engine.IsOceanBaseFamily(engineName) || engine.IsVastbase(engineName) ||
+			engine.EngineType(engineName) == engine.EngineOpenGauss {
+			if err := s.docEngine.DropChunkStore(ctx, MemoryIndexName(memory.TenantID), memoryID); err != nil {
+				return fmt.Errorf("delete memory messages: %w", err)
+			}
+		} else if _, err := s.docEngine.DeleteChunks(ctx,
+			map[string]interface{}{"memory_id": memoryID},
+			MemoryIndexName(memory.TenantID), memoryID); err != nil {
 			return fmt.Errorf("delete memory messages: %w", err)
 		}
 	}

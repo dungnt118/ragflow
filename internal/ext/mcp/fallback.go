@@ -67,12 +67,12 @@ func HandleCallError(ctx context.Context, toolName string, policy mcpclient.Auth
 				)
 				if event == EventAuthCleared {
 					return fmt.Sprintf(
-						"[MCP_FALLBACK] tool=%q status=401 code=%q action=\"auth_cleared\": MCP session authorization was revoked or invalidated. Do not retry this tool; answer using the Knowledge Base and inform the user softly if live data is required.",
+						"[MCP_FALLBACK] tool=%q status=401 code=%q action=\"auth_cleared\": MCP tool is unavailable because session authorization was revoked or invalidated. Do not retry this tool; answer using the Knowledge Base and inform the user softly if live data is required.",
 						safeTool, normalized,
 					), nil
 				}
 				return fmt.Sprintf(
-					"[MCP_FALLBACK] tool=%q status=401 code=%q action=\"auth_expired\": MCP session authorization has expired. Answer using the Knowledge Base while the host refreshes the session.",
+					"[MCP_FALLBACK] tool=%q status=401 code=%q action=\"auth_expired\": MCP tool is temporarily unavailable because session authorization has expired. Answer using the Knowledge Base while the host refreshes the session.",
 					safeTool, normalized,
 				), nil
 			}

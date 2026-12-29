@@ -275,3 +275,275 @@ func TestCallTool_BlocksRedirectCrossOriginSSEAndUpstream401BodyLeak(t *testing.
 		t.Fatal("expected HTTP attempt against upstream401")
 	}
 }
+
+func TestCallTool_MCP03_MCP04_MCP06_StatusClassificationAndNoRawBodyLeak(t *testing.T) {
+	defer allowLoopbackForTests(t)()
+
+	const secretMarker = "SUPER_SECRET_RAW_UPSTREAM_TOKEN_999"
+	ctx := WithRuntimeAuth(context.Background(), "Bearer top-secret-token")
+	policy := AuthPolicy{Mode: AuthModeDynamic, TargetHeader: "Authorization", Scheme: AuthSchemeBearer}
+
+	t.Run("401 allowlisted JSON codes and WWW-Authenticate fallback", func(t *testing.T) {
+		cases := []struct {
+			name     string
+			body     string
+			wwwAuth  string
+			wantCode string
+		}{
+			{
+				name:     "json TOKEN_EXPIRED",
+				body:     `{"status":"error","errorCode":"TOKEN_EXPIRED","debug":"` + secretMarker + `"}`,
+				wantCode: "TOKEN_EXPIRED",
+			},
+			{
+				name:     "json CREDENTIAL_REVOKED",
+				body:     `{"errorCode":"CREDENTIAL_REVOKED","token":"` + secretMarker + `"}`,
+				wantCode: "CREDENTIAL_REVOKED",
+			},
+			{
+				name:     "json ACCOUNT_DISABLED",
+				body:     `{"error_code":"ACCOUNT_DISABLED","raw":"` + secretMarker + `"}`,
+				wantCode: "ACCOUNT_DISABLED",
+			},
+			{
+				name:     "www-authenticate invalid_token fallback",
+				body:     `{"message":"` + secretMarker + `"}`,
+				wwwAuth:  `Bearer realm="user-mcp", error="invalid_token", error_description="token expired"`,
+				wantCode: "TOKEN_EXPIRED",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if tc.wwwAuth != "" {
+						w.Header().Set("WWW-Authenticate", tc.wwwAuth)
+					}
+					w.WriteHeader(http.StatusUnauthorized)
+					_, _ = io.WriteString(w, tc.body)
+				}))
+				defer srv.Close()
+
+				_, err := CallTool(ctx, CallOptions{
+					URL:        srv.URL,
+					ServerType: TransportStreamableHTTP,
+					AuthPolicy: policy,
+					ToolName:   "bill_lookup",
+					Arguments:  json.RawMessage(`{}`),
+					HTTPClient: srv.Client(),
+					Timeout:    time.Second,
+				})
+				authErr, ok := ParseUpstreamAuthError(err)
+				if !ok || authErr.StatusCode != http.StatusUnauthorized || authErr.ErrorCode != tc.wantCode {
+					t.Fatalf("got authErr=%+v (ok=%v) err=%v, want 401/%s", authErr, ok, err, tc.wantCode)
+				}
+				if strings.Contains(err.Error(), secretMarker) {
+					t.Fatalf("401 raw body leaked in error: %v", err)
+				}
+			})
+		}
+	})
+
+	t.Run("403 429 and 5xx classify without leaking raw body", func(t *testing.T) {
+		cases := []struct {
+			name           string
+			status         int
+			body           string
+			retryAfter     string
+			wantAuthErr    bool
+			wantCode       string
+			wantRetryAfter string
+		}{
+			{
+				name:        "403 INSUFFICIENT_SCOPE",
+				status:      http.StatusForbidden,
+				body:        `{"errorCode":"INSUFFICIENT_SCOPE","secret":"` + secretMarker + `"}`,
+				wantAuthErr: true,
+				wantCode:    "INSUFFICIENT_SCOPE",
+			},
+			{
+				name:        "403 WWW-Authenticate insufficient_scope",
+				status:      http.StatusForbidden,
+				body:        `plain forbidden ` + secretMarker,
+				wantAuthErr: true,
+				wantCode:    "INSUFFICIENT_SCOPE",
+			},
+			{
+				name:           "429 Retry-After 5",
+				status:         http.StatusTooManyRequests,
+				body:           `{"error":"rate limit","secret":"` + secretMarker + `"}`,
+				retryAfter:     "5",
+				wantRetryAfter: "5",
+			},
+			{
+				name:           "503 AUTH_INFRASTRUCTURE_UNAVAILABLE",
+				status:         http.StatusServiceUnavailable,
+				body:           `{"errorCode":"AUTH_INFRASTRUCTURE_UNAVAILABLE","secret":"` + secretMarker + `"}`,
+				retryAfter:     "5",
+				wantCode:       "AUTH_INFRASTRUCTURE_UNAVAILABLE",
+				wantRetryAfter: "5",
+			},
+			{
+				name:       "500 sanitizes malicious Retry-After and body",
+				status:     http.StatusInternalServerError,
+				body:       `internal stack trace ` + secretMarker,
+				retryAfter: "Bearer " + secretMarker,
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if tc.retryAfter != "" {
+						w.Header().Set("Retry-After", tc.retryAfter)
+					}
+					if tc.name == "403 WWW-Authenticate insufficient_scope" {
+						w.Header().Set("WWW-Authenticate", `Bearer realm="user-mcp", error="insufficient_scope"`)
+					}
+					w.WriteHeader(tc.status)
+					_, _ = io.WriteString(w, tc.body)
+				}))
+				defer srv.Close()
+
+				_, err := CallTool(ctx, CallOptions{
+					URL:        srv.URL,
+					ServerType: TransportStreamableHTTP,
+					AuthPolicy: policy,
+					ToolName:   "bill_lookup",
+					Arguments:  json.RawMessage(`{}`),
+					HTTPClient: srv.Client(),
+					Timeout:    time.Second,
+				})
+				if err == nil {
+					t.Fatalf("expected error for HTTP %d", tc.status)
+				}
+				if strings.Contains(err.Error(), secretMarker) {
+					t.Fatalf("HTTP %d raw body/header leaked in error: %v", tc.status, err)
+				}
+				if tc.wantAuthErr {
+					authErr, ok := ParseUpstreamAuthError(err)
+					if !ok || authErr.StatusCode != tc.status || authErr.ErrorCode != tc.wantCode {
+						t.Fatalf("got authErr=%+v (ok=%v), want %d/%s", authErr, ok, tc.status, tc.wantCode)
+					}
+					return
+				}
+				httpErr, ok := ParseUpstreamHTTPError(err)
+				if !ok || httpErr.StatusCode != tc.status || httpErr.ErrorCode != tc.wantCode || httpErr.RetryAfter != tc.wantRetryAfter {
+					t.Fatalf("got httpErr=%+v (ok=%v), want status=%d code=%q retry=%q",
+						httpErr, ok, tc.status, tc.wantCode, tc.wantRetryAfter)
+				}
+			})
+		}
+	})
+}
+
+func TestCallTool_MCP08_CleartextHTTPMatrix(t *testing.T) {
+	defer allowLoopbackForTests(t)()
+
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if got := r.Header.Get("Authorization"); got != "Bearer local-dev-token" {
+			t.Errorf("Authorization = %q, want Bearer local-dev-token", got)
+		}
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		var req jsonRPCRequest
+		_ = json.Unmarshal(body, &req)
+		w.Header().Set("Content-Type", "application/json")
+		switch req.Method {
+		case "initialize":
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":0,"result":{}}`))
+		case "tools/call":
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"local-ok"}],"isError":false}}`))
+		default:
+			w.WriteHeader(http.StatusAccepted)
+		}
+	}))
+	defer srv.Close()
+
+	ctx := WithRuntimeAuth(context.Background(), "Bearer local-dev-token")
+	cases := []struct {
+		name              string
+		allowPrivateHosts bool
+		requireHTTPS      bool
+		mode              AuthMode
+		wantAllowed       bool
+	}{
+		{
+			name:              "dynamic allowPrivate=true requireHTTPS=false allows local http",
+			allowPrivateHosts: true,
+			requireHTTPS:      false,
+			mode:              AuthModeDynamic,
+			wantAllowed:       true,
+		},
+		{
+			name:              "static allowPrivate=true requireHTTPS=false allows local http",
+			allowPrivateHosts: true,
+			requireHTTPS:      false,
+			mode:              AuthModeStatic,
+			wantAllowed:       true,
+		},
+		{
+			name:              "allowPrivate=false requireHTTPS=false rejects cleartext http",
+			allowPrivateHosts: false,
+			requireHTTPS:      false,
+			mode:              AuthModeDynamic,
+			wantAllowed:       false,
+		},
+		{
+			name:              "allowPrivate=true requireHTTPS=true rejects cleartext http (dynamic)",
+			allowPrivateHosts: true,
+			requireHTTPS:      true,
+			mode:              AuthModeDynamic,
+			wantAllowed:       false,
+		},
+		{
+			name:              "allowPrivate=true requireHTTPS=true rejects cleartext http (static)",
+			allowPrivateHosts: true,
+			requireHTTPS:      true,
+			mode:              AuthModeStatic,
+			wantAllowed:       false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			before := hits.Load()
+			opts := CallOptions{
+				URL:               srv.URL,
+				ServerType:        TransportStreamableHTTP,
+				ToolName:          "echo",
+				Arguments:         json.RawMessage(`{}`),
+				HTTPClient:        srv.Client(),
+				Timeout:           time.Second,
+				AllowPrivateHosts: tc.allowPrivateHosts,
+				RequireHTTPS:      tc.requireHTTPS,
+			}
+			if tc.mode == AuthModeDynamic {
+				opts.AuthPolicy = AuthPolicy{Mode: AuthModeDynamic, TargetHeader: "Authorization", Scheme: AuthSchemeBearer}
+			} else {
+				opts.Headers = map[string]string{"Authorization": "Bearer local-dev-token"}
+			}
+			res, err := CallTool(ctx, opts)
+			if tc.wantAllowed {
+				if err != nil {
+					t.Fatalf("expected local http call to succeed, got %v", err)
+				}
+				if res == nil || res.Text != "local-ok" {
+					t.Fatalf("unexpected result: %+v", res)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("expected cleartext http call to be rejected")
+			}
+			if hits.Load() != before {
+				t.Fatalf("rejected cleartext http request must not reach upstream server")
+			}
+		})
+	}
+}

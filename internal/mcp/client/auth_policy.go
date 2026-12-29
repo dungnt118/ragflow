@@ -17,17 +17,20 @@
 package mcpclient
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -64,6 +67,7 @@ var (
 // upstream MCP server without exposing the raw response body or tokens.
 type UpstreamAuthError struct {
 	StatusCode int
+	ErrorCode  string
 	Method     string
 }
 
@@ -71,19 +75,191 @@ func (e *UpstreamAuthError) Error() string {
 	if e == nil {
 		return "MCP server rejected authorization"
 	}
-	if e.Method != "" {
-		return fmt.Sprintf("MCP server returned HTTP %d for %s (upstream authorization rejected)", e.StatusCode, e.Method)
+	codePart := ""
+	if code := NormalizeAllowlistedErrorCode(e.ErrorCode); code != "" {
+		codePart = " (" + code + ")"
 	}
-	return fmt.Sprintf("MCP server returned HTTP %d (upstream authorization rejected)", e.StatusCode)
+	if e.Method != "" {
+		return fmt.Sprintf("MCP server returned HTTP %d%s for %s (upstream authorization rejected)", e.StatusCode, codePart, e.Method)
+	}
+	return fmt.Sprintf("MCP server returned HTTP %d%s (upstream authorization rejected)", e.StatusCode, codePart)
+}
+
+// ParseUpstreamAuthError extracts *UpstreamAuthError from err when present.
+func ParseUpstreamAuthError(err error) (*UpstreamAuthError, bool) {
+	var authErr *UpstreamAuthError
+	if errors.As(err, &authErr) && authErr != nil {
+		return authErr, true
+	}
+	return nil, false
 }
 
 // IsUpstreamAuthRejection returns the upstream HTTP status code if err wraps UpstreamAuthError (401/403).
 func IsUpstreamAuthRejection(err error) (int, bool) {
-	var authErr *UpstreamAuthError
-	if errors.As(err, &authErr) && authErr != nil {
+	if authErr, ok := ParseUpstreamAuthError(err); ok {
 		return authErr.StatusCode, true
 	}
 	return 0, false
+}
+
+// UpstreamHTTPError records a non-2xx HTTP status (such as 429 or 5xx) from an
+// upstream MCP server without exposing the raw response body or tokens.
+type UpstreamHTTPError struct {
+	StatusCode int
+	ErrorCode  string
+	RetryAfter string
+	Method     string
+}
+
+func (e *UpstreamHTTPError) Error() string {
+	if e == nil {
+		return "MCP server returned HTTP error"
+	}
+	codePart := ""
+	if code := NormalizeAllowlistedErrorCode(e.ErrorCode); code != "" {
+		codePart = " (" + code + ")"
+	}
+	retryPart := ""
+	if ra := sanitizeRetryAfter(e.RetryAfter); ra != "" {
+		retryPart = fmt.Sprintf(" [retry-after: %ss]", ra)
+	}
+	if e.Method != "" {
+		return fmt.Sprintf("MCP server returned HTTP %d%s for %s%s", e.StatusCode, codePart, e.Method, retryPart)
+	}
+	return fmt.Sprintf("MCP server returned HTTP %d%s%s", e.StatusCode, codePart, retryPart)
+}
+
+// ParseUpstreamHTTPError extracts *UpstreamHTTPError from err when present.
+func ParseUpstreamHTTPError(err error) (*UpstreamHTTPError, bool) {
+	var httpErr *UpstreamHTTPError
+	if errors.As(err, &httpErr) && httpErr != nil {
+		return httpErr, true
+	}
+	return nil, false
+}
+
+// contract01AllowlistedErrorCodes defines the strict CONTRACT-01 errorCode allowlist.
+// Only values in this table may ever be extracted from upstream error responses and
+// propagated to callers, SSE events, or logs.
+var contract01AllowlistedErrorCodes = map[string]struct{}{
+	"TOKEN_EXPIRED":                   {},
+	"CREDENTIAL_REVOKED":              {},
+	"ACCOUNT_DISABLED":                {},
+	"IDENTITY_NOT_FOUND":              {},
+	"INVALID_OAUTH_CLAIMS":            {},
+	"INVALID_OAUTH_AUDIENCE":          {},
+	"TENANT_MISMATCH":                 {},
+	"USER_MCP_TENANT_DISABLED":        {},
+	"ROOT_NOT_ALLOWED_ON_USER_MCP":    {},
+	"R_AI_2_FORBIDDEN":                {},
+	"INSUFFICIENT_SCOPE":              {},
+	"AI_DELEGATION_REFUSED":           {},
+	"RATE_LIMITED":                    {},
+	"RATE_LIMIT_EXCEEDED":             {},
+	"TOO_MANY_REQUESTS":               {},
+	"AUTH_INFRASTRUCTURE_UNAVAILABLE": {},
+	"MCP_DISABLED_GLOBAL":             {},
+	"SERVICE_UNAVAILABLE":             {},
+}
+
+// NormalizeAllowlistedErrorCode returns the canonical UPPER_SNAKE_CASE CONTRACT-01
+// errorCode when raw is in the allowlist, or "" otherwise.
+func NormalizeAllowlistedErrorCode(raw string) string {
+	norm := strings.ToUpper(strings.TrimSpace(raw))
+	if norm == "" {
+		return ""
+	}
+	if _, ok := contract01AllowlistedErrorCodes[norm]; ok {
+		return norm
+	}
+	return ""
+}
+
+var (
+	wwwAuthErrorParamRegex = regexp.MustCompile(`(?i)\berror\s*=\s*"?([A-Za-z0-9_.-]+)"?`)
+	wwwAuthDescParamRegex  = regexp.MustCompile(`(?i)\berror_description\s*=\s*"([^"]{0,256})"`)
+)
+
+func extractAllowlistedErrorCode(body []byte, wwwAuthenticate string, statusCode int) string {
+	trimmedBody := bytes.TrimPrefix(body, []byte{0xEF, 0xBB, 0xBF})
+	if len(trimmedBody) > 0 {
+		var payload map[string]any
+		if err := json.Unmarshal(trimmedBody, &payload); err == nil && len(payload) > 0 {
+			for _, key := range []string{"errorCode", "error_code", "code", "error"} {
+				if s, ok := payload[key].(string); ok {
+					if code := NormalizeAllowlistedErrorCode(s); code != "" {
+						return code
+					}
+				}
+			}
+			for _, nestedKey := range []string{"detail", "data"} {
+				if nested, ok := payload[nestedKey].(map[string]any); ok {
+					for _, key := range []string{"errorCode", "error_code", "code"} {
+						if s, ok := nested[key].(string); ok {
+							if code := NormalizeAllowlistedErrorCode(s); code != "" {
+								return code
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	if (statusCode == http.StatusUnauthorized || statusCode == http.StatusForbidden) && strings.TrimSpace(wwwAuthenticate) != "" {
+		if m := wwwAuthErrorParamRegex.FindStringSubmatch(wwwAuthenticate); len(m) == 2 {
+			errToken := strings.ToLower(strings.TrimSpace(m[1]))
+			switch errToken {
+			case "invalid_token":
+				if statusCode != http.StatusUnauthorized {
+					return ""
+				}
+				if dm := wwwAuthDescParamRegex.FindStringSubmatch(wwwAuthenticate); len(dm) == 2 {
+					desc := strings.ToLower(dm[1])
+					if strings.Contains(desc, "revok") {
+						return "CREDENTIAL_REVOKED"
+					}
+					if strings.Contains(desc, "disabl") {
+						return "ACCOUNT_DISABLED"
+					}
+				}
+				return "TOKEN_EXPIRED"
+			case "insufficient_scope":
+				return "INSUFFICIENT_SCOPE"
+			default:
+				if code := NormalizeAllowlistedErrorCode(errToken); code != "" {
+					return code
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func sanitizeRetryAfter(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || len(trimmed) > 64 || strings.ContainsAny(trimmed, "\r\n\x00") {
+		return ""
+	}
+	if secs, err := strconv.Atoi(trimmed); err == nil {
+		if secs < 0 {
+			secs = 0
+		}
+		if secs > 86400 {
+			secs = 86400
+		}
+		return strconv.Itoa(secs)
+	}
+	if ts, err := http.ParseTime(trimmed); err == nil {
+		secs := int(math.Ceil(time.Until(ts).Seconds()))
+		if secs < 0 {
+			secs = 0
+		}
+		if secs > 86400 {
+			secs = 86400
+		}
+		return strconv.Itoa(secs)
+	}
+	return ""
 }
 
 // AuthPolicy stores additive outbound authentication behavior under MCPServer.Variables["auth_policy"].

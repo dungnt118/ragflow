@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"net/url"
 	"ragflow/internal/utility"
+	"strings"
 	"time"
 )
 
@@ -101,10 +102,11 @@ func CallTool(ctx context.Context, opts CallOptions) (*CallResult, error) {
 	if headerErr != nil {
 		return nil, headerErr
 	}
-	// The private-host allowlist also permits http:// endpoints; never send
-	// configured credential headers in cleartext.
-	if len(headers) > 0 {
-		if u, perr := url.Parse(opts.URL); perr == nil && u.Scheme == "http" {
+	// The private-host allowlist also permits http:// endpoints; only send
+	// credential headers over cleartext http when private hosts are allowed
+	// and strict HTTPS is disabled (local Docker/dev testing).
+	if len(headers) > 0 && !(opts.AllowPrivateHosts && !opts.RequireHTTPS) {
+		if u, perr := url.Parse(opts.URL); perr == nil && strings.EqualFold(u.Scheme, "http") {
 			return nil, errors.New("MCP refuses to send credential headers over cleartext http")
 		}
 	}

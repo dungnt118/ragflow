@@ -26,8 +26,8 @@ import (
 // MCP transport and session persistence. Only external HTTP services are fixtures.
 func TestRunAgent_ToolHistoryPersists(t *testing.T) {
 	for _, tc := range []struct {
-		name                                                     string
-		deferred, multi, parallel, direct, empty, fail, canceled bool
+		name                                                                  string
+		deferred, multi, parallel, direct, empty, fail, invalidArgs, canceled bool
 	}{
 		{name: "terminal_agent"},
 		{name: "downstream_message", deferred: true},
@@ -35,7 +35,8 @@ func TestRunAgent_ToolHistoryPersists(t *testing.T) {
 		{name: "parallel_calls", parallel: true},
 		{name: "direct_answer", direct: true},
 		{name: "empty_final_stream", empty: true},
-		{name: "tool_failure", fail: true},
+		{name: "tool_failure_http500_graceful_fallback", fail: true},
+		{name: "tool_hard_error", invalidArgs: true},
 		{name: "canceled_tool", canceled: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -153,7 +154,14 @@ func TestRunAgent_ToolHistoryPersists(t *testing.T) {
 						return
 					}
 					if message.Role == "tool" {
-						if (message.ToolCallID != "call_lookup" && message.ToolCallID != "call_lookup_2") || !strings.Contains(fmt.Sprint(message.Content), "synthetic manual result") {
+						contentStr := fmt.Sprint(message.Content)
+						wantSub := "synthetic manual result"
+						if tc.fail {
+							wantSub = "[MCP_FALLBACK]"
+						}
+						if (message.ToolCallID != "call_lookup" && message.ToolCallID != "call_lookup_2") ||
+							!strings.Contains(contentStr, wantSub) ||
+							(tc.fail && !strings.Contains(contentStr, "status=500")) {
 							t.Errorf("tool result not delivered to model: %+v", message)
 						}
 						results++
@@ -166,7 +174,11 @@ func TestRunAgent_ToolHistoryPersists(t *testing.T) {
 				}
 				if !req.Stream {
 					w.Header().Set("Content-Type", "application/json")
-					calls := []any{map[string]any{"id": "call_lookup", "type": "function", "function": map[string]any{"name": "lookup_0", "arguments": `{"query":"manual"}`}}}
+					args := `{"query":"manual"}`
+					if tc.invalidArgs {
+						args = `{not-json`
+					}
+					calls := []any{map[string]any{"id": "call_lookup", "type": "function", "function": map[string]any{"name": "lookup_0", "arguments": args}}}
 					if tc.parallel {
 						calls = append(calls, map[string]any{"id": "call_lookup_2", "type": "function", "function": map[string]any{"name": "lookup_0", "arguments": `{"query":"manual"}`}})
 					}
@@ -270,7 +282,7 @@ func TestRunAgent_ToolHistoryPersists(t *testing.T) {
 					switch event.Type {
 					case "error":
 						runErrors++
-						if !tc.fail && !tc.canceled {
+						if !tc.invalidArgs && !tc.canceled {
 							t.Errorf("Agent error event: %s", event.Data)
 						}
 					case "message":
@@ -295,8 +307,12 @@ func TestRunAgent_ToolHistoryPersists(t *testing.T) {
 				}
 			}
 		finished:
-			if tc.fail || tc.canceled {
-				if toolCalls.Load() != 1 || summaryCalls.Load() != 0 || (tc.fail && runErrors == 0) {
+			if tc.invalidArgs || tc.canceled {
+				wantAttempted := int32(1)
+				if tc.invalidArgs {
+					wantAttempted = 0
+				}
+				if toolCalls.Load() != wantAttempted || summaryCalls.Load() != 0 || (tc.invalidArgs && runErrors == 0) {
 					t.Fatalf("failed/canceled run: attempted=%d summaries=%d errors=%d", toolCalls.Load(), summaryCalls.Load(), runErrors)
 				}
 				if memory := getAPIConversationForTest(t, db, sessionID).RuntimeState["memory"]; memory != nil {

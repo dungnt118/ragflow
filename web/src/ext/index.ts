@@ -20,3 +20,6 @@
  * Downstream custom modules mount here without modifying upstream core files.
  */
 export const ExtNamespace = 'rfx-1-ext' as const;
+
+export * from './mcp-auth-bridge';
+export * from './origin-matcher';

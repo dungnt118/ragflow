@@ -1,4 +1,5 @@
 import { SharedFrom } from '@/constants/chat';
+import { useSharedTurnAuthReplay } from '@/ext/mcp-auth-bridge';
 import { useSetModalState } from '@/hooks/common-hooks';
 import { useFetchExternalAgentInputs } from '@/hooks/use-agent-request';
 import { useDynamicMcpAuthBridge } from '@/hooks/use-dynamic-mcp-auth-bridge';
@@ -103,14 +104,16 @@ export const useSendNextSharedMessage = (
     dynamicAuthEnabled && (!isInIframe || manualAuth);
 
   const hardResetRef = useRef<(() => void) | undefined>(undefined);
+  const turn = useSharedTurnAuthReplay<any>();
   const onClearAuthRef = useRef(onClearAuth);
   onClearAuthRef.current = onClearAuth;
   const handleBridgeClear = useCallback(() => {
+    turn.resetTurn();
     hardResetRef.current?.();
     onClearAuthRef.current?.();
-  }, []);
+  }, [turn]);
 
-  const { getExtraHeaders, hasAuth, setManualAuth, clearManualAuth } =
+  const { getExtraHeaders, hasAuth, setManualAuth, clearManualAuth, ...auth } =
     useDynamicMcpAuthBridge({
       enabled: dynamicAuthEnabled,
       agentId: conversationId,
@@ -139,15 +142,17 @@ export const useSendNextSharedMessage = (
     isTaskMode,
     releaseMode: releaseEnabled,
     getExtraHeaders,
+    onSseEvent: turn.handleSseEvent,
   });
 
   hardResetRef.current = hardResetForLogout;
+  turn.bindRuntime({ enabled: dynamicAuthEnabled, ...auth, ...ret });
 
   const ok = useCallback(
     (params: BeginQuery[]) => {
       if (isTaskMode) {
         const msgBody = buildRequestBody('');
-
+        turn.beginTurn({ message: msgBody, beginInputs: params });
         ret.sendMessage({
           message: msgBody,
           beginInputs: params,
@@ -158,12 +163,15 @@ export const useSendNextSharedMessage = (
 
       hideParameterDialog();
     },
-    [hideParameterDialog, isTaskMode, ret],
+    [hideParameterDialog, isTaskMode, ret, turn],
   );
 
   const onPressEnter = useCallback(() => {
-    handlePressEnter();
-  }, [handlePressEnter]);
+    const draft = ret.value;
+    if (handlePressEnter()) {
+      turn.beginTurn({ message: buildRequestBody(draft), beginInputs: params });
+    }
+  }, [handlePressEnter, params, ret.value, turn]);
 
   useEffect(() => {
     if (

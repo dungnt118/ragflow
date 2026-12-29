@@ -135,6 +135,7 @@ export const useSendMessageBySSE = (
   url: string,
   options?: {
     getExtraHeaders?: () => Record<string, string> | undefined;
+    onEvent?: (event: { event?: string; data: unknown }) => boolean | void;
   },
 ) => {
   const [answerList, setAnswerList] = useState<IEventList>([]);
@@ -260,6 +261,14 @@ export const useSendMessageBySSE = (
               }
               const val = normalizeAgentEvent(JSON.parse(payload));
               console.log('agent chat sse event', val);
+              if (
+                options?.onEvent?.({
+                  event: value?.event ?? val?.event,
+                  data: val,
+                }) === true
+              ) {
+                continue;
+              }
 
               if (typeof val?.code === 'number' && val.code !== 0) {
                 message.error(val.message);

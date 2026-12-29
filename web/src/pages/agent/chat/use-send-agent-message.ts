@@ -251,6 +251,7 @@ export const useSendAgentMessage = ({
   releaseMode,
   activeSessionId,
   getExtraHeaders,
+  onSseEvent,
 }: {
   url?: string;
   addEventList?: (data: IEventList, messageId: string) => void;
@@ -267,6 +268,7 @@ export const useSendAgentMessage = ({
    */
   activeSessionId?: string;
   getExtraHeaders?: () => Record<string, string> | undefined;
+  onSseEvent?: (event: { event?: string; data: unknown }) => boolean | void;
 }) => {
   const { id: agentId } = useParams();
   const { handleInputChange, value, setValue } = useHandleMessageInputChange();
@@ -279,7 +281,10 @@ export const useSendAgentMessage = ({
     stopOutputMessage,
     resetAnswerList,
     clearAnswerListImmediately,
-  } = useSendMessageBySSE(url || api.agentChatCompletion, { getExtraHeaders });
+  } = useSendMessageBySSE(url || api.agentChatCompletion, {
+    getExtraHeaders,
+    onEvent: onSseEvent,
+  });
   const firstAnswer = answerList[0];
   // Session that owns the in-flight stream; every SSE frame carries the
   // session_id it belongs to.
@@ -646,6 +651,7 @@ export const useSendAgentMessage = ({
     handleInputChange,
     removeMessageById,
     stopOutputMessage: stopConversation,
+    clearAnswerListImmediately,
     send,
     sendFormMessage,
     resetSession,

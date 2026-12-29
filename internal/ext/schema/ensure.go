@@ -18,16 +18,30 @@ package schema
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
+	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
 	retiredFailoverMigrationID      = 2
 	retiredFailoverMigrationSummary = "Add failover_from_model_id column to llm_usage_log"
 	upstreamSyncLogIdentitySummary  = "Preserve sync task identity in logs"
+
+	summaryLLMUsageFailover        = "Ensure llm_usage_log.failover_from_model_id column"
+	summarySyncLogIdentityRepair   = "Repair legacy fork v000002 sync_logs identity columns and database_version summary"
+	summaryExternalDocumentSyncMap = "Ensure external_document_sync_map table and indexes for UPSERT_API"
 )
+
+type customSchemaStep struct {
+	id      string
+	summary string
+	apply   func(*gorm.DB) error
+}
 
 type llmUsageLogWithFailover struct {
 	FailoverFromModelID string `gorm:"column:failover_from_model_id;size:64;not null;default:''"`
@@ -54,21 +68,118 @@ func (databaseVersionRow) TableName() string { return "database_version" }
 
 // EnsureCustomSchema applies idempotent custom schema additions outside
 // upstream's sequential internal/migration/v000xxx_*.go slot namespace (RFX-02).
-// It also repairs existing fork databases whose database_version row 2 was
-// previously stamped by the retired custom failover migration, ensuring
-// upstream's v000002_sync_log_identity columns and backfill are present.
+// It ensures custom_schema_version and external_document_sync_map exist, keeps
+// llm_usage_log.failover_from_model_id intact, and repairs existing fork
+// databases whose database_version row 2 was previously stamped by the retired
+// custom failover migration.
 func EnsureCustomSchema(ctx context.Context, db *gorm.DB) error {
 	if db == nil {
 		return nil
 	}
-	db = db.WithContext(ctx)
-	if err := ensureLLMUsageFailoverColumn(db); err != nil {
-		return fmt.Errorf("ensure llm_usage_log.failover_from_model_id: %w", err)
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	if err := repairUpstreamV000002SyncLogIdentity(db); err != nil {
-		return fmt.Errorf("repair sync_logs identity schema: %w", err)
+	db = db.WithContext(ctx)
+
+	if err := ensureTableAndIndexes(db, &CustomSchemaVersion{}); err != nil {
+		return fmt.Errorf("ensure %s table: %w", TableCustomSchemaVersion, err)
+	}
+
+	steps := []customSchemaStep{
+		{
+			id:      CustomSchemaVersionLLMUsageFailover,
+			summary: summaryLLMUsageFailover,
+			apply:   ensureLLMUsageFailoverColumn,
+		},
+		{
+			id:      CustomSchemaVersionSyncLogIdentityRepair,
+			summary: summarySyncLogIdentityRepair,
+			apply:   repairUpstreamV000002SyncLogIdentity,
+		},
+		{
+			id:      CustomSchemaVersionExternalDocumentSyncMap,
+			summary: summaryExternalDocumentSyncMap,
+			apply:   ensureExternalDocumentSyncMapTable,
+		},
+	}
+
+	for _, step := range steps {
+		if err := step.apply(db); err != nil {
+			return fmt.Errorf("apply custom schema step %s: %w", step.id, err)
+		}
+		if err := recordCustomSchemaVersion(db, step.id, step.summary); err != nil {
+			return fmt.Errorf("record custom schema version %s: %w", step.id, err)
+		}
 	}
 	return nil
+}
+
+func ensureExternalDocumentSyncMapTable(db *gorm.DB) error {
+	return ensureTableAndIndexes(db, &ExternalDocumentSyncMap{})
+}
+
+func ensureTableAndIndexes(db *gorm.DB, model any) error {
+	m := db.Migrator()
+	stmt := &gorm.Statement{DB: db}
+	if err := stmt.Parse(model); err != nil {
+		return err
+	}
+	if !m.HasTable(model) {
+		if err := m.CreateTable(model); err != nil && !m.HasTable(model) {
+			return err
+		}
+	}
+	for _, field := range stmt.Schema.Fields {
+		if field.DBName == "" || field.IgnoreMigration {
+			continue
+		}
+		if !m.HasColumn(model, field.DBName) {
+			if err := m.AddColumn(model, field.DBName); err != nil && !m.HasColumn(model, field.DBName) {
+				return err
+			}
+		}
+	}
+
+	indexes := stmt.Schema.ParseIndexes()
+	indexNames := make([]string, 0, len(indexes))
+	for name := range indexes {
+		indexNames = append(indexNames, name)
+	}
+	slices.Sort(indexNames)
+
+	for _, name := range indexNames {
+		if !m.HasIndex(model, name) {
+			if err := m.CreateIndex(model, name); err != nil && !m.HasIndex(model, name) {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func queryCustomSchemaVersionByID(db *gorm.DB, id string, dst *CustomSchemaVersion) *gorm.DB {
+	return db.Where("id = ?", id).Take(dst)
+}
+
+func recordCustomSchemaVersion(db *gorm.DB, id, summary string) error {
+	var existing CustomSchemaVersion
+	err := queryCustomSchemaVersionByID(db, id, &existing).Error
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+
+	row := CustomSchemaVersion{
+		ID:        id,
+		Summary:   summary,
+		AppliedAt: time.Now().UnixMilli(),
+	}
+	return db.Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "id"}},
+		DoNothing: true,
+	}).Create(&row).Error
 }
 
 func ensureLLMUsageFailoverColumn(db *gorm.DB) error {

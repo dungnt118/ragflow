@@ -53,3 +53,4 @@ Verify: Docker `:3060` `Up/200`, live MySQL `:3066` xác nhận đủ 2 bảng m
 
 - Tạo mới `_bmad-output/epic-pack-1a-rfx1-foundation/RETURN_EVIDENCE_BUNDLE_PACK1A.md` (lưu file backup SQL vào `.bmad-loop/cache/` để không làm bẩn git tree).
 - Điểm kiểm tra bổ sung cho ticket `risk: high`: gọi thử smoke HTTP tới 2–3 route custom đã chuyển vào `internal/router/custom_routes.go` trên `http://localhost:3060` (xác nhận không trả `404` và giữ đúng middleware xác thực `401`/JSON chuẩn).
+- Baseline web/ có 68 lỗi tsc --noEmit tiền nhiệm (src/components/dynamic-form.tsx, src/pages/next-search/*, src/pages/skills/types.ts, src/pages/user-setting/*) và 23/312 Jest suites lỗi tiền nhiệm (vd: preprocessLaTeX whitespace, i18next mock); 7 file S3 đạt 0 lỗi oxfmt/oxlint/tsc và 100% coverage ext-alias.test.ts.

@@ -3,7 +3,7 @@ title: '[PACK-1A · M1] Cấu hình Frontend alias @/ext/* thuần seam & xác n
 type: feature
 ticket: '3'
 created: '2026-12-29'
-status: built
+status: done
 baseline_revision: '53189192a834a36ec48ef87ccd793b0c98c55b3b'
 route: oneshot
 route_source: auto

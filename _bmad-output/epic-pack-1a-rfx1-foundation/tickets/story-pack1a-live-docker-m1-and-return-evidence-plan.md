@@ -3,7 +3,7 @@ title: '[PACK-1A · LIVE GATE M1] Backup MySQL, Deploy Docker Desktop :3060, Ver
 type: chore
 ticket: 4
 created: '2026-12-29'
-status: built
+status: done
 baseline_revision: 'ab454e5ba97dd38f6edd9a5b9b71daefea117153'
 route: full
 route_source: pinned

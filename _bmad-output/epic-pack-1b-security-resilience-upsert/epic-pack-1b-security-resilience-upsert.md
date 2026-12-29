@@ -19,7 +19,7 @@ companions:
 after: []
 refined: true
 risk: high
-status: in-progress
+status: done
 ---
 
 # PACK-1B (Giai đoạn 1 · Mốc M2): Vá Scope Lock, MCP Graceful Fallback, UPSERT_API, Rate Limit 429, Wildcard *.qltn.vn & Trần Mode 5 64K

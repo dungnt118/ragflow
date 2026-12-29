@@ -3,7 +3,7 @@ title: '[PACK-1B · M2] Mở cổng UPSERT_API PUT/DELETE idempotent (internal/e
 type: feature
 ticket: 2
 created: '2026-12-30'
-status: built
+status: done
 baseline_revision: '92efb62517a9f76cc95c1518efb8850903140433'
 route: full
 route_source: pinned

@@ -76,3 +76,4 @@ Verify: `./build.sh --test ./internal/ext/mcp/... ./internal/mcp/client/... ./in
 
 - Tạo mới: `internal/ext/mcp/signal.go`, `internal/ext/mcp/fallback.go`, `internal/ext/mcp/fallback_test.go`.
 - Schema JSON event SSE khớp tuyệt đối với Story 6: `event: "mcp_auth_expired" | "mcp_auth_cleared"`, `data: {"error_code": "<CODE>", "tool": "<tool_name>"}`.
+- Story 5 khi cham internal/service/agent.go can giu nguyen 2 diem moc scope.PopulateRootScopeFromDSL (sau khoi tao root trong RunAgent, uu tien versionRow.DSL khi versionRow!=nil) va withAgentEnforcedDocScope trong buildRunFunc; phan them moi tren agent.go hien la +12/-76 (luu y ngan sach spine hook <=15 khi ghep Story 5).

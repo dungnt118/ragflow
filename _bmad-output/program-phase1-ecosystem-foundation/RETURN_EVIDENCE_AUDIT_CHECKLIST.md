@@ -20,7 +20,7 @@
 
 | Cổng | Điều kiện mở | Trạng thái hiện tại | Ngày ký duyệt |
 |---|---|---|---|
-| **M1 (Chặng S0)** | 3 Hợp đồng đóng băng + `PACK-1A` (0 migration collision) + `PACK-3` (BO khóa rò rỉ) PASS | `IN_PROGRESS` (Đã đóng băng 3 Hợp đồng & phát hành 5 Handoff Pack) | — |
-| **M2 (Chặng S1)** | Cả 5 Gói (`#1`, `#2A`, `#2B`, `#3`, `#4`) nộp Return Evidence Bundle & PASS Local Gate | `PENDING` | — |
+| **M1 (Chặng S0)** | 3 Hợp đồng đóng băng + `PACK-1A` (0 migration collision) + `PACK-3` (BO khóa rò rỉ) PASS | **`DONE` (Đã ký duyệt — 0 vi phạm bất biến)** | `2026-12-30` |
+| **M2 (Chặng S1)** | Cả 5 Gói (`#1`, `#2A`, `#2B`, `#3`, `#4`) nộp Return Evidence Bundle & PASS Local Gate | **`IN_PROGRESS` (4/7 gói Sóng 1 đã PASS: `1A`, `3`, `2A`, `2B-1`; mở khóa Sóng 2: `1B`, `2B-2`, `4`)** | — |
 | **M3 (Chặng S2)** | Ghép 4-Stack Mesh PASS `6/6` `X-E2E-01..06` + Pilot BQL đạt KPI | `PENDING` | — |
 | **M4 (Chặng S3)** | `ragflow_merge_upstream` 6 pha PASS + Release Train 4 bước Production Healthy | `PENDING` | — |

@@ -986,8 +986,8 @@
    là toàn bộ KPI, biểu đồ, trạng thái sóng và nhật ký sẽ tự đồng bộ 100%.
    ============================================================================ */
 const CONTROL_STATE = {
-  version: "1.1.0",
-  lastUpdated: "29/12/2026 22:15 (GMT+7)",
+  version: "1.2.0",
+  lastUpdated: "30/12/2026 00:55 (GMT+7 · CHỐT M1 & MỞ KHÓA SÓNG 2)",
   lockedDecision: "PA 2 LOCKED · OAuth 2.1 RFC 8693/8707 + ADR 07 (Chỉ FRONTEND/cms)",
   boProject: {
     name: "AI — Đề án AI nội bộ — Bot Tri thức",
@@ -996,8 +996,8 @@ const CONTROL_STATE = {
     risks: ["R14 (Score 12)", "R15 (Score 20)"]
   },
   gates: [
-    { id: "M1", name: "M1 · Chặng S0 (Tuần 1–2)", criteria: "3 Hợp đồng đóng băng + #1 PACK-1A (0 migration collision) + #2 PACK-3 (DemegoBO khóa 5 lỗ hổng) PASS", status: "IN_PROGRESS", signedAt: "Đang chạy (Đã khóa 3 Hợp đồng)" },
-    { id: "M2", name: "M2 · Chặng S1 (Tuần 3–6)", criteria: "Toàn bộ 7 gói (#1..#7) nộp Return Evidence Bundle & Đầu Não kiểm toán PASS 100% Local Gate", status: "PENDING", signedAt: "—" },
+    { id: "M1", name: "M1 · Chặng S0 (Tuần 1–2)", criteria: "3 Hợp đồng đóng băng + #1 PACK-1A (0 migration collision) + #2 PACK-3 (DemegoBO khóa 5 lỗ hổng) PASS", status: "DONE", signedAt: "Đã ký PASS · 30/12/2026 00:55" },
+    { id: "M2", name: "M2 · Chặng S1 (Tuần 3–6)", criteria: "Toàn bộ 7 gói (#1..#7) nộp Return Evidence Bundle & Đầu Não kiểm toán PASS 100% Local Gate", status: "IN_PROGRESS", signedAt: "Đang chạy (4/7 gói PASS · Sóng 2 đã mở khóa)" },
     { id: "M3", name: "M3 · Chặng S2 (Tuần 7–9)", criteria: "Ghép 4-Stack Local Mesh (tắt PAT, dùng OAuth JWT thật) PASS 6/6 X-E2E + Pilot 1–2 BQL đạt KPI", status: "PENDING", signedAt: "—" },
     { id: "M4", name: "M4 · Chặng S3 (Tuần 10–12)", criteria: "ragflow_merge_upstream 6 pha PASS + Release Train 4 bước Production Healthy + Ký Exit Gate GĐ1", status: "PENDING", signedAt: "—" }
   ],
@@ -1010,6 +1010,12 @@ const CONTROL_STATE = {
     { id: "X-E2E-06", name: "Cô lập đầu nguồn DemegoBO (0% PRIVATE / INTERNAL / local-fallback)", status: "PENDING" }
   ],
   auditLog: [
+    { time: "30/12/2026 00:55", text: "[KIỂM TOÁN ZERO-TRUST · CHỐT SÓNG 1 & MỞ KHÓA SÓNG 2] Cả 4/4 gói Sóng 1 ĐỀU PASS kiểm toán độc lập (0 vi phạm bất biến): #1 PACK-1A DONE (audit_upstream_delta = 0 collision, router -33 dòng, 157/157 Go pkg, :3060 HTTP 200); #2 PACK-3 DONE (54/54 unit 514 tests, 4/4 core E2E 42 tests, Docker :3050/:3051 Up, 8/8 includePrivate 403, 0% leak); #3 PACK-2A DONE (dotnet test độc lập PASS 61/61, 0 dòng sửa CoreAPI, đủ 7 chốt parity PAT + local oauth compose); #4 PACK-2B-1 DONE với 1 lưu ý git hygiene (dotnet test độc lập PASS 46/46, 0 dòng UserMcp*, 0 appsettings, chặn aud=mcp:user ở cả HTTP & /ws/graphql; cần commit riêng 7 file và bỏ .vscode/settings.json). Đã ký chốt Cổng M1, đẩy AI-105/106/108 -> DONE trên BO-Demego và MỞ KHÓA toàn bộ Sóng 2 (#5 PACK-1B, #6 PACK-2B-2, #7 PACK-4)!" },
+    { time: "30/12/2026 00:48", text: "[Báo cáo trực tiếp theo yêu cầu] Xác nhận cả 2 gói Cổng M1 đã đóng Epic + đủ file Return Evidence trên đĩa + Docker live: PACK-1A (WAITING_AUDIT 95%, RETURN_EVIDENCE_BUNDLE_PACK1A.md 1.291 dòng, :3060 HTTP 200), PACK-3 (WAITING_AUDIT 95%, return-evidence-bundle.md 207 dòng, :3051 HTTP 200 / :3050 Up 38m). Kho BACKEND đứng yên ~55p: PACK-2A (85%, 18 file +2.988/-228 dòng 100% trong Headless.UserMcp*, gồm 1.801 dòng OAuth tests), PACK-2B-1 (80%, 4 file Headless.Application +731/-11 dòng + 3 bộ test mới chưa commit, 0 appsettings CoreAPI; lưu ý lọc bỏ .vscode/settings.json khi commit). Sóng 2 chưa khởi chạy; :3071 EvidenceAtlas đang sẵn HTTP 200; FRONTEND/admin = 0 thay đổi." },
+    { time: "30/12/2026 00:23", text: "[Quét chu kỳ #4] CẢ 2 GÓI CỔNG M1 ĐÃ ĐÓNG EPIC & SẴN SÀNG KIỂM TOÁN! PACK-1A (WAITING_AUDIT 95%: đã đóng epic f91a70d42 lúc 23:56 + TEA/NFR ca8aa2a63 + retro ea39ad21c, Docker :3060 Up 57m, 0 file v000*.go); PACK-3 -> WAITING_AUDIT (95%: đã đóng epic eaf6444 lúc 00:21 + S6 E2E 137cdbc + TEA e488b05 + retro 7a5507f, ĐÃ DEPLOY Docker company_meeting_backend :3050 & frontend :3051 Up 13m). Nhóm BACKEND (PACK-2A 85% & PACK-2B-1 65%) đứng nguyên 30p qua (nhắc kiểm tra xem 2 phiên đã xong chờ commit/báo cáo chưa). 0 vi phạm bất biến trên cả 4 kho; FRONTEND/admin = 0 thay đổi." },
+    { time: "29/12/2026 23:53", text: "[Quét chu kỳ #3] Cả 4 gói Sóng 1 đều bứt tốc mạnh, 0 vi phạm bất biến: PACK-1A -> WAITING_AUDIT (95%: đã chốt đủ 4/4 story 63ee35076 + Live Docker M1 :3060 rebuild Up 27m + TEA boundary tests 30267a13a, chờ nộp Return Evidence để ký M1 & mở khóa PACK-1B); PACK-3 (~90%: đã merge 5/6 story d477836/871305e, dev-6 đang hoàn thiện S6 E2E trước khi deploy :3050/:3051); PACK-2A (~85%: đã commit Wave 2 35a944471 & Wave 3a 3047dadd9 thêm 9 test OAuth JWT, 100% cô lập trong Headless.UserMcp*); PACK-2B-1 -> IN_PROGRESS (~65%: đã khởi chạy & sửa 4 file Headless.Application + 3 bộ test, 0 dòng appsettings CoreAPI, 0 đụng Headless.UserMcp*). Đã đẩy AI-109 -> DOING trên BO-Demego; FRONTEND/admin = 0 thay đổi." },
+    { time: "29/12/2026 23:23", text: "[Quét chu kỳ #2] Cả 3 kho Sóng 1 tăng tốc mạnh, 0 vi phạm bất biến: PACK-1A (~85%: đã merge 3/4 story S1/S2/S3 tại ab454e5ba, đang chạy S4 live Docker & Return Evidence ở dev-4, sắp sẵn sàng mở khóa PACK-1B); PACK-3 (~70%: đã merge 3/6 story Wave 1 tại d124578, đang chạy song song S4 meetings & S5 documents ở dev-4/dev-5, Mongo/Redis/MinIO :3052–:3055 đã Up healthy); PACK-2A (~45%: đã commit Wave 1 9288a3a3f gồm 8 file UserMcpActorGuard/ScopePolicy/AmbientContext/docker-compose.local.oauth.yml, xác nhận 0 dòng sửa CoreAPI). FRONTEND/admin = 0 thay đổi." },
+    { time: "29/12/2026 22:53", text: "[Quét chu kỳ #1] Phát hiện 3 dự án đang chạy thực tế: PACK-1A (~65%: 3 worktree autopilot/s1..s3, S3 @/ext đã commit e50a87e11, S1 ensure.go & S2 custom_routes.go đang code, 0 vi phạm RFX), PACK-3 (~45%: 3 worktree autopilot/s1..s3, S1 local-fallback đã commit 93deb02, S2 schema/util & S3 FE guide đang code), PACK-2A (~15%: vừa build/test baseline Headless.UserMcp.Tests lúc 22:34, 0 dòng chạm CoreAPI). Xác nhận FRONTEND/admin 0 thay đổi. Docker :3060/:18000 Healthy (:3050/:3051 & :3071 chưa bật); đồng bộ AI-105, AI-106, AI-108 -> DOING trên BO-Demego." },
     { time: "29/12/2026 22:15", text: "Chốt PA 2 (90/100 điểm chuẩn OAuth 2.1 RFC 8693/8707 + ADR 07). Cập nhật CONTRACT-01 v1.1.0, PACK-2A (7 chốt parity PAT), PACK-2B (tách 2B-1 CoreAPI 3 điểm 0 appsettings & 2B-2 chỉ FRONTEND/cms bỏ admin). Đồng bộ BO-Demego (D12, AI-108, AI-109) và phát hành Control Center HTML v1.1.0." },
     { time: "29/12/2026 18:35", text: "Khởi tạo Program Phase 1, đóng băng 3 Hợp đồng (CONTRACT-01..03), tạo 7 đầu việc AI-105..AI-111 và RAID D12..D14, R14..R15 trên BO-Demego Control Tower." },
     { time: "29/12/2026 16:40", text: "Hoàn tất Hiến pháp Kiến trúc v2.0 (2 vòng thẩm định hội đồng 4 nền tảng) và xuất báo cáo HTML tương tác." }
@@ -1028,9 +1034,9 @@ const CONTROL_STATE = {
       boTaskId: "6b339ae23c0e9740eae80a36",
       gate: "M1",
       dependsOn: "Không (Khởi chạy ngay)",
-      status: "READY",
-      progressPct: 0,
-      auditNotes: "Sẵn sàng khởi chạy Sóng 1. Hoàn thành gói này sẽ mở khóa ngay #5 PACK-1B.",
+      status: "DONE",
+      progressPct: 100,
+      auditNotes: "[PASS · 30/12 00:55] Kiểm toán Zero-Trust ĐẠT (AI-105 DONE): audit_upstream_delta = 0 collision, router.go +2/-35 & agent_routes.go +2/-4 (1 dòng hook), 157/157 Go pkg, MySQL :3066 đủ custom_schema_version + external_document_sync_map, :3060 HTTP 200. Ghi nhận 2 mục nhỏ non-blocking (VG-01 vite check, AGG-04 multi-replica re-check) xử lý ở PACK-1B.",
       invariants: [
         "0 file custom trong internal/migration/v000*.go (RFX-02)",
         "Không thêm mã Python; dùng GORM explicit binding Where(\"id = ?\", id)",
@@ -1085,9 +1091,9 @@ Nộp nguyên văn:
       boTaskId: "6b339ae23c0e9740eae80a9b",
       gate: "M1",
       dependsOn: "Không (Khởi chạy ngay)",
-      status: "READY",
-      progressPct: 0,
-      auditNotes: "Sẵn sàng khởi chạy Sóng 1. Bắt buộc deploy & publish thật lên Docker Desktop :3050/:3051.",
+      status: "DONE",
+      progressPct: 100,
+      auditNotes: "[PASS · 30/12 00:55] Kiểm toán Zero-Trust ĐẠT (AI-106 DONE · Ký Cổng M1): 0 role==='ADMIN' mới, 54/54 unit (514 tests) & 4/4 core E2E (42 tests) PASS, Docker :3050/:3051 Up, 8/8 includePrivate 403, 2/2 INTERNAL 403, Mobile 390px 0 tràn ngang. Ghi nhận 2 mục hygiene trước GĐ2 Atlas (AI-01 redact linkUrl trên meetings.linkedDocuments, AI-02 contentHash khi có doc.checksum).",
       invariants: [
         "Tuân thủ DemegoBO/AGENTS.md: không viết mới role === 'ADMIN'",
         "Bắt buộc deploy & verify sống cả meeting-backend (:3050) & meeting-frontend (:3051) trên Docker Desktop",
@@ -1143,9 +1149,9 @@ Mở rộng & chạy PASS \`apps/backend/test/ragflow-sync.e2e-spec.ts\`, chạy
       boTaskId: "6b339ae23c0e9740eae80b68",
       gate: "M2",
       dependsOn: "Không (Chạy song song #4 PACK-2B-1, không đụng file nhau)",
-      status: "READY",
-      progressPct: 0,
-      auditNotes: "Đã cập nhật lên PA 2 (CONTRACT-01 v1.1.0): 7 chốt parity đầy đủ với PAT + local env :4004↔:5050. 0 dòng sửa CoreAPI.",
+      status: "DONE",
+      progressPct: 100,
+      auditNotes: "[PASS · 30/12 00:55] Kiểm toán Zero-Trust ĐẠT (AI-108 DONE): Đầu Não chạy độc lập dotnet test Headless.UserMcp.Tests PASS 61/61 (0 failed, 5s); 18/18 file nằm trọn trong Headless.UserMcp* (0 dòng CoreAPI, đạt INV-UMCP-01); đủ 7 chốt PA 2 parity PAT, CORS whitelist & docker-compose.local.oauth.yml. Smoke live :4004↔:5050 kiểm nối ở M3.",
       invariants: [
         "INV-UMCP-01: 0 DÒNG SỬA ngoài api-library/Headless.UserMcp* (tuyệt đối không chạm Headless.Application/ISCore)",
         "Giữ nguyên RequiredOAuthAudience = \"mcp:user\" (PA 2 đã khóa)",
@@ -1208,9 +1214,9 @@ Viết và chạy PASS đủ 9 test case OAuth JWT (cùng toàn bộ test PAT c�
       boTaskId: "6b339ae23c0e9740eae80bce",
       gate: "M2",
       dependsOn: "Không (Mở khóa ngay #6 PACK-2B-2 khi hoàn tất)",
-      status: "READY",
-      progressPct: 0,
-      auditNotes: "PA 2 siêu gọn (~50–80 dòng) kế thừa ADR 07 AiDelegationTokenService đã có sẵn. 0 sửa Headless.UserMcp*, 0 sửa appsettings.",
+      status: "DONE",
+      progressPct: 100,
+      auditNotes: "[PASS WITH GIT-HYGIENE · 30/12 00:55] Đầu Não chạy độc lập dotnet test Headless.Application.Tests PASS 46/46 (0 failed, 1s); 0 dòng UserMcp*, 0 appsettings CoreAPI; chặn aud='mcp:user' ở cả MultiIssuerAccessTokenMiddleware & RemoteIdPAuthenticationExtensions (/ws/graphql); khớp 100% claim với PACK-2A. Việc nhỏ: hoàn nguyên .vscode/settings.json & commit riêng 7 file PACK-2B-1. Đã mở khóa #6 PACK-2B-2!",
       invariants: [
         "0 DÒNG SỬA trong api-library/Headless.UserMcp* (đang do #3 PACK-2A chạy song song)",
         "0 DÒNG SỬA file cấu hình appsettings*.json của CoreAPI",
@@ -1264,9 +1270,9 @@ Nộp nguyên văn: \`git diff --numstat\` (0 file ngoài \`Headless.Application
       boTaskId: "6b339ae23c0e9740eae80b01",
       gate: "M2",
       dependsOn: "#1 PACK-1A (AI-105)",
-      status: "QUEUED",
+      status: "READY",
       progressPct: 0,
-      auditNotes: "Chờ #1 PACK-1A chốt xong nền RFX-1 (0 migration collision) để bắt đầu triển khai.",
+      auditNotes: "[ĐÃ MỞ KHÓA · 30/12 00:55] #1 PACK-1A đã PASS Cổng M1! Sẵn sàng copy Master Prompt #5 để chạy ngay Sóng 2 (nhớ xử lý kèm 2 mục nhỏ VG-01 vite check & AGG-04 multi-replica re-check).",
       invariants: [
         "Cô lập logic mới vào internal/ext/<domain>/ và web/src/ext/ (<= 3 dòng hook ở tệp lõi)",
         "Không tạo v000xxx_*.go; không xây Widget v2 UI hay Video Parser trong GĐ1",
@@ -1320,9 +1326,9 @@ Chạy build & kiểm thử thật (\`bash build.sh --test ./internal/...\`, \`.
       boTaskId: "6b339ae23c0e9740eae80bce",
       gate: "M2",
       dependsOn: "#4 PACK-2B-1 (AI-109a) & #3 PACK-2A (AI-108)",
-      status: "QUEUED",
+      status: "READY",
       progressPct: 0,
-      auditNotes: "Đã loại bỏ hoàn toàn FRONTEND/admin theo chỉ đạo. Chỉ làm trên monorepo FRONTEND/cms (apps/cms, qlvh, cdt).",
+      auditNotes: "[ĐÃ MỞ KHÓA · 30/12 00:55] #3 PACK-2A & #4 PACK-2B-1 đều đã PASS! Sẵn sàng copy Master Prompt #6 để chạy ngay trên E:\\HEADLESS_CORE_2025\\FRONTEND\\cms (nhớ commit sạch PACK-2B-1 trước; 0 đụng FRONTEND/admin).",
       invariants: [
         "0 DÒNG SỬA trong E:\\HEADLESS_CORE_2025\\FRONTEND\\admin",
         "Lazy Exchange: chỉ gọi exchange-mcp-token khi mở Chat & đúng Nhóm 1 (staff/admin, isRoot=false, có regcode)",

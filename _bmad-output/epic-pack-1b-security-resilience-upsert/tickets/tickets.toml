@@ -1,0 +1,205 @@
+# Standalone Epic: PACK-1B (Giai đoạn 1 · Mốc M2) — Vá Scope Lock, MCP Graceful Fallback, UPSERT_API, Rate Limit 429, Wildcard *.qltn.vn & Trần Mode 5 64K
+# Wave 1: S1, S2, S3, S4 (4 parallel lanes, 0 mutable path overlap)
+# Wave 2: S5 (after S1), S6 (after S3) (2 parallel lanes, 0 mutable path overlap)
+# Wave 3: S7 (Live Gate M2 — Backup MySQL, Full Build/Test Go CGO + FE, Deploy Docker :3060 + :18000, GATE-01..09 + 6 Live Probes, Return Evidence Bundle)
+next_id = 8
+
+[[entry]]
+id = 1
+type = "story"
+title = "[PACK-1B · M2] Vá withAgentEnforcedDocScope trong internal/ext/scope và thin hook agent.go"
+description = "Tạo internal/ext/scope/agent_scope.go nạp server-side locked_doc_ids, locked_meta_data_filter, strict_metadata_scope và fallback dataset_ids từ Canvas DSL vào root trong RunAgent; cấm tuyệt đối userInput ghi đè/nới rộng khi có server lock, strict_metadata_scope hoặc public embed_web; fail-closed []string{} khi strict không khớp."
+verify = "Unit tests SL-01..SL-07 trong internal/ext/scope/agent_scope_test.go và internal/service/agent_scope_lock_test.go PASS 100%; diff internal/service/agent.go <= 15 dòng thêm mới."
+covers = ["REQ-01", "REQ-02"]
+okrs = ["OKR-1", "OKR-3"]
+invariants = ["INV-2", "INV-5"]
+context = [
+  "_bmad-output/epic-pack-1b-security-resilience-upsert/epic-pack-1b-security-resilience-upsert.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-1-ragflow/SPEC.md",
+  "internal/service/agent.go",
+]
+references = [
+  "parent — _bmad-output/epic-pack-1b-security-resilience-upsert/epic-pack-1b-security-resilience-upsert.md, Requirements REQ-01..02",
+  "spec — _bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-1-ragflow/SPEC.md, Section 2 (PACK-1B item 1)",
+]
+after = []
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = false
+
+[[entry]]
+id = 2
+type = "story"
+title = "[PACK-1B · M2] Mở cổng UPSERT_API PUT/DELETE idempotent (internal/ext/sync & custom_routes.go)"
+description = "Xây dựng PUT/DELETE /api/v1/datasets/:dataset_id/documents/external/:source_key trong internal/ext/sync/ và thin adapter internal/service/document/external_upsert_custom.go, tái sử dụng bảng external_document_sync_map (PACK-1A), hội tụ định danh với RestAPIConnector qua DocumentIDResolver, kiểm tra ACL update/delete, và cập nhật test route 404 của PACK-1A."
+verify = "Unit tests UP-01..UP-08 trong internal/ext/sync/*_test.go và internal/router/custom_routes*_test.go PASS 100%; 0 sửa internal/migration/v000*.go; 0 sửa sync_document.go."
+covers = ["REQ-03", "REQ-04"]
+okrs = ["OKR-2", "OKR-3"]
+invariants = ["INV-1", "INV-2", "INV-4", "INV-5"]
+context = [
+  "_bmad-output/epic-pack-1b-security-resilience-upsert/epic-pack-1b-security-resilience-upsert.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/contracts/CONTRACT-02-atlas-ragflow-feed1-and-upsert-api.md",
+  "internal/ext/schema/models.go",
+  "internal/service/document/sync_document.go",
+  "internal/router/custom_routes.go",
+  "internal/router/custom_routes_test.go",
+  "internal/router/custom_routes_boundary_test.go",
+]
+references = [
+  "parent — _bmad-output/epic-pack-1b-security-resilience-upsert/epic-pack-1b-security-resilience-upsert.md, Requirements REQ-03..04",
+  "contract — _bmad-output/program-phase1-ecosystem-foundation/contracts/CONTRACT-02-atlas-ragflow-feed1-and-upsert-api.md, Section 2",
+]
+after = []
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = false
+
+[[entry]]
+id = 3
+type = "story"
+title = "[PACK-1B · M2] Gateway Backend: Rate Limit 429 & Wildcard Origin *.qltn.vn đồng bộ Chatbot/Agentbot/CORS"
+description = "Tạo leaf package internal/ext/gateway/ hỗ trợ wildcard single-label https://*.qltn.vn tối đa 500 origins và token-bucket rate limit Kvrocks EvalTokenBucketStrict + fallback in-memory (60 RPM, burst 20, HTTP 429 + Retry-After, key c.ClientIP()); áp đồng bộ enforceWidgetOrigin lên Chatbot, Agentbot, CORS và validate prompt_config.widget_auth_config."
+verify = "Unit tests GW-01, GW-02, GW-04..07 trong internal/ext/gateway/*_test.go, internal/entity/widget_auth_test.go, internal/router/cors_test.go và internal/handler/bot_origin_test.go PASS 100%; spine hooks <= 15 dòng/file."
+covers = ["REQ-05", "REQ-06"]
+okrs = ["OKR-1", "OKR-3"]
+invariants = ["INV-2", "INV-5"]
+context = [
+  "_bmad-output/epic-pack-1b-security-resilience-upsert/epic-pack-1b-security-resilience-upsert.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-1-ragflow/SPEC.md",
+  "internal/entity/widget_auth.go",
+  "internal/entity/widget_auth_test.go",
+  "internal/router/router.go",
+  "internal/router/cors.go",
+  "internal/router/cors_test.go",
+  "internal/handler/bot.go",
+  "internal/service/bot.go",
+  "internal/service/chat.go",
+]
+references = [
+  "parent — _bmad-output/epic-pack-1b-security-resilience-upsert/epic-pack-1b-security-resilience-upsert.md, Requirements REQ-05..06",
+  "spec — _bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-1-ragflow/SPEC.md, Section 2 (PACK-1B item 4)",
+]
+after = []
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = false
+
+[[entry]]
+id = 4
+type = "story"
+title = "[PACK-1B · M2] Hạ trần Mode 5 về 64_000 & mở rộng mock lỗi CONTRACT-01 trên local-ai-hub"
+description = "Đồng bộ defaultAgenticTokenBudget tại internal/service/agentic_pipeline.go:76 từ 500_000 về common.DefaultAgenticTokenBudget (64_000), cập nhật chú thích environments.go, và bổ sung fault-injection CONTRACT-01 (401 TOKEN_EXPIRED, 401 CREDENTIAL_REVOKED, 403, 429, 503, timeout 12s, isError=true) + counter mcp_faults trên tools/local-ai-hub/main.go giữ tương thích GATE-09."
+verify = "Unit tests M5-01..03 trong internal/service/agentic_budget_test.go và tools/local-ai-hub/main_test.go PASS 100%; /mcp mặc định không đổi hành vi cho GATE-09."
+covers = ["REQ-07", "REQ-08"]
+okrs = ["OKR-2", "OKR-3"]
+invariants = ["INV-2", "INV-5"]
+context = [
+  "_bmad-output/epic-pack-1b-security-resilience-upsert/epic-pack-1b-security-resilience-upsert.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/contracts/CONTRACT-01-qltn-ragflow-oauth-jwt-mcp.md",
+  "internal/service/agentic_pipeline.go",
+  "internal/common/token_budget.go",
+  "internal/common/environments.go",
+  "tools/local-ai-hub/main.go",
+]
+references = [
+  "parent — _bmad-output/epic-pack-1b-security-resilience-upsert/epic-pack-1b-security-resilience-upsert.md, Requirements REQ-07..08",
+  "spec — _bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-1-ragflow/SPEC.md, Section 2 (PACK-1B item 5)",
+]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+plan_checkpoint = false
+
+[[entry]]
+id = 5
+type = "story"
+title = "[PACK-1B · M2] MCP Graceful Fallback, phân loại 401 SSE, bypass T0 Cache & cổng local http://"
+description = "Tạo internal/ext/mcp/{signal,fallback}.go chuyển timeout >10s/5xx/503/429/403/transport/isError=true thành tool-text đã redact (err=nil, 0 crash Eino ToolsNode); parse bounded allowlist errorCode/Retry-After/WWW-Authenticate trong checkMCPHTTPStatus; phát SSE mcp_auth_expired/mcp_auth_cleared; bypass T0 cache khi HasRuntimeAuth(ctx); mở http:// header chỉ khi AllowPrivateHosts && !RequireHTTPS."
+verify = "Unit tests MCP-01..08 trong internal/ext/mcp/fallback_test.go, internal/agent/tool/mcp_test.go và internal/mcp/client/auth_test.go PASS 100%; 0 lộ token/raw body."
+covers = ["REQ-09", "REQ-10"]
+okrs = ["OKR-1", "OKR-3"]
+invariants = ["INV-2", "INV-3", "INV-5"]
+context = [
+  "_bmad-output/epic-pack-1b-security-resilience-upsert/epic-pack-1b-security-resilience-upsert.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/contracts/CONTRACT-01-qltn-ragflow-oauth-jwt-mcp.md",
+  "internal/mcp/client/auth_policy.go",
+  "internal/mcp/client/mcp_client.go",
+  "internal/mcp/client/mcp_call.go",
+  "internal/mcp/client/auth_test.go",
+  "internal/agent/tool/mcp.go",
+  "internal/agent/tool/mcp_test.go",
+  "internal/service/agent.go",
+  "internal/service/chat_pipeline.go",
+]
+references = [
+  "parent — _bmad-output/epic-pack-1b-security-resilience-upsert/epic-pack-1b-security-resilience-upsert.md, Requirements REQ-09..10",
+  "contract — _bmad-output/program-phase1-ecosystem-foundation/contracts/CONTRACT-01-qltn-ragflow-oauth-jwt-mcp.md, Sections 3–5",
+]
+after = [1]
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = false
+
+[[entry]]
+id = 6
+type = "story"
+title = "[PACK-1B · M2] Frontend Auth Bridge reactive (1 replay/turn), Wildcard Origin & AI-RETRO-02"
+description = "Tạo web/src/ext/origin-matcher.ts và web/src/ext/mcp-auth-bridge.ts (re-export qua web/src/ext/index.ts); nâng cấp use-dynamic-mcp-auth-bridge.ts, use-send-message.ts, use-send-agent-message.ts, use-send-shared-message.ts và embed-dialog/index.tsx (500 origins, single-label *.qltn.vn, postMessage origin cụ thể, RAGFLOW_WIDGET_AUTH_EXPIRED chờ 4s + tối đa 1 replay/turn, AUTH_CLEARED); thêm kiểm tra vite.config.ts (AI-RETRO-02). 0 sửa floating-chat-widget.tsx."
+verify = "oxfmt --check, oxlint, tsc diff-scoped (0 lỗi mới), Jest mục tiêu (mcp-auth-bridge, origin-matcher, use-dynamic-mcp-auth-bridge, ext-seam-boundary, embed-dialog) và npm run build PASS 100%."
+covers = ["REQ-11", "REQ-12"]
+okrs = ["OKR-1", "OKR-3"]
+invariants = ["INV-2", "INV-3", "INV-5"]
+context = [
+  "_bmad-output/epic-pack-1b-security-resilience-upsert/epic-pack-1b-security-resilience-upsert.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/contracts/CONTRACT-01-qltn-ragflow-oauth-jwt-mcp.md",
+  "web/src/ext/index.ts",
+  "web/src/ext/__tests__/ext-seam-boundary.test.ts",
+  "web/src/hooks/use-dynamic-mcp-auth-bridge.ts",
+  "web/src/hooks/__tests__/use-dynamic-mcp-auth-bridge.test.ts",
+  "web/src/hooks/use-send-message.ts",
+  "web/src/pages/agent/chat/use-send-agent-message.ts",
+  "web/src/pages/agent/hooks/use-send-shared-message.ts",
+  "web/src/components/embed-dialog/index.tsx",
+  "web/vite.config.ts",
+]
+references = [
+  "parent — _bmad-output/epic-pack-1b-security-resilience-upsert/epic-pack-1b-security-resilience-upsert.md, Requirements REQ-11..12",
+  "contract — _bmad-output/program-phase1-ecosystem-foundation/contracts/CONTRACT-01-qltn-ragflow-oauth-jwt-mcp.md, Section 4",
+]
+after = [3]
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = false
+
+[[entry]]
+id = 7
+type = "story"
+title = "[PACK-1B · LIVE GATE M2] Backup MySQL, Full Build/Test, Deploy :3060 + :18000, GATE-01..09 & Return Evidence Bundle"
+description = "Sao lưu live MySQL backup_pre_pack1b.sql, chạy full Go CGO ./build.sh --test ./internal/... (ragflow-go-builder:wave6) + local-ai-hub go test + --help exit 0 + FE diff-scoped & npm run build + audit_upstream_delta.ps1 -SkipFetch; rebuild & deploy Docker Desktop :3060 + ragflow-local-ai-hub :18000; chạy GATE-01..09 và đủ 6 kịch bản sống SPEC.md §3.4; xuất nguyên văn RETURN_EVIDENCE_BUNDLE_PACK1B.md."
+verify = "backup_pre_pack1b.sql tồn tại; Docker :3060 & :18000 Up/200; GATE-01..09 & 6 probes SPEC.md §3.4 PASS; RETURN_EVIDENCE_BUNDLE_PACK1B.md đầy đủ nguyên văn 5 mục SPEC.md §3."
+covers = ["REQ-13", "REQ-14"]
+okrs = ["OKR-1", "OKR-2", "OKR-3"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5", "INV-6"]
+context = [
+  "_bmad-output/epic-pack-1b-security-resilience-upsert/epic-pack-1b-security-resilience-upsert.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-1-ragflow/SPEC.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/RETURN_EVIDENCE_AUDIT_CHECKLIST.md",
+  "portainer-stack.yaml",
+  "docker/docker-compose.local-ai-hub.yml",
+  "internal/e2e/closedloop/full_platform_e2e_test.go",
+]
+references = [
+  "parent — _bmad-output/epic-pack-1b-security-resilience-upsert/epic-pack-1b-security-resilience-upsert.md, Requirements REQ-13..14 & Done when",
+  "spec — _bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-1-ragflow/SPEC.md, Section 3",
+]
+after = [1, 2, 3, 4, 5, 6]
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = false

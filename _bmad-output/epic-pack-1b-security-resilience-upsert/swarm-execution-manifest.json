@@ -1,0 +1,525 @@
+{
+  "schema_version": "1.6.0",
+  "generated_at": "2026-12-29T19:55:02.925055+00:00",
+  "project_root": "D:\\PROJECTS\\RagFlowMaster",
+  "git": {
+    "available": true,
+    "branch": "feat/connect-to-atlas",
+    "head": "f91a70d42",
+    "is_dirty": true,
+    "dirty_files": [
+      "M _bmad-output/program-phase1-ecosystem-foundation/RETURN_EVIDENCE_AUDIT_CHECKLIST.md",
+      " M _bmad-output/program-phase1-ecosystem-foundation/control-center-phase1.html",
+      "?? _bmad-output/epic-pack-1b-security-resilience-upsert/"
+    ]
+  },
+  "environment_preflight": {
+    "config_user_toml_path": "D:\\PROJECTS\\RagFlowMaster\\_bmad\\custom\\config.user.toml",
+    "configured_active_initiative": "epic-pack-1a-rfx1-foundation",
+    "expected_active_initiative": "epic-pack-1b-security-resilience-upsert",
+    "active_initiative_matches_target": false,
+    "active_initiative_synced": false,
+    "bmad_output_gitignored": false,
+    "required_bmad_output_git_add": "git add",
+    "worktree_fallback_root": "D:\\PROJECTS\\RagFlowMaster\\.bmad-loop\\runs",
+    "review_cache_dir": "D:\\PROJECTS\\RagFlowMaster\\.bmad-loop\\cache",
+    "worktree_fallback_gitignored": true,
+    "review_cache_gitignored": true,
+    "node_modules_candidates": []
+  },
+  "context_diagnosis": {
+    "detected_stage": "fresh_start",
+    "recommended_plan": "Cây ticket sạch sẵn sàng khởi chạy mới (7 ticket trên 3 wave). Lệnh `run` sẽ chạy song song từ Wave 1 đến hết các Epic Quality Gates."
+  },
+  "container_type": "epic",
+  "container_folder": "epic-pack-1b-security-resilience-upsert",
+  "container_dir": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1b-security-resilience-upsert",
+  "project_governance": {
+    "rules_toml_path": "D:\\PROJECTS\\RagFlowMaster\\_bmad\\custom\\rules.toml",
+    "custom_rule_ids": [
+      "ragflow-workflow-governance",
+      "ragflow-agent-governance"
+    ],
+    "high_risk_three_lens_lock": false,
+    "tea_behavioral_honesty_lock": false,
+    "deferred_work_gate_lock": false,
+    "deferred_work_path": "",
+    "deferred_work_open_items_estimate": 0
+  },
+  "selected_epics": [
+    {
+      "id": null,
+      "slug": "epic-pack-1b-security-resilience-upsert",
+      "refined": true,
+      "gated_by": []
+    }
+  ],
+  "readiness": {
+    "ready_for_autopilot": true,
+    "blocker_count": 0,
+    "warning_count": 2,
+    "blockers": [],
+    "warnings": [
+      "Git working tree đang bẩn (3 tệp chưa commit — có thể phiên khác đang làm dở): ['M _bmad-output/program-phase1-ecosystem-foundation/RETURN_EVIDENCE_AUDIT_CHECKLIST.md', ' M _bmad-output/program-phase1-ecosystem-foundation/control-center-phase1.html', '?? _bmad-output/epic-pack-1b-security-resilience-upsert/'] (đang chạy với `--allow-dirty`).",
+      "`_bmad/custom/config.user.toml` đang đặt `active_initiative=epic-pack-1a-rfx1-foundation` khác mục tiêu `epic-pack-1b-security-resilience-upsert` — chạy với `--sync-active-initiative` ở Bước 2.0 và luôn truyền rõ `<container-folder>` cho `tickets.py`."
+    ],
+    "spec_lint_summary": {
+      "total": 0,
+      "by_rule": {}
+    }
+  },
+  "summary": {
+    "total_selected_tickets": 7,
+    "already_done": 0,
+    "already_dropped": 0,
+    "wave0_review_and_land": 0,
+    "schedulable_build_tickets": 7,
+    "signoff_gate_tickets": 0,
+    "waiting_on_human_signoff": 0,
+    "hitl_before_build": 0,
+    "pre_blocked": 0,
+    "downstream_of_blocked": 0,
+    "wave_count": 3,
+    "max_parallel_cap": 6,
+    "max_peak_slots_cap": 12.0,
+    "max_wave_width": 3,
+    "max_wave_peak_slots": 12.0
+  },
+  "pre_wave_review_and_land": [],
+  "waves": [
+    {
+      "wave": 1,
+      "parallel_count": 3,
+      "estimated_peak_slots": 12.0,
+      "recommended_reviewers": 1,
+      "epics_touched": [
+        "epic-pack-1b-security-resilience-upsert"
+      ],
+      "tickets": [
+        {
+          "ref": "1",
+          "epic": "epic-pack-1b-security-resilience-upsert",
+          "title": "[PACK-1B · M2] Vá withAgentEnforcedDocScope trong internal/ext/scope và thin hook agent.go",
+          "risk": "high",
+          "effective_risk_tier": "high",
+          "initial_model": "Gemini Neon (XHigh)",
+          "escalate_model": "Gemini Neon (XHigh)",
+          "model_reason": "risk=high",
+          "build_route": "full",
+          "build_review": "thorough",
+          "step3_implementer_model": "Gemini Neon (High)",
+          "step4_review_lens_model": "inherit",
+          "dev_verification_tier": "targeted-fast",
+          "external_reviewer_mode": "blindspot-audit-5point",
+          "max_step2_research_subagents": 2,
+          "peak_agent_slots": 4.0,
+          "max_review_rounds": 8,
+          "worker_name": "dev-1",
+          "workspace": "share",
+          "story_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1b-security-resilience-upsert\\tickets\\story-pack1b-agent-enforced-doc-scope-lock.md",
+          "plan_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1b-security-resilience-upsert\\tickets\\story-pack1b-agent-enforced-doc-scope-lock-plan.md",
+          "mutable_paths": [
+            "internal/service/agent.go"
+          ],
+          "readonly_paths_count": 2,
+          "after_in_scope": [],
+          "requires_story_live_gate": false,
+          "stop_at_built_for_signoff": false,
+          "plan_checkpoint": false,
+          "done_checkpoint": false
+        },
+        {
+          "ref": "2",
+          "epic": "epic-pack-1b-security-resilience-upsert",
+          "title": "[PACK-1B · M2] Mở cổng UPSERT_API PUT/DELETE idempotent (internal/ext/sync & custom_routes.go)",
+          "risk": "high",
+          "effective_risk_tier": "high",
+          "initial_model": "Gemini Neon (XHigh)",
+          "escalate_model": "Gemini Neon (XHigh)",
+          "model_reason": "risk=high",
+          "build_route": "full",
+          "build_review": "thorough",
+          "step3_implementer_model": "Gemini Neon (High)",
+          "step4_review_lens_model": "inherit",
+          "dev_verification_tier": "targeted-fast",
+          "external_reviewer_mode": "blindspot-audit-5point",
+          "max_step2_research_subagents": 2,
+          "peak_agent_slots": 4.0,
+          "max_review_rounds": 8,
+          "worker_name": "dev-2",
+          "workspace": "share",
+          "story_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1b-security-resilience-upsert\\tickets\\story-pack1b-external-document-upsert-api.md",
+          "plan_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1b-security-resilience-upsert\\tickets\\story-pack1b-external-document-upsert-api-plan.md",
+          "mutable_paths": [
+            "internal/ext/schema/models.go",
+            "internal/service/document/sync_document.go",
+            "internal/router/custom_routes.go",
+            "internal/router/custom_routes_test.go",
+            "internal/router/custom_routes_boundary_test.go"
+          ],
+          "readonly_paths_count": 2,
+          "after_in_scope": [],
+          "requires_story_live_gate": false,
+          "stop_at_built_for_signoff": false,
+          "plan_checkpoint": false,
+          "done_checkpoint": false
+        },
+        {
+          "ref": "3",
+          "epic": "epic-pack-1b-security-resilience-upsert",
+          "title": "[PACK-1B · M2] Gateway Backend: Rate Limit 429 & Wildcard Origin *.qltn.vn đồng bộ Chatbot/Agentbot/CORS",
+          "risk": "high",
+          "effective_risk_tier": "high",
+          "initial_model": "Gemini Neon (XHigh)",
+          "escalate_model": "Gemini Neon (XHigh)",
+          "model_reason": "risk=high",
+          "build_route": "full",
+          "build_review": "thorough",
+          "step3_implementer_model": "Gemini Neon (High)",
+          "step4_review_lens_model": "inherit",
+          "dev_verification_tier": "targeted-fast",
+          "external_reviewer_mode": "blindspot-audit-5point",
+          "max_step2_research_subagents": 2,
+          "peak_agent_slots": 4.0,
+          "max_review_rounds": 8,
+          "worker_name": "dev-3",
+          "workspace": "share",
+          "story_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1b-security-resilience-upsert\\tickets\\story-pack1b-gateway-ratelimit-and-wildcard-origin.md",
+          "plan_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1b-security-resilience-upsert\\tickets\\story-pack1b-gateway-ratelimit-and-wildcard-origin-plan.md",
+          "mutable_paths": [
+            "internal/entity/widget_auth.go",
+            "internal/entity/widget_auth_test.go",
+            "internal/router/router.go",
+            "internal/router/cors.go",
+            "internal/router/cors_test.go",
+            "internal/handler/bot.go",
+            "internal/service/bot.go",
+            "internal/service/chat.go"
+          ],
+          "readonly_paths_count": 2,
+          "after_in_scope": [],
+          "requires_story_live_gate": false,
+          "stop_at_built_for_signoff": false,
+          "plan_checkpoint": false,
+          "done_checkpoint": false
+        }
+      ]
+    },
+    {
+      "wave": 2,
+      "parallel_count": 3,
+      "estimated_peak_slots": 12.0,
+      "recommended_reviewers": 1,
+      "epics_touched": [
+        "epic-pack-1b-security-resilience-upsert"
+      ],
+      "tickets": [
+        {
+          "ref": "4",
+          "epic": "epic-pack-1b-security-resilience-upsert",
+          "title": "[PACK-1B · M2] Hạ trần Mode 5 về 64_000 & mở rộng mock lỗi CONTRACT-01 trên local-ai-hub",
+          "risk": "medium",
+          "effective_risk_tier": "high",
+          "initial_model": "Gemini Neon (XHigh)",
+          "escalate_model": "Gemini Neon (XHigh)",
+          "model_reason": "sensitive_signal(security)",
+          "build_route": "full",
+          "build_review": "thorough",
+          "step3_implementer_model": "Gemini Neon (High)",
+          "step4_review_lens_model": "inherit",
+          "dev_verification_tier": "targeted-fast",
+          "external_reviewer_mode": "blindspot-audit-5point",
+          "max_step2_research_subagents": 2,
+          "peak_agent_slots": 4.0,
+          "max_review_rounds": 8,
+          "worker_name": "dev-4",
+          "workspace": "share",
+          "story_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1b-security-resilience-upsert\\tickets\\story-pack1b-mode5-budget-and-local-ai-hub-faults.md",
+          "plan_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1b-security-resilience-upsert\\tickets\\story-pack1b-mode5-budget-and-local-ai-hub-faults-plan.md",
+          "mutable_paths": [
+            "internal/service/agentic_pipeline.go",
+            "internal/common/token_budget.go",
+            "internal/common/environments.go",
+            "tools/local-ai-hub/main.go"
+          ],
+          "readonly_paths_count": 2,
+          "after_in_scope": [],
+          "requires_story_live_gate": false,
+          "stop_at_built_for_signoff": false,
+          "plan_checkpoint": false,
+          "done_checkpoint": false
+        },
+        {
+          "ref": "5",
+          "epic": "epic-pack-1b-security-resilience-upsert",
+          "title": "[PACK-1B · M2] MCP Graceful Fallback, phân loại 401 SSE, bypass T0 Cache & cổng local http://",
+          "risk": "high",
+          "effective_risk_tier": "high",
+          "initial_model": "Gemini Neon (XHigh)",
+          "escalate_model": "Gemini Neon (XHigh)",
+          "model_reason": "risk=high",
+          "build_route": "full",
+          "build_review": "thorough",
+          "step3_implementer_model": "Gemini Neon (High)",
+          "step4_review_lens_model": "inherit",
+          "dev_verification_tier": "targeted-fast",
+          "external_reviewer_mode": "blindspot-audit-5point",
+          "max_step2_research_subagents": 2,
+          "peak_agent_slots": 4.0,
+          "max_review_rounds": 8,
+          "worker_name": "dev-5",
+          "workspace": "share",
+          "story_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1b-security-resilience-upsert\\tickets\\story-pack1b-mcp-graceful-fallback-and-401-sse.md",
+          "plan_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1b-security-resilience-upsert\\tickets\\story-pack1b-mcp-graceful-fallback-and-401-sse-plan.md",
+          "mutable_paths": [
+            "internal/mcp/client/auth_policy.go",
+            "internal/mcp/client/mcp_client.go",
+            "internal/mcp/client/mcp_call.go",
+            "internal/mcp/client/auth_test.go",
+            "internal/agent/tool/mcp.go",
+            "internal/agent/tool/mcp_test.go",
+            "internal/service/agent.go",
+            "internal/service/chat_pipeline.go"
+          ],
+          "readonly_paths_count": 2,
+          "after_in_scope": [
+            "1"
+          ],
+          "requires_story_live_gate": false,
+          "stop_at_built_for_signoff": false,
+          "plan_checkpoint": false,
+          "done_checkpoint": false
+        },
+        {
+          "ref": "6",
+          "epic": "epic-pack-1b-security-resilience-upsert",
+          "title": "[PACK-1B · M2] Frontend Auth Bridge reactive (1 replay/turn), Wildcard Origin & AI-RETRO-02",
+          "risk": "high",
+          "effective_risk_tier": "high",
+          "initial_model": "Gemini Neon (XHigh)",
+          "escalate_model": "Gemini Neon (XHigh)",
+          "model_reason": "risk=high",
+          "build_route": "full",
+          "build_review": "thorough",
+          "step3_implementer_model": "Gemini Neon (High)",
+          "step4_review_lens_model": "inherit",
+          "dev_verification_tier": "targeted-fast",
+          "external_reviewer_mode": "blindspot-audit-5point",
+          "max_step2_research_subagents": 2,
+          "peak_agent_slots": 4.0,
+          "max_review_rounds": 8,
+          "worker_name": "dev-6",
+          "workspace": "share",
+          "story_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1b-security-resilience-upsert\\tickets\\story-pack1b-frontend-auth-bridge-and-wildcard-origin.md",
+          "plan_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1b-security-resilience-upsert\\tickets\\story-pack1b-frontend-auth-bridge-and-wildcard-origin-plan.md",
+          "mutable_paths": [
+            "web/src/ext/index.ts",
+            "web/src/ext/__tests__/ext-seam-boundary.test.ts",
+            "web/src/hooks/use-dynamic-mcp-auth-bridge.ts",
+            "web/src/hooks/__tests__/use-dynamic-mcp-auth-bridge.test.ts",
+            "web/src/hooks/use-send-message.ts",
+            "web/src/pages/agent/chat/use-send-agent-message.ts",
+            "web/src/pages/agent/hooks/use-send-shared-message.ts",
+            "web/src/components/embed-dialog/index.tsx",
+            "web/vite.config.ts"
+          ],
+          "readonly_paths_count": 2,
+          "after_in_scope": [
+            "3"
+          ],
+          "requires_story_live_gate": false,
+          "stop_at_built_for_signoff": false,
+          "plan_checkpoint": false,
+          "done_checkpoint": false
+        }
+      ]
+    },
+    {
+      "wave": 3,
+      "parallel_count": 1,
+      "estimated_peak_slots": 4.0,
+      "recommended_reviewers": 1,
+      "epics_touched": [
+        "epic-pack-1b-security-resilience-upsert"
+      ],
+      "tickets": [
+        {
+          "ref": "7",
+          "epic": "epic-pack-1b-security-resilience-upsert",
+          "title": "[PACK-1B · LIVE GATE M2] Backup MySQL, Full Build/Test, Deploy :3060 + :18000, GATE-01..09 & Return Evidence Bundle",
+          "risk": "high",
+          "effective_risk_tier": "high",
+          "initial_model": "Gemini Neon (XHigh)",
+          "escalate_model": "Gemini Neon (XHigh)",
+          "model_reason": "risk=high",
+          "build_route": "full",
+          "build_review": "thorough",
+          "step3_implementer_model": "Gemini Neon (High)",
+          "step4_review_lens_model": "inherit",
+          "dev_verification_tier": "targeted-fast",
+          "external_reviewer_mode": "blindspot-audit-5point",
+          "max_step2_research_subagents": 2,
+          "peak_agent_slots": 4.0,
+          "max_review_rounds": 8,
+          "worker_name": "dev-7",
+          "workspace": "share",
+          "story_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1b-security-resilience-upsert\\tickets\\story-pack1b-live-docker-m2-and-return-evidence.md",
+          "plan_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1b-security-resilience-upsert\\tickets\\story-pack1b-live-docker-m2-and-return-evidence-plan.md",
+          "mutable_paths": [
+            "portainer-stack.yaml",
+            "docker/docker-compose.local-ai-hub.yml",
+            "internal/e2e/closedloop/full_platform_e2e_test.go"
+          ],
+          "readonly_paths_count": 3,
+          "after_in_scope": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6"
+          ],
+          "requires_story_live_gate": false,
+          "stop_at_built_for_signoff": false,
+          "plan_checkpoint": false,
+          "done_checkpoint": false
+        }
+      ]
+    }
+  ],
+  "overlap_splits": [],
+  "fanout_throttles": [
+    {
+      "wave_considered": 1,
+      "deferred_to_later_wave": "4",
+      "candidate_slots": 4.0,
+      "wave_slots_used": 12.0,
+      "max_peak_slots": 12.0
+    }
+  ],
+  "performance_diagnostics": {
+    "serial_bottleneck_detected": false,
+    "serial_bottleneck_reason": "",
+    "oversized_scope_threshold_files": 12,
+    "oversized_scope_tickets": []
+  },
+  "epic_gates": [
+    {
+      "epic_slug": "epic-pack-1b-security-resilience-upsert",
+      "epic_id": null,
+      "trigger_after_wave": 3,
+      "total_tickets": 7,
+      "active_or_wave0_tickets": 7,
+      "has_new_code_or_followup_work": true,
+      "signoff_gate_tickets": [],
+      "waiting_on_upstream_signoff": [],
+      "hard_blocked_tickets": [],
+      "can_run_epic_gate_this_pass": true,
+      "close_epic_requires_human_signoff": false,
+      "closure_execution_mode": "pipelined-parallel-readonly",
+      "existing_artifacts": {
+        "retrospective": {
+          "exists": false,
+          "path": "",
+          "verdict": "",
+          "date": "",
+          "already_passed": false
+        },
+        "tea_trace": {
+          "exists": false,
+          "path": "",
+          "gate_status": "",
+          "evaluated_at": "",
+          "already_passed": false
+        },
+        "tea_automate": {
+          "exists": false,
+          "path": "",
+          "workflow_status": "",
+          "last_saved": "",
+          "already_completed": false
+        },
+        "tea_nfr": {
+          "exists": false,
+          "path": "",
+          "workflow_status": "",
+          "already_completed": false
+        }
+      },
+      "skipped_steps_already_passed": [],
+      "gate_steps": [
+        "bmad-tea-automate (expand + run-and-heal)",
+        "repo-runtime-gate (from AGENTS.md + rules.toml: build/PG16/Docker/browser UAT)",
+        "bmad-tea-trace (behavioral honesty + traceability matrix + PASS gate)",
+        "bmad-tea-nfr (when security/performance/reliability/NFR scope applies)",
+        "bmad-retrospective -H epic-pack-1b-security-resilience-upsert"
+      ]
+    }
+  ],
+  "escalations_known_upfront": {
+    "human_signoff_checkpoints": [],
+    "waiting_on_human_signoff": [],
+    "hitl_before_build": [],
+    "pre_blocked": [],
+    "downstream_of_blocked": []
+  },
+  "swarm_topology": {
+    "swarm_title": "bmad-autopilot: epic-pack-1b-security-resilience-upsert",
+    "use_channels": false,
+    "channels": [],
+    "recommended_reviewers": 1,
+    "escalation_policy": "continue-independent-and-escalate-at-end",
+    "fanout_balancer": {
+      "enabled": true,
+      "max_parallel_dev_cap": 6,
+      "max_peak_agent_slots": 12.0,
+      "anti_double_review": true,
+      "forbid_nested_swarm_add": true,
+      "review_lens_dispatch": "Write .diff/.claims.txt into review_cache_dir (.bmad-loop/cache/) and call invoke_subagent(TypeName='research', Model='inherit') in 1 turn (minimum 'Gemini Neon (High)' in Low-Quota mode; NEVER downgrade review lenses to 'flash'); use 'flash_lite'/'Gemini Helium (High)' ONLY for Step 2 read-only codebase exploration; NEVER call swarm{action:'add'} inside workers.",
+      "two_tier_verification": "dev-* runs incremental typecheck/build (no --force) + story-targeted tests; integrator runs 100% full repo regression suite ONCE per Wave after landing.",
+      "pipelined_epic_closure": "After tea-expander commits green (Tier 1), launch tea-gate (Tier 2 Trace/NFR) and retro-auditor (Tier 3 Gather/Aggregate/Diff-Review) IN PARALLEL on the frozen commit, then fold gate-decision-*.json into retro Phase 4 verdict.",
+      "low_quota_subwave_throttle": "When shared Gemini quota <= 20%, cap active devs to 2 per sub-wave (Wave 1A/1B) and prefer Gemini Neon (Medium)/(High) over Carbon High (keep review lenses >= Gemini Neon (High)).",
+      "auto_throttle_on_429": "On >=1 concurrent 429 or platform cross-vendor auto-jump while Gemini > 1%, switch worker back to Gemini Neon (Medium)/(High) via swarm{action:'model'} and cap next sub-wave to 2 devs."
+    },
+    "review_loop_policy": {
+      "low_medium_max_rounds": 3,
+      "high_risk_max_rounds": 8,
+      "early_stop_on_non_convergence_rounds": 2
+    },
+    "model_policy": {
+      "profile": "balanced",
+      "tiers": {
+        "fast_ops": "Gemini Helium (High)",
+        "balanced_low": "Gemini Neon (Medium)",
+        "balanced_medium": "Gemini Neon (High)",
+        "deep_critical": "Gemini Neon (XHigh)"
+      },
+      "role_models": {
+        "coordinator": "Gemini Neon (High)",
+        "monitor": "Gemini Hydrogen (High)",
+        "integrator": "Gemini Helium (High)",
+        "tea_expander": "Gemini Neon (High)",
+        "reviewer": "Gemini Neon (XHigh)",
+        "tea_gate": "Gemini Neon (XHigh)",
+        "retro_auditor": "Gemini Neon (XHigh)",
+        "fix_worker": "Gemini Neon (XHigh)",
+        "research_subagent": "Gemini Helium (High)"
+      },
+      "escalation_rules": {
+        "dev_review_round_trigger": 2,
+        "integrator_escalate_to": "Gemini Neon (XHigh)",
+        "tea_expander_escalate_to": "Gemini Neon (XHigh)",
+        "quota_fallback_chain": [
+          "Gemini Neon (XHigh)",
+          "Gemini Neon (High)",
+          "Gemini Neon (Medium)",
+          "Gemini Helium (High)",
+          "Gemini Helium (Medium)",
+          "Gemini Hydrogen (High)"
+        ]
+      },
+      "runtime_resolution": "Call swarm{action:'models'} at Vòng 2 start; assign each worker its role/ticket `initial_model`, and dynamically escalate via swarm{action:'model'} (keeping conversation history) when review hits round >= 2, integrator hits logic merge conflict / complex regression, or quota runs low."
+    },
+    "run_command": "/goal /bmad-epic-autopilot run epic-pack-1b-security-resilience-upsert"
+  }
+}

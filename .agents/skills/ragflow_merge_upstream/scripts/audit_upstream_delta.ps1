@@ -19,9 +19,17 @@ $ErrorActionPreference = "Stop"
 
 function Invoke-Git {
     param([string[]]$GitArgs)
-    $out = & git @GitArgs 2>&1
+    $prevEAP = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $out = & git @GitArgs 2>&1
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $prevEAP
+    }
     return [PSCustomObject]@{
-        ExitCode = $LASTEXITCODE
+        ExitCode = $code
         Lines    = @($out | ForEach-Object { $_.ToString() })
     }
 }

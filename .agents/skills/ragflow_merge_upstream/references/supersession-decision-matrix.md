@@ -1,6 +1,14 @@
 # Upstream-First Supersession Decision Matrix & Known Hotspots
 
-Last audited: **2026-12-21** (`patch/upstream-wave-20261221` vs `v1.1.0 @ 43ee1ef65` and `upstream/main @ 90e964ccd`).
+Last audited: **2026-12-29** (`patch/upstream-wave-20261229` vs `v1.1.0 @ 43ee1ef65` and `upstream/main @ 225914787`).
+
+## Wave 6 Landed Updates (`patch/upstream-wave-20261229`, 2026-12-29)
+
+- **Audit Script Hardening:** Fixed Windows PowerShell 5.1 stderr termination in `scripts/audit_upstream_delta.ps1` (`Invoke-Git` scopes `$ErrorActionPreference = "Continue"` around `& git` so `-Fetch` never trips on git progress output).
+- **Upstream Wave 6 P0/P1 Cherry-Picks (26 PRs, 0 DB migrations):**
+  - **P0 Security / Concurrency / Crash / Leak / DoS (7 PRs):** `#24130` (`CVE-2026-143864` block filesystem access in Canvas Jinja templates), `#22440` (reject API & beta keys of disabled users), `#23807` (`EmbeddingLRU.Get` write-lock data race fix, verified with `-race`), `#23568` (harness `*schema.AgenticMessage` panic), `#24100` (cyclic parent hang in structure navigation), `#24029` (drop per-memory Infinity chunk table + scoped ES delete on memory deletion), `#24190` (cap GitLab & Azure Blob downloads + minimal `ErrDocumentIneligible` sentinel in `syncer/connector/models.go` & `sync_runner.go`).
+  - **P1 UTF-8 / Parser / Table / Retrieval / Agent / LLM / NATS (19 PRs):** `#24066` (Unicode/Vietnamese/CJK query terms in `navigate_structure`), `#24064` (UTF-8 safe wiki topic truncation), `#23775` (`utf8.Valid` in `decodeWithCharset`), `#23788` (CSV bare CR), `#24125` (rowspan alignment after ragged table gaps), `#23900` (outer cells in bare row with nested table), `#20329` (`HierarchyTitleChunker` heading path after media), `#22176` (preserve year-like `(2023)` upload suffixes), `#19884` (prioritize complete hyphenated keywords), `#24080` (cross-language BM25 preservation), `#23042` (Deep Research `kbPrompt` token budget), `#23891`, `#23982`, `#23990`, `#22751`, `#24320` (agent canvas state/checkpoint/Jinja fixes), `#22064` (Anthropic large integers), `#22561` (`delta.reasoning` stream fallback), `#22614` (NATS syncer checkpoint bucket reuse).
+  - **Deferred to `v1.2.0` (cleanly skipped):** `#23981` (depends on unpicked `docx-vml.ts` refactor), `#23732` (depends on `#23616` `ChunkDoc.Figures` inline-image refactor), plus the 6 major in-flight `v1.2.0` tracks (`#21413` Ontology `v000026`, `#23663`/`#24332` VLM child chunks, `#24090` TokenChunker rewrite, `#24132` Knowledge Compile rewrite `v000022`/`v000025`, `#24150`/`#24361` Memory pipeline `v000019`/`v000020`, `#23600`/`#23808`/`#24301` Chat Turn Queue & UI redesign).
 
 ## Wave 5 Landed Updates (`patch/upstream-wave-20261221`, 2026-12-21)
 

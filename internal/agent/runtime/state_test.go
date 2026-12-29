@@ -269,7 +269,7 @@ func TestCanvasStateNestedWritePreservesSourceAndSnapshot(t *testing.T) {
 			t.Errorf("GetVar(%q) = %v, %v, want %q", ref, got, err, want)
 		}
 	}
-	if got := ValueAtPath(before["Draft"], "order.shipping.city"); got != "Paris" {
+	if got := before["Draft"]["order"].(map[string]any)["shipping"].(map[string]any)["city"]; got != "Paris" {
 		t.Errorf("previous draft city = %v, want Paris", got)
 	}
 }

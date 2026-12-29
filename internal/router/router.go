@@ -18,6 +18,7 @@ package router
 
 import (
 	"ragflow/internal/common"
+	"ragflow/internal/ext/gateway"
 	"ragflow/internal/handler"
 	"ragflow/internal/mcp"
 
@@ -202,11 +203,11 @@ func (r *Router) Setup(engine *gin.Engine) {
 		searchBotGroup.POST("/mindmap", r.searchBotHandler.MindMap)
 
 		chatBotGroup := apiBetaAuth.Group("/chatbots")
-		chatBotGroup.POST("/:dialog_id/completions", r.botHandler.ChatbotCompletion)
+		chatBotGroup.POST("/:dialog_id/completions", gateway.PublicCompletionRateLimitMiddleware("chatbot"), r.botHandler.ChatbotCompletion)
 		chatBotGroup.GET("/:dialog_id/info", r.botHandler.ChatbotInfo)
 
 		agentBotGroup := apiBetaAuth.Group("/agentbots")
-		agentBotGroup.POST("/:agent_id/completions", handler.MCPDynamicAuthMiddleware(), r.botHandler.AgentbotCompletion)
+		agentBotGroup.POST("/:agent_id/completions", gateway.PublicCompletionRateLimitMiddleware("agentbot"), handler.MCPDynamicAuthMiddleware(), r.botHandler.AgentbotCompletion)
 		agentBotGroup.GET("/:agent_id/inputs", r.botHandler.AgentbotInputs)
 		agentBotGroup.GET("/:agent_id/logs/:message_id", r.botHandler.GetAgentbotLogs)
 
@@ -326,7 +327,7 @@ func (r *Router) Setup(engine *gin.Engine) {
 				chat.POST("/audio/speech", r.chatHandler.ChatAudioSpeech)
 				chat.POST("/audio/transcription", r.chatHandler.ChatAudioTranscription)
 			}
-			v1.POST("/openai/:chat_id/chat/completions", ToggleChat(), r.openaiChatHandler.OpenAIChatCompletions)
+			v1.POST("/openai/:chat_id/chat/completions", gateway.PublicCompletionRateLimitMiddleware("openai"), ToggleChat(), r.openaiChatHandler.OpenAIChatCompletions)
 			v1.POST("/retrieval", r.datasetsHandler.SearchDatasets)
 
 			// Dataset routes

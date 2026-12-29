@@ -1,0 +1,372 @@
+{
+  "schema_version": "1.6.0",
+  "generated_at": "2026-12-29T15:36:07.997240+00:00",
+  "project_root": "D:\\PROJECTS\\RagFlowMaster",
+  "git": {
+    "available": true,
+    "branch": "feat/connect-to-atlas",
+    "head": "7df1ecfed",
+    "is_dirty": false,
+    "dirty_files": []
+  },
+  "environment_preflight": {
+    "config_user_toml_path": "D:\\PROJECTS\\RagFlowMaster\\_bmad\\custom\\config.user.toml",
+    "configured_active_initiative": "epic-pack-1a-rfx1-foundation",
+    "expected_active_initiative": "epic-pack-1a-rfx1-foundation",
+    "active_initiative_matches_target": true,
+    "active_initiative_synced": false,
+    "bmad_output_gitignored": false,
+    "required_bmad_output_git_add": "git add",
+    "worktree_fallback_root": "D:\\PROJECTS\\RagFlowMaster\\.bmad-loop\\runs",
+    "review_cache_dir": "D:\\PROJECTS\\RagFlowMaster\\.bmad-loop\\cache",
+    "worktree_fallback_gitignored": false,
+    "review_cache_gitignored": false,
+    "node_modules_candidates": []
+  },
+  "context_diagnosis": {
+    "detected_stage": "fresh_start",
+    "recommended_plan": "Cây ticket sạch sẵn sàng khởi chạy mới (4 ticket trên 2 wave). Lệnh `run` sẽ chạy song song từ Wave 1 đến hết các Epic Quality Gates."
+  },
+  "container_type": "epic",
+  "container_folder": "epic-pack-1a-rfx1-foundation",
+  "container_dir": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1a-rfx1-foundation",
+  "project_governance": {
+    "rules_toml_path": "D:\\PROJECTS\\RagFlowMaster\\_bmad\\custom\\rules.toml",
+    "custom_rule_ids": [
+      "ragflow-workflow-governance",
+      "ragflow-agent-governance"
+    ],
+    "high_risk_three_lens_lock": false,
+    "tea_behavioral_honesty_lock": false,
+    "deferred_work_gate_lock": false,
+    "deferred_work_path": "",
+    "deferred_work_open_items_estimate": 0
+  },
+  "selected_epics": [
+    {
+      "id": null,
+      "slug": "epic-pack-1a-rfx1-foundation",
+      "refined": true,
+      "gated_by": []
+    }
+  ],
+  "readiness": {
+    "ready_for_autopilot": true,
+    "blocker_count": 0,
+    "warning_count": 0,
+    "blockers": [],
+    "warnings": [],
+    "spec_lint_summary": {
+      "total": 0,
+      "by_rule": {}
+    }
+  },
+  "summary": {
+    "total_selected_tickets": 4,
+    "already_done": 0,
+    "already_dropped": 0,
+    "wave0_review_and_land": 0,
+    "schedulable_build_tickets": 4,
+    "signoff_gate_tickets": 0,
+    "waiting_on_human_signoff": 0,
+    "hitl_before_build": 0,
+    "pre_blocked": 0,
+    "downstream_of_blocked": 0,
+    "wave_count": 2,
+    "max_parallel_cap": 6,
+    "max_peak_slots_cap": 12.0,
+    "max_wave_width": 3,
+    "max_wave_peak_slots": 8.0
+  },
+  "pre_wave_review_and_land": [],
+  "waves": [
+    {
+      "wave": 1,
+      "parallel_count": 3,
+      "estimated_peak_slots": 8.0,
+      "recommended_reviewers": 1,
+      "epics_touched": [
+        "epic-pack-1a-rfx1-foundation"
+      ],
+      "tickets": [
+        {
+          "ref": "1",
+          "epic": "epic-pack-1a-rfx1-foundation",
+          "title": "[PACK-1A · M1] Mở rộng ext/schema: custom_schema_version và external_document_sync_map",
+          "risk": "medium",
+          "effective_risk_tier": "high",
+          "initial_model": "Gemini Neon (XHigh)",
+          "escalate_model": "Gemini Neon (XHigh)",
+          "model_reason": "sensitive_signal(migration)",
+          "build_route": "full",
+          "build_review": "thorough",
+          "step3_implementer_model": "Gemini Neon (High)",
+          "step4_review_lens_model": "inherit",
+          "dev_verification_tier": "targeted-fast",
+          "external_reviewer_mode": "blindspot-audit-5point",
+          "max_step2_research_subagents": 2,
+          "peak_agent_slots": 4.0,
+          "max_review_rounds": 8,
+          "worker_name": "dev-1",
+          "workspace": "share",
+          "story_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1a-rfx1-foundation\\tickets\\story-pack1a-ext-schema-version-and-sync-map.md",
+          "plan_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1a-rfx1-foundation\\tickets\\story-pack1a-ext-schema-version-and-sync-map-plan.md",
+          "mutable_paths": [
+            "internal/ext/schema/ensure.go",
+            "internal/ext/schema/ensure_test.go"
+          ],
+          "readonly_paths_count": 3,
+          "after_in_scope": [],
+          "requires_story_live_gate": false,
+          "stop_at_built_for_signoff": false,
+          "plan_checkpoint": false,
+          "done_checkpoint": false
+        },
+        {
+          "ref": "2",
+          "epic": "epic-pack-1a-rfx1-foundation",
+          "title": "[PACK-1A · M1] Dựng thin-seam internal/router/custom_routes.go (1 dòng hook router.go)",
+          "risk": "medium",
+          "effective_risk_tier": "medium",
+          "initial_model": "Gemini Neon (High)",
+          "escalate_model": "Gemini Neon (XHigh)",
+          "model_reason": "risk=medium",
+          "build_route": "auto",
+          "build_review": "quick",
+          "step3_implementer_model": "Gemini Neon (High)",
+          "step4_review_lens_model": "inherit",
+          "dev_verification_tier": "targeted-fast",
+          "external_reviewer_mode": "thorough",
+          "max_step2_research_subagents": 2,
+          "peak_agent_slots": 2.5,
+          "max_review_rounds": 3,
+          "worker_name": "dev-2",
+          "workspace": "share",
+          "story_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1a-rfx1-foundation\\tickets\\story-pack1a-custom-routes-thin-seam.md",
+          "plan_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1a-rfx1-foundation\\tickets\\story-pack1a-custom-routes-thin-seam-plan.md",
+          "mutable_paths": [
+            "internal/router/router.go",
+            "internal/router/agent_routes.go",
+            "internal/router/router_test.go"
+          ],
+          "readonly_paths_count": 2,
+          "after_in_scope": [],
+          "requires_story_live_gate": false,
+          "stop_at_built_for_signoff": false,
+          "plan_checkpoint": false,
+          "done_checkpoint": false
+        },
+        {
+          "ref": "3",
+          "epic": "epic-pack-1a-rfx1-foundation",
+          "title": "[PACK-1A · M1] Cấu hình Frontend alias @/ext/* thuần seam & xác nhận dead-code (RFX-03)",
+          "risk": "low",
+          "effective_risk_tier": "low",
+          "initial_model": "Gemini Neon (Medium)",
+          "escalate_model": "Gemini Neon (XHigh)",
+          "model_reason": "risk=low",
+          "build_route": "auto",
+          "build_review": "quick",
+          "step3_implementer_model": "inherit",
+          "step4_review_lens_model": "inherit",
+          "dev_verification_tier": "targeted-fast",
+          "external_reviewer_mode": "quick",
+          "max_step2_research_subagents": 1,
+          "peak_agent_slots": 1.5,
+          "max_review_rounds": 3,
+          "worker_name": "dev-3",
+          "workspace": "share",
+          "story_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1a-rfx1-foundation\\tickets\\story-pack1a-web-ext-alias-and-dead-code-check.md",
+          "plan_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1a-rfx1-foundation\\tickets\\story-pack1a-web-ext-alias-and-dead-code-check-plan.md",
+          "mutable_paths": [
+            "web/vite.config.ts",
+            "web/tsconfig.json",
+            "web/jest.config.ts",
+            "web/tailwind.config.js",
+            "web/.storybook/main.ts"
+          ],
+          "readonly_paths_count": 2,
+          "after_in_scope": [],
+          "requires_story_live_gate": false,
+          "stop_at_built_for_signoff": false,
+          "plan_checkpoint": false,
+          "done_checkpoint": false
+        }
+      ]
+    },
+    {
+      "wave": 2,
+      "parallel_count": 1,
+      "estimated_peak_slots": 4.0,
+      "recommended_reviewers": 1,
+      "epics_touched": [
+        "epic-pack-1a-rfx1-foundation"
+      ],
+      "tickets": [
+        {
+          "ref": "4",
+          "epic": "epic-pack-1a-rfx1-foundation",
+          "title": "[PACK-1A · LIVE GATE M1] Backup MySQL, Deploy Docker Desktop :3060, Verify Schema Live :3066 & Nộp Return Evidence Bundle",
+          "risk": "high",
+          "effective_risk_tier": "high",
+          "initial_model": "Gemini Neon (XHigh)",
+          "escalate_model": "Gemini Neon (XHigh)",
+          "model_reason": "risk=high",
+          "build_route": "full",
+          "build_review": "thorough",
+          "step3_implementer_model": "Gemini Neon (High)",
+          "step4_review_lens_model": "inherit",
+          "dev_verification_tier": "targeted-fast",
+          "external_reviewer_mode": "blindspot-audit-5point",
+          "max_step2_research_subagents": 2,
+          "peak_agent_slots": 4.0,
+          "max_review_rounds": 8,
+          "worker_name": "dev-4",
+          "workspace": "share",
+          "story_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1a-rfx1-foundation\\tickets\\story-pack1a-live-docker-m1-and-return-evidence.md",
+          "plan_file": "D:\\PROJECTS\\RagFlowMaster\\_bmad-output\\epic-pack-1a-rfx1-foundation\\tickets\\story-pack1a-live-docker-m1-and-return-evidence-plan.md",
+          "mutable_paths": [
+            "portainer-stack.yaml"
+          ],
+          "readonly_paths_count": 3,
+          "after_in_scope": [
+            "1",
+            "2",
+            "3"
+          ],
+          "requires_story_live_gate": true,
+          "stop_at_built_for_signoff": false,
+          "plan_checkpoint": false,
+          "done_checkpoint": false
+        }
+      ]
+    }
+  ],
+  "overlap_splits": [],
+  "fanout_throttles": [],
+  "performance_diagnostics": {
+    "serial_bottleneck_detected": false,
+    "serial_bottleneck_reason": "",
+    "oversized_scope_threshold_files": 12,
+    "oversized_scope_tickets": []
+  },
+  "epic_gates": [
+    {
+      "epic_slug": "epic-pack-1a-rfx1-foundation",
+      "epic_id": null,
+      "trigger_after_wave": 2,
+      "total_tickets": 4,
+      "active_or_wave0_tickets": 4,
+      "has_new_code_or_followup_work": true,
+      "signoff_gate_tickets": [],
+      "waiting_on_upstream_signoff": [],
+      "hard_blocked_tickets": [],
+      "can_run_epic_gate_this_pass": true,
+      "close_epic_requires_human_signoff": false,
+      "closure_execution_mode": "pipelined-parallel-readonly",
+      "existing_artifacts": {
+        "retrospective": {
+          "exists": false,
+          "path": "",
+          "verdict": "",
+          "date": "",
+          "already_passed": false
+        },
+        "tea_trace": {
+          "exists": false,
+          "path": "",
+          "gate_status": "",
+          "evaluated_at": "",
+          "already_passed": false
+        },
+        "tea_automate": {
+          "exists": false,
+          "path": "",
+          "workflow_status": "",
+          "last_saved": "",
+          "already_completed": false
+        },
+        "tea_nfr": {
+          "exists": false,
+          "path": "",
+          "workflow_status": "",
+          "already_completed": false
+        }
+      },
+      "skipped_steps_already_passed": [],
+      "gate_steps": [
+        "bmad-tea-automate (expand + run-and-heal)",
+        "repo-runtime-gate (from AGENTS.md + rules.toml: build/PG16/Docker/browser UAT)",
+        "bmad-tea-trace (behavioral honesty + traceability matrix + PASS gate)",
+        "bmad-tea-nfr (when security/performance/reliability/NFR scope applies)",
+        "bmad-retrospective -H epic-pack-1a-rfx1-foundation"
+      ]
+    }
+  ],
+  "escalations_known_upfront": {
+    "human_signoff_checkpoints": [],
+    "waiting_on_human_signoff": [],
+    "hitl_before_build": [],
+    "pre_blocked": [],
+    "downstream_of_blocked": []
+  },
+  "swarm_topology": {
+    "swarm_title": "bmad-autopilot: epic-pack-1a-rfx1-foundation",
+    "use_channels": false,
+    "channels": [],
+    "recommended_reviewers": 1,
+    "escalation_policy": "continue-independent-and-escalate-at-end",
+    "fanout_balancer": {
+      "enabled": true,
+      "max_parallel_dev_cap": 6,
+      "max_peak_agent_slots": 12.0,
+      "anti_double_review": true,
+      "forbid_nested_swarm_add": true,
+      "review_lens_dispatch": "Write .diff/.claims.txt into review_cache_dir (.bmad-loop/cache/) and call invoke_subagent(TypeName='research', Model='inherit') in 1 turn (minimum 'Gemini Neon (High)' in Low-Quota mode; NEVER downgrade review lenses to 'flash'); use 'flash_lite'/'Gemini Helium (High)' ONLY for Step 2 read-only codebase exploration; NEVER call swarm{action:'add'} inside workers.",
+      "two_tier_verification": "dev-* runs incremental typecheck/build (no --force) + story-targeted tests; integrator runs 100% full repo regression suite ONCE per Wave after landing.",
+      "pipelined_epic_closure": "After tea-expander commits green (Tier 1), launch tea-gate (Tier 2 Trace/NFR) and retro-auditor (Tier 3 Gather/Aggregate/Diff-Review) IN PARALLEL on the frozen commit, then fold gate-decision-*.json into retro Phase 4 verdict.",
+      "low_quota_subwave_throttle": "When shared Gemini quota <= 20%, cap active devs to 2 per sub-wave (Wave 1A/1B) and prefer Gemini Neon (Medium)/(High) over Carbon High (keep review lenses >= Gemini Neon (High)).",
+      "auto_throttle_on_429": "On >=1 concurrent 429 or platform cross-vendor auto-jump while Gemini > 1%, switch worker back to Gemini Neon (Medium)/(High) via swarm{action:'model'} and cap next sub-wave to 2 devs."
+    },
+    "review_loop_policy": {
+      "low_medium_max_rounds": 3,
+      "high_risk_max_rounds": 8,
+      "early_stop_on_non_convergence_rounds": 2
+    },
+    "model_policy": {
+      "profile": "balanced",
+      "tiers": {
+        "fast_ops": "Gemini Helium (High)",
+        "balanced_low": "Gemini Neon (Medium)",
+        "balanced_medium": "Gemini Neon (High)",
+        "deep_critical": "Gemini Neon (XHigh)"
+      },
+      "role_models": {
+        "coordinator": "Gemini Neon (High)",
+        "monitor": "Gemini Hydrogen (High)",
+        "integrator": "Gemini Helium (High)",
+        "tea_expander": "Gemini Neon (High)",
+        "reviewer": "Gemini Neon (XHigh)",
+        "tea_gate": "Gemini Neon (XHigh)",
+        "retro_auditor": "Gemini Neon (XHigh)",
+        "fix_worker": "Gemini Neon (XHigh)",
+        "research_subagent": "Gemini Helium (High)"
+      },
+      "escalation_rules": {
+        "dev_review_round_trigger": 2,
+        "integrator_escalate_to": "Gemini Neon (XHigh)",
+        "tea_expander_escalate_to": "Gemini Neon (XHigh)",
+        "quota_fallback_chain": [
+          "Gemini Neon (XHigh)",
+          "Gemini Neon (High)",
+          "Gemini Neon (Medium)",
+          "Gemini Helium (High)",
+          "Gemini Helium (Medium)",
+          "Gemini Hydrogen (High)"
+        ]
+      },
+      "runtime_resolution": "Call swarm{action:'models'} at Vòng 2 start; assign each worker its role/ticket `initial_model`, and dynamically escalate via swarm{action:'model'} (keeping conversation history) when review hits round >= 2, integrator hits logic merge conflict / complex regression, or quota runs low."
+    },
+    "run_command": "/goal /bmad-epic-autopilot run epic-pack-1a-rfx1-foundation"
+  }
+}

@@ -1,0 +1,108 @@
+# Standalone Epic: Giai đoạn 1 — Khơi thông Luồng 1 (EvidenceAtlas DocGen → DataSet 1 DagFlow), Media Ảnh/Video & Pilot Chat BQL
+next_id = 5
+
+[[entry]]
+id = 1
+type = "story"
+title = "[AI-CODING · Hand off → EvidenceAtlas] Nâng cấp Pull Feed 1 (Cursor, Digest, ETag, Drift Filter) & Giữ Nguyên Draft API"
+description = "Nâng cấp GET /api/v1/project/documents bên EvidenceAtlas hỗ trợ keyset cursor (ORDER BY updated_at ASC), next_cursor, canonical_digest, HTTP ETag/304, tùy chọn ?exclude_breaking_drift=true và cập nhật tài liệu IntegrationApiDocDrawer.tsx sang content_format=markdown + pagination_type=cursor, đồng thời bảo toàn nguyên vẹn ?status=DRAFT|ALL."
+verify = "Handoff Return Evidence từ Agent EvidenceAtlas chứng minh: ?status=DRAFT và ?status=ALL trả 200 bình thường; ?status=APPROVED&exclude_breaking_drift=true&pagination=cursor đi hết nhiều trang không trùng/sót; If-None-Match trả 304; IntegrationApiDocDrawer.tsx khớp bảng tham số RestAPIConnector."
+covers = ["P1-REQ-01", "P1-REQ-02", "P1-REQ-03"]
+okrs = []
+invariants = ["INV-1", "INV-2", "INV-4", "INV-5"]
+context = [
+  "_bmad-output/epic-phase1-atlas-dagflow-docgen-sync/epic-phase1-atlas-dagflow-docgen-sync.md",
+  "_bmad-output/epic-phase1-atlas-dagflow-docgen-sync/arch-epic-phase1-atlas-dagflow-docgen-sync/arch-epic-phase1-atlas-dagflow-docgen-sync.md",
+  "_bmad-output/epic-phase1-atlas-dagflow-docgen-sync/handoff-evidence-atlas/HANDOFF_SPEC_EVIDENCE_ATLAS_PHASE1.md",
+  "internal/syncer/connector/rest_api.go",
+]
+references = [
+  "epic — _bmad-output/epic-phase1-atlas-dagflow-docgen-sync/epic-phase1-atlas-dagflow-docgen-sync.md, P1-REQ-01..03",
+  "handoff — _bmad-output/epic-phase1-atlas-dagflow-docgen-sync/handoff-evidence-atlas/HANDOFF_SPEC_EVIDENCE_ATLAS_PHASE1.md",
+]
+after = []
+blocks = [2, 3, 4]
+hitl = false
+risk = "medium"
+refine = true
+plan_checkpoint = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "[AI-CODING · Hand off → EvidenceAtlas] Media Bridge Tất Định (Ảnh MinIO / Video Range 206) & Migration 116 Soft-Delete Tombstone"
+description = "Xây endpoint GET /api/v1/public-media/projects/:pid/artifacts/:aid.:ext?rev=&sig= (chữ ký HMAC tất định theo revision, hỗ trợ HTTP 206 Range, tự thu hồi 403/404 khi archive/delete), chuẩn hóa Markdown tách 1 ảnh/đoạn và đổi cú pháp video ![cap](...mp4) thành hyperlink [▶ cap](https://...), và tạo migration 116 chuyển DELETE tài liệu sang soft-delete tombstone."
+verify = "Handoff Return Evidence từ Agent EvidenceAtlas chứng minh: ảnh trả 200 ẩn danh, video trả 206 Range, sai chữ ký hoặc bài đã archive/delete trả 403/404, 2 lần gọi Feed 1 liên tiếp cho SHA-256 content_markdown giống hệt nhau, migration 116 chạy idempotent, verify:disciplines=0 và :3071 Defect Radar=0."
+covers = ["P1-REQ-04", "P1-REQ-05", "P1-REQ-06"]
+okrs = []
+invariants = ["INV-2", "INV-3", "INV-4", "INV-5"]
+context = [
+  "_bmad-output/epic-phase1-atlas-dagflow-docgen-sync/epic-phase1-atlas-dagflow-docgen-sync.md",
+  "_bmad-output/epic-phase1-atlas-dagflow-docgen-sync/arch-epic-phase1-atlas-dagflow-docgen-sync/arch-epic-phase1-atlas-dagflow-docgen-sync.md",
+  "_bmad-output/epic-phase1-atlas-dagflow-docgen-sync/handoff-evidence-atlas/HANDOFF_SPEC_EVIDENCE_ATLAS_PHASE1.md",
+  "internal/parser/parser/markdown_parser.go",
+  "internal/parser/parser/fetch_image.go",
+  "internal/ingestion/component/image_uploader.go",
+  "internal/ingestion/component/media_dispatch.go",
+]
+references = [
+  "epic — _bmad-output/epic-phase1-atlas-dagflow-docgen-sync/epic-phase1-atlas-dagflow-docgen-sync.md, P1-REQ-04..06",
+  "handoff — _bmad-output/epic-phase1-atlas-dagflow-docgen-sync/handoff-evidence-atlas/HANDOFF_SPEC_EVIDENCE_ATLAS_PHASE1.md",
+]
+after = [1]
+blocks = [3, 4]
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "[HUMAN · H1] Runbook Cấp API Key, Cấu Hình RestAPIConnector (?status=APPROVED), Chọn embd_id, Áp P0 DataSet 1 & Tạo Bot Pilot BQL"
+description = "Người dùng thực hiện toàn bộ thao tác HITL bắt buộc theo Runbook H1 sau khi Đầu não thẩm định PASS Story 1 & 2: tạo API Key guides:read trên EvidenceAtlas, tạo DataSet 1 và khóa 1 embd_id chuẩn dùng chung cho cả DS2, bật Incremental Wiki sop_qltn.yaml, điền cấu hình RestAPIConnector (?status=APPROVED, content_format=markdown, cursor, bật Advanced settings → poll_timestamp_field, OpenPrune), cấu hình TLS/SSRF (ALLOW_ANY_HOST nếu nội bộ), và tạo Bot Pilot BQL bật rerank_id + System Prompt P0 tách biệt hoàn toàn với Cư dân."
+verify = "Nút Test Connection (ValidateLive) trên DagFlow UI trả thành công 200; đồng bộ lần đầu kéo đủ tài liệu APPROVED vào DataSet 1 đuôi .md; mã embd_id được ghi nhận cố định trong biên bản; Bot Pilot BQL bật rerank_id, áp sop_qltn.yaml + Prompt P0 và có kênh Widget/Telegram tách riêng khỏi Cư dân."
+covers = ["P1-REQ-08", "P1-REQ-10"]
+okrs = []
+invariants = ["INV-1", "INV-4", "INV-6"]
+context = [
+  "_bmad-output/epic-phase1-atlas-dagflow-docgen-sync/epic-phase1-atlas-dagflow-docgen-sync.md",
+  "_bmad-output/epic-phase1-atlas-dagflow-docgen-sync/arch-epic-phase1-atlas-dagflow-docgen-sync/arch-epic-phase1-atlas-dagflow-docgen-sync.md",
+  "internal/ingestion/knowledge_compile/templates/wiki/sop_qltn.yaml",
+  "web/src/pages/user-setting/data-source/constant/index.tsx",
+]
+references = [
+  "epic — _bmad-output/epic-phase1-atlas-dagflow-docgen-sync/epic-phase1-atlas-dagflow-docgen-sync.md, P1-REQ-08, P1-REQ-10",
+  "arch — _bmad-output/epic-phase1-atlas-dagflow-docgen-sync/arch-epic-phase1-atlas-dagflow-docgen-sync/arch-epic-phase1-atlas-dagflow-docgen-sync.md, section 5",
+]
+after = [1, 2]
+blocks = [4]
+hitl = true
+risk = "medium"
+refine = true
+plan_checkpoint = false
+
+[[entry]]
+id = 4
+type = "story"
+title = "[AI-QA · Control Brain] Thẩm Định Độc Lập Handback EvidenceAtlas & Nghiệm Thu 3 Stage Gates E2E Giai Đoạn 1"
+description = "Phiên Đầu não thẩm định độc lập Return Evidence Bundle của EvidenceAtlas (G1-GATE-01) và thực thi kiểm thử E2E liên thông thật giữa Atlas và DagFlow (:3071 ↔ :3060/Staging): xác nhận 0% Draft lọt vào DS1, 0% re-embed thừa, 100% ảnh Carousel từ MinIO RAGFlow, 100% video Range 206, OpenPrune dọn sạch bài xóa/archive (URL cũ trả 403/404), kiểm chứng thực tế form UI REST_API (chỉ hotfix nếu lộ bug thật), và Pilot BQL đạt S6 v2 PASS >=85%, Avg <=15K tok, 0% Timeout."
+verify = "Đủ 3 cổng G1-GATE-01..03 đạt PASS với bằng chứng định lượng (biên bản audit Atlas, log sync, ảnh chụp Carousel, curl 206/403, kết quả OpenPrune, báo cáo S6 v2) và 0 lỗi hồi quy."
+covers = ["P1-REQ-11", "P1-REQ-12"]
+okrs = []
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5", "INV-6"]
+context = [
+  "_bmad-output/epic-phase1-atlas-dagflow-docgen-sync/epic-phase1-atlas-dagflow-docgen-sync.md",
+  "_bmad-output/test-artifacts/test-design/test-design-epic-phase1-atlas-dagflow-docgen-sync.md",
+  "_bmad-output/epic-phase1-atlas-dagflow-docgen-sync/handoff-evidence-atlas/HANDOFF_SPEC_EVIDENCE_ATLAS_PHASE1.md",
+]
+references = [
+  "epic — _bmad-output/epic-phase1-atlas-dagflow-docgen-sync/epic-phase1-atlas-dagflow-docgen-sync.md, P1-REQ-11..12 & Done when",
+  "test-design — _bmad-output/test-artifacts/test-design/test-design-epic-phase1-atlas-dagflow-docgen-sync.md, sections 2 & 3",
+]
+after = [1, 2, 3]
+blocks = []
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = true

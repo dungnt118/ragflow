@@ -1,0 +1,1 @@
+- (outcome) Thống nhất kiến trúc Pull-First (DagFlow RestAPIConnector kéo 2 Feed từ EvidenceAtlas), đẩy PII Scrubber & Hard Cap (D5) lên GĐ3 trước App Cư dân (C3), và chốt bản vẽ tldraw 20 node (0 lint, 60/60 bindings, 78% AI / 22% HITL).

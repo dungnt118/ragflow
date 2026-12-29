@@ -1,0 +1,2488 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bảng Điều Khiển Thiết Lập RAG Production — EvidenceAtlas → DagFlow (GĐ1)</title>
+  <style>
+    :root {
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --surface-3: #eef2f7;
+      --border: #dfe5ee;
+      --border-strong: #c8d3e3;
+      --text: #111827;
+      --text-muted: #4b5563;
+      --text-subtle: #6b7280;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
+      --shadow-lg: 0 18px 40px rgba(15, 23, 42, 0.16);
+
+      --done-bg: #ecfdf5;
+      --done-bd: #6ee7b7;
+      --done-tx: #065f46;
+      --done-dot: #10b981;
+
+      --ready-bg: #eff6ff;
+      --ready-bd: #93c5fd;
+      --ready-tx: #1e40af;
+      --ready-dot: #2563eb;
+
+      --prog-bg: #f0f9ff;
+      --prog-bd: #7dd3fc;
+      --prog-tx: #075985;
+      --prog-dot: #0284c7;
+
+      --human-bg: #fffbeb;
+      --human-bd: #fcd34d;
+      --human-tx: #92400e;
+      --human-dot: #f59e0b;
+
+      --sync-bg: #eef2ff;
+      --sync-bd: #c7d2fe;
+      --sync-tx: #3730a3;
+      --sync-dot: #6366f1;
+
+      --block-bg: #fef2f2;
+      --block-bd: #fca5a5;
+      --block-tx: #991b1b;
+      --block-dot: #ef4444;
+
+      --warn-bg: #fff7ed;
+      --warn-bd: #fdba74;
+      --warn-tx: #9a3412;
+
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --code-bg: #f1f5f9;
+      --code-tx: #0f172a;
+      --header-bg: rgba(255, 255, 255, 0.94);
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #161f32;
+      --surface-3: #1e293b;
+      --border: #263248;
+      --border-strong: #374763;
+      --text: #f3f4f6;
+      --text-muted: #cbd5e1;
+      --text-subtle: #94a3b8;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+      --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.65);
+
+      --done-bg: rgba(16, 185, 129, 0.14);
+      --done-bd: rgba(52, 211, 153, 0.45);
+      --done-tx: #6ee7b7;
+      --done-dot: #10b981;
+
+      --ready-bg: rgba(59, 130, 246, 0.14);
+      --ready-bd: rgba(96, 165, 250, 0.48);
+      --ready-tx: #93c5fd;
+      --ready-dot: #3b82f6;
+
+      --prog-bg: rgba(14, 165, 233, 0.16);
+      --prog-bd: rgba(56, 189, 248, 0.5);
+      --prog-tx: #7dd3fc;
+      --prog-dot: #0ea5e9;
+
+      --human-bg: rgba(245, 158, 11, 0.14);
+      --human-bd: rgba(251, 191, 36, 0.48);
+      --human-tx: #fcd34d;
+      --human-dot: #f59e0b;
+
+      --sync-bg: rgba(99, 102, 241, 0.14);
+      --sync-bd: rgba(129, 140, 248, 0.45);
+      --sync-tx: #c7d2fe;
+      --sync-dot: #818cf8;
+
+      --block-bg: rgba(239, 68, 68, 0.15);
+      --block-bd: rgba(248, 113, 113, 0.5);
+      --block-tx: #fca5a5;
+      --block-dot: #ef4444;
+
+      --warn-bg: rgba(234, 88, 12, 0.13);
+      --warn-bd: rgba(251, 146, 60, 0.42);
+      --warn-tx: #fdba74;
+
+      --accent: #3b82f6;
+      --accent-hover: #60a5fa;
+      --code-bg: #1e293b;
+      --code-tx: #e2e8f0;
+      --header-bg: rgba(17, 24, 39, 0.94);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.48;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    code, .mono {
+      font-family: 'Cascadia Code', Consolas, ui-monospace, monospace;
+      font-size: 0.85em;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    /* Header */
+    .sticky-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--header-bg);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .header-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand-block {
+      min-width: 0;
+      flex: 1 1 420px;
+    }
+
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .title-row h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .phase-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--ready-bg);
+      border: 1px solid var(--ready-bd);
+      color: var(--ready-tx);
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .badge-strip {
+      margin-top: 6px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .env-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.73rem;
+      white-space: nowrap;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .env-badge strong { color: var(--text); font-weight: 600; }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: var(--surface-3); border-color: var(--accent); }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+    .updated-at {
+      font-size: 0.74rem;
+      color: var(--text-subtle);
+      width: 100%;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 0 20px 8px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 18px 20px 52px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 15px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .kpi-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-subtle);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .kpi-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .kpi-value {
+      font-size: 1.55rem;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.1;
+    }
+
+    .kpi-sub {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+    .kpi-bar {
+      height: 7px;
+      width: 100%;
+      background: var(--surface-3);
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      margin-top: 2px;
+    }
+
+    .kpi-bar span { display: block; height: 100%; transition: width 0.25s ease; }
+
+    /* Stage Gate Pills inside KPI */
+    .gate-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 2px;
+    }
+
+    .gate-chip {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--surface-3);
+      color: var(--text-muted);
+    }
+
+    .gate-chip.pass {
+      background: var(--done-bg);
+      border-color: var(--done-bd);
+      color: var(--done-tx);
+    }
+
+    /* Stage Mini-Map */
+    .minimap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .minimap-title {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-subtle);
+      margin: 0 0 8px 4px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .minimap-grid {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .stage-pill {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      border-radius: 9px;
+      padding: 8px 9px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+      min-width: 0;
+    }
+
+    .stage-pill:hover {
+      border-color: var(--accent);
+      background: var(--surface);
+      transform: translateY(-1px);
+    }
+
+    .stage-pill.all-done {
+      background: var(--done-bg);
+      border-color: var(--done-bd);
+    }
+
+    .stage-pill.has-human {
+      background: var(--human-bg);
+      border-color: var(--human-bd);
+    }
+
+    .stage-pill-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .stage-code {
+      font-size: 0.78rem;
+      font-weight: 800;
+    }
+
+    .stage-count {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .stage-pill-name {
+      font-size: 0.71rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mini-bar {
+      height: 4px;
+      border-radius: 999px;
+      background: var(--surface-3);
+      overflow: hidden;
+      display: flex;
+    }
+
+    .mini-bar span { display: block; height: 100%; }
+
+    /* Controls Toolbar */
+    .controls {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .filter-select, .search-input {
+      height: 36px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      font-size: 0.82rem;
+    }
+
+    .search-input {
+      min-width: 240px;
+    }
+
+    .search-input:focus, .filter-select:focus {
+      outline: 2px solid rgba(37, 99, 235, 0.25);
+      border-color: var(--accent);
+    }
+
+    .filter-summary {
+      font-size: 0.78rem;
+      color: var(--text-subtle);
+    }
+
+    /* Pipeline Stages */
+    .stages-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .stage-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+      scroll-margin-top: 108px;
+    }
+
+    .stage-card.stage-highlight {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+    }
+
+    .stage-header {
+      padding: 13px 16px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .stage-card.collapsed .stage-header {
+      border-bottom: none;
+    }
+
+    .stage-head-left {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-width: 0;
+      flex: 1 1 360px;
+    }
+
+    .stage-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 38px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 7px;
+      background: var(--surface-3);
+      border: 1px solid var(--border-strong);
+      font-weight: 800;
+      font-size: 0.8rem;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .stage-badge.all-done {
+      background: var(--done-bg);
+      border-color: var(--done-bd);
+      color: var(--done-tx);
+    }
+
+    .stage-badge.has-human {
+      background: var(--human-bg);
+      border-color: var(--human-bd);
+      color: var(--human-tx);
+    }
+
+    .stage-title-wrap h2 {
+      margin: 0;
+      font-size: 0.98rem;
+      font-weight: 700;
+    }
+
+    .stage-title-wrap p {
+      margin: 2px 0 0;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .stage-head-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .stage-stat-chips {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .mini-chip {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+    }
+
+    .mini-chip.done { background: var(--done-bg); color: var(--done-tx); border-color: var(--done-bd); }
+    .mini-chip.ready { background: var(--ready-bg); color: var(--ready-tx); border-color: var(--ready-bd); }
+    .mini-chip.human { background: var(--human-bg); color: var(--human-tx); border-color: var(--human-bd); }
+    .mini-chip.sync { background: var(--sync-bg); color: var(--sync-tx); border-color: var(--sync-bd); }
+    .mini-chip.prog { background: var(--prog-bg); color: var(--prog-tx); border-color: var(--prog-bd); }
+    .mini-chip.block { background: var(--block-bg); color: var(--block-tx); border-color: var(--block-bd); }
+
+    .chevron {
+      width: 24px;
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      color: var(--text-subtle);
+      font-size: 0.85rem;
+      transition: transform 0.2s ease;
+    }
+
+    .stage-card.collapsed .chevron {
+      transform: rotate(-90deg);
+    }
+
+    .stage-body {
+      padding: 14px 16px 16px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .stage-card.collapsed .stage-body {
+      display: none;
+    }
+
+    /* Micro Node Card */
+    .node-card {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left-width: 4px;
+      border-radius: 10px;
+      padding: 11px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease, background 0.15s ease;
+      min-width: 0;
+    }
+
+    .node-card:hover {
+      box-shadow: var(--shadow-md);
+      transform: translateY(-1px);
+      background: var(--surface-2);
+    }
+
+    .node-card.st-DONE { border-left-color: var(--done-dot); }
+    .node-card.st-READY { border-left-color: var(--ready-dot); }
+    .node-card.st-IN_PROGRESS { border-left-color: var(--prog-dot); }
+    .node-card.st-WAITING_HUMAN { border-left-color: var(--human-dot); }
+    .node-card.st-PENDING_SYNC { border-left-color: var(--sync-dot); }
+    .node-card.st-BLOCKED { border-left-color: var(--block-dot); }
+
+    .node-card.flash {
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.35);
+      border-color: var(--accent);
+    }
+
+    .node-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .node-id-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .node-id {
+      font-family: 'Cascadia Code', Consolas, monospace;
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--surface-3);
+      border: 1px solid var(--border);
+    }
+
+    .owner-tag {
+      font-size: 0.69rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+    }
+
+    .owner-tag.HUMAN { background: var(--human-bg); border-color: var(--human-bd); color: var(--human-tx); }
+    .owner-tag.AI-OPS { background: var(--ready-bg); border-color: var(--ready-bd); color: var(--ready-tx); }
+    .owner-tag.AI-QA { background: var(--sync-bg); border-color: var(--sync-bd); color: var(--sync-tx); }
+    .owner-tag.AI-CODING { background: var(--surface-3); border-color: var(--border-strong); color: var(--text); }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.69rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .status-badge::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .status-badge.st-DONE { background: var(--done-bg); border-color: var(--done-bd); color: var(--done-tx); }
+    .status-badge.st-READY { background: var(--ready-bg); border-color: var(--ready-bd); color: var(--ready-tx); }
+    .status-badge.st-IN_PROGRESS { background: var(--prog-bg); border-color: var(--prog-bd); color: var(--prog-tx); }
+    .status-badge.st-WAITING_HUMAN { background: var(--human-bg); border-color: var(--human-bd); color: var(--human-tx); }
+    .status-badge.st-PENDING_SYNC { background: var(--sync-bg); border-color: var(--sync-bd); color: var(--sync-tx); }
+    .status-badge.st-BLOCKED { background: var(--block-bg); border-color: var(--block-bd); color: var(--block-tx); }
+
+    .node-title {
+      font-size: 0.87rem;
+      font-weight: 600;
+      color: var(--text);
+      margin: 0;
+    }
+
+    .node-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+      font-size: 0.74rem;
+      color: var(--text-subtle);
+    }
+
+    .target-pill {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--code-bg);
+      color: var(--code-tx);
+      font-family: 'Cascadia Code', Consolas, monospace;
+      font-size: 0.72rem;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Audit Table View */
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+      width: 100%;
+    }
+
+    table.audit-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 960px;
+      font-size: 0.81rem;
+    }
+
+    .audit-table th, .audit-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .audit-table th {
+      background: var(--surface-2);
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-subtle);
+      position: sticky;
+      top: 0;
+    }
+
+    .audit-table tbody tr {
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+
+    .audit-table tbody tr:hover {
+      background: var(--surface-2);
+    }
+
+    .empty-state {
+      background: var(--surface);
+      border: 1px dashed var(--border-strong);
+      border-radius: 12px;
+      padding: 36px 20px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+
+    /* Radar Warning Panel */
+    .radar-panel {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-bd);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .radar-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .radar-head h2 {
+      margin: 0;
+      font-size: 0.96rem;
+      color: var(--warn-tx);
+      font-weight: 800;
+    }
+
+    .radar-tag {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--warn-bd);
+      color: var(--warn-tx);
+    }
+
+    .radar-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .radar-item {
+      background: var(--surface);
+      border: 1px solid var(--warn-bd);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 0.81rem;
+      color: var(--text);
+    }
+
+    .radar-item h3 {
+      margin: 0 0 6px;
+      font-size: 0.84rem;
+      color: var(--warn-tx);
+    }
+
+    .radar-item p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+    }
+
+    /* Slide-over Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.42);
+      z-index: 60;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      height: 100vh;
+      width: min(560px, 95vw);
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      box-shadow: var(--shadow-lg);
+      z-index: 70;
+      transform: translateX(100%);
+      transition: transform 0.22s ease;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .drawer.open {
+      transform: translateX(0);
+    }
+
+    .drawer-header {
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-2);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .drawer-close {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 1rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .drawer-close:hover { background: var(--surface-3); }
+
+    .drawer-body {
+      padding: 16px 18px 28px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .drawer-section {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 13px;
+    }
+
+    .drawer-section h4 {
+      margin: 0 0 6px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-subtle);
+    }
+
+    .drawer-section p {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--text);
+      white-space: pre-wrap;
+    }
+
+    .drawer-evidence {
+      background: var(--code-bg);
+      color: var(--code-tx);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-family: 'Cascadia Code', Consolas, monospace;
+      font-size: 0.77rem;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+
+    .dep-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .dep-btn {
+      font-size: 0.75rem;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dep-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: #111827;
+      color: #f9fafb;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      box-shadow: var(--shadow-lg);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 90;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .hidden { display: none !important; }
+
+    /* Responsive */
+    @media (max-width: 1200px) {
+      .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .minimap-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .radar-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 820px) {
+      .stage-body { grid-template-columns: 1fr; }
+      .search-input { min-width: 100%; }
+      .control-group { width: 100%; }
+    }
+
+    @media (max-width: 560px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .minimap-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .header-inner { padding: 10px 14px; }
+      .container { padding: 14px 14px 40px; }
+      .updated-at { padding: 0 14px 8px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="sticky-header">
+    <div class="header-inner">
+      <div class="brand-block">
+        <div class="title-row">
+          <h1 id="pageTitle">Bảng Điều Khiển Thiết Lập RAG Production</h1>
+          <span class="phase-pill">Giai đoạn 1 · Luồng 1</span>
+        </div>
+        <div class="badge-strip" id="envBadges"></div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn" id="btnCopySummary">Sao chép tóm tắt tiến độ</button>
+        <button type="button" class="btn" id="btnTheme">Chế độ tối</button>
+      </div>
+    </div>
+    <div class="updated-at">
+      <span id="metaUpdated"></span>
+      <span>Phiên bản offline độc lập (zero-CDN) · Bấm từng node để mở chi tiết &amp; bằng chứng live</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="kpi-grid" id="kpiGrid" aria-label="Chỉ số tiến độ tổng quan"></section>
+
+    <section class="minimap" aria-label="Điều hướng nhanh 8 cụm tiến trình">
+      <div class="minimap-title">
+        <span>Bản đồ nhanh 8 cụm tiến trình (S0 → S7)</span>
+        <span class="mono" id="minimapHint">Bấm cụm bất kỳ để cuộn nhanh</span>
+      </div>
+      <div class="minimap-grid" id="minimapGrid"></div>
+    </section>
+
+    <section class="controls" aria-label="Bộ lọc và chế độ hiển thị">
+      <div class="control-group">
+        <div class="segmented" role="tablist" aria-label="Chế độ xem">
+          <button type="button" class="seg-btn active" data-view="pipeline" id="viewPipeline">Sơ đồ Cụm &amp; Bước con</button>
+          <button type="button" class="seg-btn" data-view="table" id="viewTable">Bảng Kiểm Toán Chi Tiết</button>
+        </div>
+        <button type="button" class="btn" id="btnCollapseDone">Thu gọn cụm đã xong</button>
+        <button type="button" class="btn" id="btnExpandAll">Mở rộng tất cả</button>
+      </div>
+      <div class="control-group">
+        <select class="filter-select" id="filterStatus" aria-label="Lọc theo trạng thái">
+          <option value="ALL">Trạng thái: Tất cả</option>
+          <option value="DONE">Đã hoàn thành (DONE)</option>
+          <option value="READY">Sẵn sàng thi công (READY)</option>
+          <option value="IN_PROGRESS">Đang chạy (IN_PROGRESS)</option>
+          <option value="WAITING_HUMAN">Chờ người dùng (WAITING_HUMAN)</option>
+          <option value="PENDING_SYNC">Chờ đồng bộ E2E (PENDING_SYNC)</option>
+          <option value="BLOCKED">Bị chặn (BLOCKED)</option>
+        </select>
+        <select class="filter-select" id="filterOwner" aria-label="Lọc theo chủ sở hữu">
+          <option value="ALL">Chủ sở hữu: Tất cả</option>
+          <option value="AI-OPS">AI-OPS</option>
+          <option value="AI-QA">AI-QA</option>
+          <option value="AI-CODING">AI-CODING</option>
+          <option value="HUMAN">HUMAN</option>
+        </select>
+        <input type="search" class="search-input" id="searchInput" placeholder="Tìm mã bước, tên, endpoint, model ID..." />
+      </div>
+      <div class="filter-summary" id="filterSummary"></div>
+    </section>
+
+    <section id="pipelineView" class="stages-stack" aria-label="Danh sách các cụm tiến trình"></section>
+
+    <section id="tableView" class="table-wrap hidden" aria-label="Bảng kiểm toán chi tiết">
+      <div class="table-scroll">
+        <table class="audit-table">
+          <thead>
+            <tr>
+              <th>Mã</th>
+              <th>Cụm</th>
+              <th>Bước thực hiện</th>
+              <th>Chủ sở hữu</th>
+              <th>Trạng thái</th>
+              <th>Thành phần / API / Model</th>
+              <th>Phụ thuộc</th>
+              <th>Bằng chứng live</th>
+            </tr>
+          </thead>
+          <tbody id="auditTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div id="emptyState" class="empty-state hidden">
+      <strong>Không tìm thấy bước nào khớp bộ lọc hiện tại.</strong>
+      <div style="margin-top:10px;">
+        <button type="button" class="btn btn-primary" id="btnResetFilters">Xóa toàn bộ bộ lọc</button>
+      </div>
+    </div>
+
+    <section class="radar-panel" aria-label="Radar lỗi ngoài phạm vi">
+      <div class="radar-head">
+        <h2>Radar Lỗi &amp; Cảnh Báo Ngoài Phạm Vi (Chỉ Đọc — Chưa Tự Ý Sửa)</h2>
+        <span class="radar-tag">Side-Effect &amp; Security Radar</span>
+      </div>
+      <div class="radar-grid" id="radarGrid"></div>
+    </section>
+  </main>
+
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="detailDrawer" aria-hidden="true" aria-label="Chi tiết bước tiến trình">
+    <div class="drawer-header">
+      <div style="min-width:0;">
+        <div class="node-id-group" id="drawerBadges" style="margin-bottom:6px;"></div>
+        <h3 id="drawerTitle" style="margin:0; font-size:1.02rem; line-height:1.35;"></h3>
+        <div id="drawerStage" style="margin-top:4px; font-size:0.76rem; color:var(--text-subtle);"></div>
+      </div>
+      <button type="button" class="drawer-close" id="drawerClose" title="Đóng">×</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    window.DASHBOARD_DATA = {
+      title: "Bảng Điều Khiển Thiết Lập RAG Production — EvidenceAtlas → DagFlow",
+      epic: "epic-phase1-atlas-dagflow-docgen-sync",
+      updatedAt: "2026-12-24 16:25 +07:00",
+      environment: [
+        { label: "PROD", value: "https://faq.demego.vn" },
+        { label: "SOURCE", value: "https://atlas.demego.vn" },
+        { label: "DS1 (DocGen)", value: "43e2bbca47864a50b0ee5c30298f484d" },
+        { label: "DS2 (External)", value: "071cc0d948074f2e86479feb37baecb1" },
+        { label: "EA Wiki Pipe", value: "b6393494c04245a98e657608e9d76d5d (ver 4a86960f)" },
+        { label: "Pilot Chat", value: "a0b8cd0cbc60426cbc8df4faf473123d" },
+        { label: "CSKH Workflow", value: "360882f0255e4fc68139a079aab0ff71" },
+        { label: "AI Searches", value: "92eca45f... · 42144c78..." },
+        { label: "Connector", value: "f3ce35ef21be46cab25dd63f2779157f" },
+        { label: "Account", value: "admin@demego.vn (Windows Credential Vault)" }
+      ],
+      gates: [
+        {
+          id: "G1-GATE-01",
+          label: "Handback EvidenceAtlas",
+          status: "PASS",
+          note: "Commit 0e16592 + deploy atlas.demego.vn PASS 7/7 kiểm tra độc lập."
+        },
+        {
+          id: "G1-GATE-02",
+          label: "E2E Pull + Media + Prune",
+          status: "PASS",
+          note: "3/3 APPROVED, 0% DRAFT, 6/6 ảnh MinIO 200, 2/2 video 206, Sync #2 = 0 re-embed, OpenPrune removed=1 (3→2 bài, 29→23 ch, ảnh code=102, Wiki 151→142, Atlas 403)."
+        },
+        {
+          id: "G1-GATE-03",
+          label: "Pilot BQL Quality & Cost",
+          status: "PASS",
+          note: "6/6 (100%), Video 2/2, 0% Draft leak, 0% Timeout 75s, T0 Cache 76ms. Primary Rerank đã chuyển sang rerank-v3.5 (748fec6e..., 0 failover trips, /retrieval 2.7s)."
+        },
+        {
+          id: "G2-GATE-01",
+          label: "GĐ2 Multi-KB & Tối ưu",
+          status: "PASS",
+          note: "DS1+DS2 đạt 3/3 Retrieval, 5/5 Chat (AVG_LLM 7.3K [-57.7%], Latency 13.1s [-50%]), Cross-KB Workflow 3.6Kch. Đã fix pagerank=0 (6/6 KBs) & dọn sạch DS2 (0 docs/0 ch)."
+        }
+      ],
+      radar: [
+        {
+          title: "1. UUID Model đã xóa (11e5f8bf9eff491eb3792926f060ae94) — [ĐÃ XỬ LÝ TRIỆT ĐỂ]",
+          detail: "Đã quét & thay thế sạch 100% trên toàn bộ 7 canvases/pipelines/agents, 3 template groups, 3 chats và 2 AI Searches (TOTAL_DEAD=0, TOTAL_MISMATCHES=0). Đã đồng bộ node.data.form khớp components.obj.params và re-publish toàn bộ. Ghi chú minh bạch: QLTN-Operational-Memory (bd2be576...) giữ 49 message cũ nên Go API chặn sửa chuỗi hiển thị embd_id legacy dù tenant_embd_id đã trỏ đúng UUID 558c11e5... (cùng model gemini-embedding-001)."
+        },
+        {
+          title: "2. Lỗi có sẵn bên EVIDENCE-ATLAS (ngoài phạm vi)",
+          detail: "Unit test tests/unit/contracts-ad10-submodules.test.mjs báo lỗi tại packages/contracts/src/ai-model-recommendation.ts do import ngược ./index.js — phát sinh từ trước đợt tích hợp GĐ1."
+        },
+        {
+          title: "3. [ĐÃ XỬ LÝ — Primary Rerank rerank-v3.5 + PageRank=0 + Tối ưu GĐ2]",
+          detail: "(a) Đã chuyển Primary Rerank sang rerank-v3.5 (748fec6e..., 0 failover trips). (b) Đã phát hiện & sửa lỗi nghiêm trọng pagerank cộng thô 65..95 lên thang 0..1 gây lấn át DS2/BA-GIT: chuẩn hóa pagerank=0 cho cả 6/6 kho. (c) Tối ưu cross_languages=[], top_n=6, rerank_candidates_count=24, top_k=256 giúp giảm AVG_LLM từ 17.3K → 7.3K (-57.7%) và độ trễ trung bình 26.4s → 13.1s (-50%). (d) Nhắc thu hồi/rotate khóa gsk_... nếu thuộc dịch vụ thật khác."
+        }
+      ],
+      stages: [
+        {
+          id: "S0",
+          name: "Nền tảng Đầu nguồn EvidenceAtlas",
+          shortName: "Atlas Source",
+          description: "Toàn bộ hạng mục API Feed 1, Media Bridge tất định, Migration 116 Soft-Delete và deploy Production https://atlas.demego.vn đã được kiểm định độc lập PASS (G1-GATE-01).",
+          defaultCollapsed: true,
+          nodes: [
+            {
+              id: "N0.1",
+              title: "Migration 116 Soft-Delete Tombstone & Sync Indexes",
+              status: "DONE",
+              owner: "AI-CODING",
+              target: "db/migrations/116_document_soft_delete_and_feed_sync_indexes.sql",
+              description: "Bổ sung cột deleted_at, deleted_by trên public.documents và 2 partial index idx_documents_feed_sync, idx_documents_tombstones. Bảo toàn tuyệt đối migrations 001..115 và lọc deleted_at IS NULL ở các dịch vụ đọc tài liệu.",
+              passCriteria: "Migration chạy idempotent 2 lần 0 lỗi; DELETE tài liệu chuyển sang soft-delete ARCHIVED giữ tombstone cho OpenPrune; migrations 001..115 có 0 thay đổi.",
+              dependsOn: [],
+              evidence: "Đã xác minh trong docagent-postgres & commit 0e16592 (20 dòng, IF NOT EXISTS); DELETE trả { deleted: true, soft_deleted: true }."
+            },
+            {
+              id: "N0.2",
+              title: "Feed 1 Keyset Cursor + ETag/304 + ?exclude_breaking_drift=true",
+              status: "DONE",
+              owner: "AI-CODING",
+              target: "GET /api/v1/project/documents",
+              description: "Nâng cấp phân trang keyset ổn định ORDER BY d.updated_at ASC, d.document_id ASC dùng microsecond cursor (to_char), trả next_cursor, has_more, canonical_digest, revision_number, stale_severity và header ETag/If-None-Match (304).",
+              passCriteria: "Đi hết nhiều trang không trùng/sót; cursor hỏng trả HTTP 400 INVALID_CURSOR; If-None-Match khớp trả 304 Not Modified.",
+              dependsOn: ["N0.1"],
+              evidence: "Live trên https://atlas.demego.vn: P1 200 ETag W/\"d8d255...\", If-None-Match 304, bad cursor 400 INVALID_CURSOR."
+            },
+            {
+              id: "N0.3",
+              title: "Bảo toàn ?status=DRAFT|ALL theo bất biến INV-1",
+              status: "DONE",
+              owner: "AI-CODING",
+              target: "GET /api/v1/project/documents?status=DRAFT",
+              description: "Giữ nguyên khả năng truy vấn bản nháp ?status=DRAFT và ?status=ALL phục vụ các luồng nghiệp vụ khác của EvidenceAtlas; tuyệt đối không cấp token public-media cho bài DRAFT.",
+              passCriteria: "?status=DRAFT và ?status=ALL trả HTTP 200 bình thường; không rò rỉ /api/v1/public-media/ trong payload Draft.",
+              dependsOn: ["N0.2"],
+              evidence: "Live atlas.demego.vn: DRAFT 200 (total=5, publicMediaLeak=false), ALL 200 (total=5), APPROVED 200 (total=0)."
+            },
+            {
+              id: "N0.4",
+              title: "Deterministic Media Bridge Ảnh 200 / Video 206 / Revoke 403",
+              status: "DONE",
+              owner: "AI-CODING",
+              target: "GET|HEAD /api/v1/public-media/projects/:pid/artifacts/:file",
+              description: "Phục vụ media công khai bằng chữ ký HMAC tất định v1:pid:rev:aid (không dùng ?exp động), kiểm tra timingSafeEqual, REDACTED_VERIFIED, APPROVED, deleted_at IS NULL và isArtifactReferencedInRevision. Rewrite tách 1 ảnh/đoạn (\\n\\n) và đổi video sang hyperlink [▶ ...].",
+              passCriteria: "Ảnh trả 200 ẩn danh; video trả 206 Partial Content; sai chữ ký hoặc bài đã archive/xóa trả 403; SHA-256 content_markdown bất biến giữa 2 lần gọi.",
+              dependsOn: ["N0.1"],
+              evidence: "Test 10/10 PASS; curl live prod /public-media/projects/probe/artifacts/fake.png -> 403 MEDIA_SIGNATURE_INVALID; verify:disciplines 0 vi phạm."
+            },
+            {
+              id: "N0.5",
+              title: "Deploy https://atlas.demego.vn & xác thực API Key dự án",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "https://atlas.demego.vn · Key da_projcmso_...OHxD",
+              description: "Xác nhận bản mới đã chạy live trên Production atlas.demego.vn, kiểm tra /health, route public-media, tombstones và xác thực đúng API Key dự án proj_cms_orders (da_projcmso_...OHxD).",
+              passCriteria: "/health 200, Feed 1 + Tombstones 200 với X-API-KEY hợp lệ, từ chối 401 khi không có khóa hoặc khóa sai.",
+              dependsOn: ["N0.2", "N0.3", "N0.4"],
+              evidence: "G1-GATE-01 = PASS (7/7). Khảo sát live 2026-12-24 12:18: APPROVED=0, DRAFT=5, ALL=5, TOMBSTONES=0."
+            }
+          ]
+        },
+        {
+          id: "S1",
+          name: "Chuẩn Hóa Model Mặc Định & Failover Trên faq.demego.vn",
+          shortName: "Models & Failover",
+          description: "ĐÃ HOÀN TẤT 7/7 Default Models (chat, embedding, vlm, rerank, decision, asr, tts) và chuỗi Failover chịu lỗi cấp Tenant trên Production.",
+          defaultCollapsed: true,
+          nodes: [
+            {
+              id: "N1.1",
+              title: "Khóa Embedding chuẩn gemini-embedding-001 (6/6 DataSet)",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "558c11e53f084170942bef9fcd1eb5ba · RAG-Gemini",
+              description: "Xác nhận toàn bộ 6 DataSet trên faq.demego.vn (gồm EvidenceAtlas-DocGen, EvidenceAtlas-External-KB, QLTN-NGANH-SOP-GOLDEN, CMS-QLTN, BO-DOCUMENT-DEMEGO, DEMEGO-BA-GIT) đều dùng chung 1 model embedding duy nhất để đảm bảo truy vấn gộp đa kho.",
+              passCriteria: "GET /api/v1/models/default có model_type=embedding là gemini-embedding-001 và khớp với embedding_model trên cả 6 DataSet.",
+              dependsOn: [],
+              evidence: "Đã xác minh qua GET /api/v1/models/default & embd-migration/inspect: 6/6 already_migrated về 558c11e53f084170942bef9fcd1eb5ba."
+            },
+            {
+              id: "N1.2",
+              title: "Khóa VLM mặc định gemini-3.8-flash",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "9bb8cdc6b819487f862afabf14c412ff · RAG-Gemini",
+              description: "Xác nhận model thị giác mặc định cho Vision enhancement đang trỏ đúng về gemini-3.8-flash (hỗ trợ tốt tiếng Việt và đọc giao diện màn hình phần mềm).",
+              passCriteria: "GET /api/v1/models/default có model_type=vlm là gemini-3.8-flash (active).",
+              dependsOn: [],
+              evidence: "Đã xác minh qua GET /api/v1/models/default: model_id=9bb8cdc6b819487f862afabf14c412ff (enable=true)."
+            },
+            {
+              id: "N1.3",
+              title: "Đặt Default Chat LLM trên Tenant",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "PATCH /api/v1/models/default · gemini-3.8-flash",
+              description: "Đặt model chat mặc định cấp Tenant sang gemini-3.8-flash (9bb8cdc6b819487f862afabf14c412ff) để mọi thành phần mới (Compiler, Chat, Extractor) không rơi vào trạng thái thiếu LLM hoặc UUID chết.",
+              passCriteria: "GET /api/v1/models/default trả thêm mục model_type=chat trỏ đúng gemini-3.8-flash (enable=true), không ảnh hưởng embedding/vlm hiện hữu.",
+              dependsOn: ["N1.2"],
+              evidence: "HTTP 200 code=0. Verify live: chat:gemini-3.8-flash(true) [9bb8cdc6b819487f862afabf14c412ff]."
+            },
+            {
+              id: "N1.4",
+              title: "Đặt Default Rerank trên Tenant (rerank-v3.5)",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "PATCH /api/v1/models/default · rerank-v3.5",
+              description: "Chuyển model Rerank mặc định sang rerank-v3.5 (748fec6e5d46495cb36aaf3dbf3a2671, Cohere-Vercel) thay thế rerank-multilingual-v3.0 bị HTTP 404 trên Cohere-Vercel.",
+              passCriteria: "GET /api/v1/models/default trả model_type=rerank là rerank-v3.5 (enable=true) và 0 tham chiếu 93f31f1c....",
+              dependsOn: ["N1.3"],
+              evidence: "HTTP 200 code=0. Verify live: rerank:rerank-v3.5(true) [748fec6e...], oldHits=[], retrieval 2.73s."
+            },
+            {
+              id: "N1.5",
+              title: "Cấu hình Failover Chain cho Chat LLM",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "PUT /api/v1/models/failover · cooldown=60s",
+              description: "Thiết lập chuỗi chuyển mạch dự phòng cho Chat: gemini-3.8-flash (9bb8cdc6...) → deepseek/deepseek-v4.1-flash-1017 (89fa267e...) → gpt-4.1-mini (f48ecdf6...), cooldown_seconds=60.",
+              passCriteria: "GET /api/v1/models/failover lưu đúng 3 model theo thứ tự ưu tiên, 0 phần tử rỗng, cooldown_seconds=60.",
+              dependsOn: ["N1.3"],
+              evidence: "HTTP 200 code=0. Verify live: chat=[9bb8cdc6..., 89fa267e..., f48ecdf6...], cooldown_seconds=60."
+            },
+            {
+              id: "N1.6",
+              title: "Cấu hình Failover Chain cho Rerank (khóa không failover Embedding)",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "PUT /api/v1/models/failover · rerank[]",
+              description: "Thiết lập chuỗi dự phòng sạch cho Rerank: rerank-v3.5 (748fec6e...) → cohere/rerank-v5-fast (ddfc76c9...), reset trạng thái tripped=[]. GIỮ TRỐNG embedding[] để không trộn vector khác chiều.",
+              passCriteria: "GET /api/v1/models/failover xác nhận rerank sạch, tripped=[], embedding=[].",
+              dependsOn: ["N1.4"],
+              evidence: "HTTP 200 code=0. Verify live: rerank=[748fec6e..., ddfc76c9...], embedding=[], tripped=[], failoverDelta=0."
+            },
+            {
+              id: "N1.7",
+              title: "Đặt 3 Default Models bổ sung (decision, asr, tts) — Đủ 7/7",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "PATCH /api/v1/models/default · gpt-6-luna, whisper-1, tts-1",
+              description: "Hoàn thiện trọn bộ 7/7 loại model mặc định cấp Tenant để khai thác tối đa năng lực đa phương thức và quyết định agentic: decision=gpt-6-luna, asr=whisper-1, tts=tts-1.",
+              passCriteria: "GET /api/v1/models/default trả về đủ 7/7 model_type (chat, embedding, vlm, rerank, decision, asr, tts) đều enable=true.",
+              dependsOn: ["N1.4"],
+              evidence: "HTTP 200 code=0 cho cả 3. Verify live: 7/7 enable=true (3a5f2a15..., 4c7e1ae6..., 888259fc...)."
+            }
+          ]
+        },
+        {
+          id: "S2",
+          name: "DataSet 1 (EvidenceAtlas-DocGen), Connector & FinOps",
+          shortName: "DS1 & Connector",
+          description: "Thiết lập lõi DataSet 1 và REST API Connector đã hoàn tất và chạy ổn định 48h không lỗi. Còn 2 bước sẵn sàng: Metadata Config cho các trường lọc và rà soát FinOps/Budget.",
+          defaultCollapsed: false,
+          nodes: [
+            {
+              id: "N2.1",
+              title: "Chuẩn hóa thông tin DataSet EvidenceAtlas-DocGen",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "DataSet 43e2bbca47864a50b0ee5c30298f484d",
+              description: "Chuẩn hóa mô tả tiếng Việt, giữ Language=Vietnamese, Permissions=Team và Page rank=74 (nằm đúng thang 95 > 80 > 74 > 65 > 0 trên Production).",
+              passCriteria: "GET /api/v1/datasets/43e2bbca... trả đủ name, description, language=Vietnamese, permission=team, pagerank=74.",
+              dependsOn: [],
+              evidence: "Đã lưu và kiểm chứng persist qua GET /api/v1/datasets/43e2bbca47864a50b0ee5c30298f484d."
+            },
+            {
+              id: "N2.2",
+              title: "Chuyển parser_id từ manual → general",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "PUT /api/v1/datasets/43e2bbca... · parser_id=general",
+              description: "Loại bỏ chế độ manual (không khai báo tường minh nhánh markdown), chuyển sang general hỗ trợ đầy đủ markdown, html, docx, pdf (DeepDOC) và image OCR.",
+              passCriteria: "parser_id == \"general\" và parser_config có key markdown tường minh.",
+              dependsOn: ["N2.1"],
+              evidence: "Live 2026-12-24: parser_id=\"general\", nhánh markdown active."
+            },
+            {
+              id: "N2.3",
+              title: "Tối ưu GeneralChunker (512/10%/ctx 128) & Vision ON",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "GeneralChunker:SixApplesFall + Vision gemini-3.8-flash",
+              description: "Cấu hình chunk_token_size=512, overlapped_percent=10, image_context_size=128 (tokens), table_context_size=128 (tokens), hybrid search [embedding, full_text], Vision enhancement ON (gemini-3.8-flash), Extractor OFF tiết kiệm token.",
+              passCriteria: "Các thông số trên giữ bền vững sau PUT/GET và Reload UI.",
+              dependsOn: ["N2.2"],
+              evidence: "Đã xác minh qua PUT 200 & GET lại: 512 / 10% / img_ctx=128 / tbl_ctx=128 / vision=true."
+            },
+            {
+              id: "N2.4",
+              title: "Tạo REST API Connector EvidenceAtlas-DocGen-API",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "Connector f3ce35ef21be46cab25dd63f2779157f",
+              description: "Cấu hình GET https://atlas.demego.vn/api/v1/project/documents với status=APPROVED, exclude_breaking_drift=true, pagination=cursor, limit=50, auth_type=api_key_header (X-API-KEY), content_format=markdown, show_advanced=true → poll_timestamp_field=updated_at, sync_deleted_files=true.",
+              passCriteria: "Connector được lưu đầy đủ trường, không mất poll_timestamp_field khi mở UI Edit/Test, đặt refresh_freq=15m & prune_freq=60m.",
+              dependsOn: ["N0.5"],
+              evidence: "Đã tạo code=0; kiểm chứng GET redacted khớp 100% thông số."
+            },
+            {
+              id: "N2.5",
+              title: "Kiểm tra sống ValidateLive & liên kết auto_parse=\"1\"",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "POST /api/v1/connectors/f3ce35ef.../test",
+              description: "Gọi ValidateLive trực tiếp từ máy chủ faq.demego.vn sang https://atlas.demego.vn xác nhận thông mạng, TLS và API Key; gắn connector vào DataSet 1 với chế độ tự động parse ngay khi đồng bộ.",
+              passCriteria: "POST .../test trả HTTP 200 code=0; DataSet 1 connectors chứa f3ce35ef... với auto_parse=\"1\".",
+              dependsOn: ["N2.3", "N2.4"],
+              evidence: "CONNECTOR_TEST 200 code=0 msg=success; DATASET_PUT liên kết thành công."
+            },
+            {
+              id: "N2.6",
+              title: "Xác minh cron sync (15m) & prune (60m) chạy ổn định 48h",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "GET /api/v1/connectors/f3ce35ef.../logs",
+              description: "Kiểm tra nhật ký vận hành định kỳ từ 2026-12-22 đến 2026-12-24 bảo đảm không có lỗi mạng, 401, SSRF hay timeout trong các chu kỳ sync và prune.",
+              passCriteria: "Các bản ghi gần nhất có status=3 (done) & xếp lịch lại status=5 (queued), error_count=0, error_msg=\"\".",
+              dependsOn: ["N2.5"],
+              evidence: "Log live 2026-12-24 12:14:24 (sync) & 11:59:09 (prune): status=3 & 5, error_count=0, error_msg=\"\"."
+            },
+            {
+              id: "N2.7",
+              title: "Khai báo Metadata Config lọc chuẩn trên DataSet 1",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "PUT /api/v1/datasets/43e2bbca.../metadata/config",
+              description: "Khai báo schema siêu dữ liệu chuẩn khớp Feed 1 của EvidenceAtlas: role_scope, doc_type, locale, stale_severity, revision_id, revision_number, canonical_digest, web_url, logical_slug để lọc chính xác khi Retrieval & phân quyền giai đoạn sau.",
+              passCriteria: "GET /api/v1/datasets/43e2bbca.../metadata/config trả về đủ 9 trường metadata chuẩn kiểu string/number, không lỗi validation.",
+              dependsOn: ["N2.3"],
+              evidence: "HTTP 200 code=0. Enabled=true, đủ 9 trường chuẩn (string/number) khớp Feed 1 EvidenceAtlas."
+            },
+            {
+              id: "N2.8",
+              title: "Rà soát T0 Cache & cấu hình FinOps Token Pricing/Budget",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "/api/v1/cache/t0/stats · /api/v1/system/token-usage/*",
+              description: "Xác minh T0 Scoped Response Cache đang bật (TTL=300s), thiết lập bảng giá 4 model Production (gemini-3.8-flash, deepseek-v4.1-flash-1017, gemini-embedding-001, rerank-multilingual-v3.0) và ngân sách cảnh báo VND.",
+              passCriteria: "T0 cache enabled=true; pricing & budget lưu thành công (code=0).",
+              dependsOn: ["N1.3"],
+              evidence: "T0 enabled=true (ttl=300s); 4/4 custom pricing rules; global_budget=$200/tháng, alert=80%, VND (25.500 đ/USD)."
+            },
+            {
+              id: "N2.9",
+              title: "Chuẩn hóa embd-migration/apply 5/5 kho cũ về UUID 558c11e5...",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "POST /api/v1/datasets/embd-migration/apply (dry_run=false)",
+              description: "Chuẩn hóa khóa embedding cũ (gemini-embedding-001@RAG-Gemini@Gemini) trên QLTN-NGANH-SOP-GOLDEN về đúng UUID chuẩn 558c11e53f084170942bef9fcd1eb5ba để toàn bộ 6/6 kho đồng nhất không cần re-index.",
+              passCriteria: "GET /api/v1/datasets/embd-migration/inspect xác nhận ready=0, toàn bộ 6/6 dataset already_migrated.",
+              dependsOn: ["N1.1"],
+              evidence: "apply updated=1, skipped=4, ready=0. Inspect sau cùng: 6/6 already_migrated (558c11e53f084170942bef9fcd1eb5ba)."
+            },
+            {
+              id: "N2.10",
+              title: "Khởi tạo & cấu hình DataSet 2 EvidenceAtlas-External-KB + Metadata",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "DataSet 071cc0d948074f2e86479feb37baecb1",
+              description: "Tạo mới kho tri thức ngoài EvidenceAtlas-External-KB (embedding 558c11e5..., Vietnamese, team, pagerank=68, general parser + Vision ON + 512/10%/128/128) và Metadata Config 8 trường (source_type, source_origin, role_scope, locale, sensitivity_level, pii_scrubbed, external_url, updated_at).",
+              passCriteria: "DS2 tồn tại, cùng embedding_model với DS1, metadata/config enabled=true đủ 8 trường cách ly với DocGen nội bộ.",
+              dependsOn: ["N2.9"],
+              evidence: "HTTP 200 code=0. DS2_ID=071cc0d948074f2e86479feb37baecb1, pagerank=68, embd=558c11e5..., metadata 8 trường."
+            }
+          ]
+        },
+        {
+          id: "S3",
+          name: "Incremental Wiki Compiler (sop_qltn) & Refactor Pipelines/Memory",
+          shortName: "Wiki & Pipelines",
+          description: "ĐÃ HOÀN TẤT tạo mới Template Group & Wiki Pipeline riêng cho EvidenceAtlas (đồng bộ UI form + runtime), đồng thời refactor sạch 2 Template Groups cũ, 2 Pipelines cũ và Operational Memory.",
+          defaultCollapsed: true,
+          nodes: [
+            {
+              id: "N3.1",
+              title: "Đọc schema live của wiki_preset: sop_qltn",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "GET /api/v1/compilation-templates/wiki-presets",
+              description: "Lấy định nghĩa đầy đủ của preset sop_qltn và đối chiếu cấu trúc POST /api/v1/compilation-template-groups từ nhóm mẫu QLTN - Wiki Knowledge Base để đảm bảo payload tương thích 100%.",
+              passCriteria: "Xác nhận đủ entity types, relation types, instruction, example của sop_qltn và schema tạo template group.",
+              dependsOn: ["N1.3"],
+              evidence: "Đã đọc live sop_qltn (topic, instruction, example UTF-8 tiếng Việt) & schema nhóm Wiki."
+            },
+            {
+              id: "N3.2",
+              title: "Tạo Template Group mới: EvidenceAtlas - SOP QLTN Wiki",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "Group 3744c753e7b1444f843d82e12eb9678e",
+              description: "Tạo mới nhóm biên dịch riêng biệt dùng kind=wiki, topic=sop_qltn, giữ nguyên media links [▶ ...]/![...] và trỏ llm_id vào deepseek/deepseek-v4.1-flash-1017 (89fa267e...).",
+              passCriteria: "Template group mới được tạo thành công (code=0), GET lại xác nhận llm_id hợp lệ & topic=sop_qltn.",
+              dependsOn: ["N3.1"],
+              evidence: "HTTP 200 code=0. EA_WIKI_GROUP_ID=3744c753e7b1444f843d82e12eb9678e, TPL_ID=313749e90c764c3bbcd72219c85bb800."
+            },
+            {
+              id: "N3.3",
+              title: "Tạo Pipeline mới: EvidenceAtlas - DocGen Wiki Pipeline",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "Pipeline b6393494c04245a98e657608e9d76d5d",
+              description: "Dựng luồng nạp riêng: File → Parser (markdown + Vision gemini-3.8-flash + Image OCR) → TokenChunker (512/10%/img_ctx=128/tbl_ctx=128) → Tokenizer (hybrid) → Compiler (EvidenceAtlas - SOP QLTN Wiki). Đồng bộ node.data.form khớp 100% components.obj.params và publish.",
+              passCriteria: "Pipeline mới được publish, 0 dead hits, 0 UI/runtime form mismatches.",
+              dependsOn: ["N3.2"],
+              evidence: "Published ver=7ecd92cd56384a8ca6a57c3fdeb7f9ac. Audit: dead=0, mismatches=0."
+            },
+            {
+              id: "N3.4",
+              title: "Gắn Pipeline Wiki vào DataSet 1 (bảo toàn Connector)",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "DS1 43e2bbca... → ver 7ecd92cd...",
+              description: "Gắn EvidenceAtlas - DocGen Wiki Pipeline phiên bản 7ecd92cd56384a8ca6a57c3fdeb7f9ac vào DataSet 1 và kiểm chứng connector f3ce35ef... (auto_parse=\"1\") vẫn nguyên vẹn.",
+              passCriteria: "GET /datasets/43e2bbca... xác nhận pipeline_id đúng, pipeline_version_id đúng, connectors (auto_parse=\"1\") nguyên vẹn.",
+              dependsOn: ["N2.7", "N3.3"],
+              evidence: "REBOUND DS1: pipeline_id=b6393494..., ver=7ecd92cd..., conn_ok=true (f3ce35ef... auto_parse=1)."
+            },
+            {
+              id: "N3.5",
+              title: "Refactor 2 Template Groups cũ & 2 Pipelines cũ + re-bind Datasets",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "c6596ee3..., c9799230..., b68a1a05..., 672ec939...",
+              description: "Thay thế 100% dead UUID 11e5f8bf... → 89fa267e... trên QLTN - Wiki Knowledge Base, QLTN - Graph/Tree/MindMap/Timeline, QLTN Wiki Pipeline và QLTN Structure Pipeline. Đồng bộ form UI, publish lại và re-bind QLTN-NGANH-SOP-GOLDEN & CMS-QLTN.",
+              passCriteria: "0 tham chiếu UUID chết trên groups & pipelines; 0 mismatches; bảo toàn connectors & pagerank.",
+              dependsOn: ["N1.3"],
+              evidence: "Wiki Pipe ver=5ded0c2b..., Struct Pipe ver=f8d72940...; re-bound SOP-GOLDEN (pr=95) & CMS-QLTN (conn=1, pr=80); dead=0, mismatches=0."
+            },
+            {
+              id: "N3.6",
+              title: "Refactor Bộ nhớ Vận hành QLTN-Operational-Memory",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "Memory bd2be5769108454e9b5e7624378c853b",
+              description: "Mở quyền permissions=team dùng chung, nâng cấp tenant_llm_id/llm_id sang gemini-3.8-flash (9bb8cdc6...), giữ đủ 3 memory_type [semantic, episodic, procedural]. Lưu ý: do memory có 49 bản ghi cũ, Go API chặn đổi chuỗi hiển thị embd_id legacy nhưng tenant_embd_id đã trỏ đúng UUID 558c11e5... (cùng gemini-embedding-001).",
+              passCriteria: "permissions=team, tenant_llm_id=9bb8cdc6..., tenant_embd_id=558c11e5..., bảo toàn toàn vẹn 49 bản ghi cũ.",
+              dependsOn: ["N1.3"],
+              evidence: "HTTP 200 code=0. Verify live: perm=team, tenant_llm_id=9bb8cdc6..., tenant_embd_id=558c11e5..., total_messages=49."
+            }
+          ]
+        },
+        {
+          id: "S4",
+          name: "3 Chat Assistants & 3 Agentic Workflows (Toàn Hệ Sinh Thái)",
+          shortName: "Chats & Workflows",
+          description: "ĐÃ HOÀN TẤT khởi tạo mới Pilot BQL Chat + CSKH Multi-KB Workflow và refactor toàn bộ 2 Chat cũ + 2 Agent hiện hữu (0 dead model, bật Cohere Rerank tiếng Việt, đồng bộ UI form).",
+          defaultCollapsed: true,
+          nodes: [
+            {
+              id: "N4.1",
+              title: "Tạo Chat Assistant mới: Pilot-BQL-EvidenceAtlas-CSKH",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "Chat a0b8cd0cbc60426cbc8df4faf473123d",
+              description: "Khởi tạo Dialog riêng cho Pilot BQL; cô lập hoàn toàn khỏi các kênh Telegram hiện hữu.",
+              passCriteria: "Tạo thành công chat_id mới (code=0), xác nhận nằm độc lập trong GET /api/v1/chats.",
+              dependsOn: ["N1.4", "N2.5"],
+              evidence: "HTTP 200 code=0. PILOT_CHAT_ID=a0b8cd0cbc60426cbc8df4faf473123d."
+            },
+            {
+              id: "N4.2",
+              title: "Gắn Dataset neo cho Pilot Chat (chờ DS1/DS2 có chunk > 0)",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "Chat a0b8cd0c... (anchor e63b2743...)",
+              description: "Do Go backend (chat.go:445,1243) từ chối gắn dataset 0 chunk vào Chat, Pilot Chat tạm neo vào QLTN-NGANH-SOP-GOLDEN để sẵn sàng smoke test và sẽ bổ sung DS1+DS2 ngay sau Sync #1 (N7.1). DS1 & DS2 đã được pre-bind sẵn trên 3 Agentic Workflows và 2 AI Searches.",
+              passCriteria: "Chat hoạt động sống 200 OK; không vướng lỗi validation empty dataset.",
+              dependsOn: ["N4.1"],
+              evidence: "Verified GET /api/v1/chats/a0b8cd0c...: dataset_ids=[e63b2743...]. Chờ N7.1 gắn DS1+DS2."
+            },
+            {
+              id: "N4.3",
+              title: "Cấu hình LLM gemini-3.8-flash & Rerank rerank-v3.5",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "llm_id=9bb8cdc6... · rerank_id=748fec6e...",
+              description: "Đặt thông số sinh chính xác cho CSKH nghiệp vụ: temperature=0.2, top_p=0.75, frequency_penalty=0.4, presence_penalty=0.4 và nâng primary rerank_id lên rerank-v3.5 (748fec6e...).",
+              passCriteria: "GET /api/v1/chats/:id xác nhận đúng llm_id, rerank_id=748fec6e... và llm_setting chính xác.",
+              dependsOn: ["N4.1", "N1.4"],
+              evidence: "Verified live: tenant_llm_id=9bb8cdc6..., tenant_rerank_id=748fec6e... trên cả 3 Chats, 3 Workflows & 2 Searches."
+            },
+            {
+              id: "N4.4",
+              title: "Tinh chỉnh tham số Retrieval cân bằng tiếng Việt",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "threshold=0.2 · vector_weight=0.5 · top_n=8 · top_k=64",
+              description: "Cân bằng hybrid 50/50 giữa vector ngữ nghĩa và BM25 từ khóa, bật show_quote=true và refine_multiturn=true cho câu hỏi nối tiếp.",
+              passCriteria: "GET /api/v1/chats/:id xác nhận similarity_threshold=0.2, top_n=8, top_k=64, show_quote=true.",
+              dependsOn: ["N4.3"],
+              evidence: "Verified live trên cả 3 Chats: sim=0.2, top_n=8, top_k=64, quote=true, refine_multiturn=true."
+            },
+            {
+              id: "N4.5",
+              title: "Nạp P0 System Prompt (tiếng Việt, bảo toàn link video, 0 tool tĩnh)",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "prompt_config.system (biến {knowledge})",
+              description: "Áp dụng prompt chuẩn trên cả 3 Chats: bám sát {knowledge}, giữ nguyên văn [▶ ...](https://...), cấm bịa URL, không ép tool tĩnh.",
+              passCriteria: "Prompt chứa {knowledge}, quy tắc giữ link video [▶ ...], empty_response rõ ràng bằng tiếng Việt.",
+              dependsOn: ["N4.4"],
+              evidence: "Đã nạp và xác minh persist trên Pilot-BQL, QLTN-FAQ-NOIBO và BA-QA."
+            },
+            {
+              id: "N4.6",
+              title: "Kiểm tra Agentic RAG & smoke test empty_response",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "GET /api/v1/chats/:id/agentic-rag + POST /chat/completions",
+              description: "Kiểm tra cấu hình smart-reasoning Agentic RAG trên Bot mới và gửi thử 1 câu hỏi khi chưa có tài liệu EvidenceAtlas để xác nhận trả lời lịch sự theo empty_response.",
+              passCriteria: "Phản hồi HTTP 200 nhanh, không hallucinate, không lỗi UUID model, xóa sạch session tạm.",
+              dependsOn: ["N4.5"],
+              evidence: "SMOKE 1 PASS: HTTP 200 code=0, 10.1s, empty_response lịch sự (207 ký tự), refs=0, session_deleted=true."
+            },
+            {
+              id: "N4.7",
+              title: "Refactor 2 Chat hiện hữu: QLTN-FAQ-NOIBO & BA-QA",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "a8019934... · 992dceff...",
+              description: "Gỡ 100% dead UUID 11e5f8bf... → gemini-3.8-flash, bật rerank-multilingual-v3.0, ngôn ngữ Vietnamese, cân bằng hybrid 50/50 và bổ sung quy tắc bảo toàn video link [▶ ...].",
+              passCriteria: "0 dead hits; cả 2 chat chạy đúng model sống & rerank tiếng Việt.",
+              dependsOn: ["N1.4"],
+              evidence: "SMOKE 2 (QLTN-FAQ-NOIBO) PASS: HTTP 200 code=0, trả lời tiếng Việt 1.480 ký tự, refs=8, session_deleted=true."
+            },
+            {
+              id: "N4.8",
+              title: "Tạo CSKH-Workflow-EvidenceAtlas-MultiKB & Refactor 2 Agents cũ",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "360882f0... · 8a25764d... · dcfab15b...",
+              description: "Tạo mới Workflow CSKH đa kho (DS1+DS2+SOP Golden, mcp=[], max_rounds=6, memory bd2be576...). Refactor QLTN-Bot-Tri-Thuc-Toan-Nganh & MulberryLane-Sandbox: bỏ legacy deepseek-v4-pro, bật Rerank, thêm DS1+DS2, giữ nguyên MCP 1a09772a..., đồng bộ form UI & publish.",
+              passCriteria: "Cả 3 Agentic Workflows publish thành công, dead=0, mismatches=0, kênh Telegram 32a2620d... giữ nguyên liên kết.",
+              dependsOn: ["N2.10", "N3.6"],
+              evidence: "CSKH_WF=360882f0...; cả 3 workflows đã pre-bind DS1+DS2, dead=0, mismatches=0, Telegram isolated."
+            }
+          ]
+        },
+        {
+          id: "S5",
+          name: "2 Cổng AI Search, Kênh Nhúng Cô Lập INV-6 & Audit Toàn Hệ Thống",
+          shortName: "Search & Audit",
+          description: "ĐÃ HOÀN TẤT khởi tạo 2 cổng AI Search, kiểm toán cô lập kênh INV-6, quét 0% dead model trên toàn Production và chạy PASS 3/3 Smoke Tests sống.",
+          defaultCollapsed: true,
+          nodes: [
+            {
+              id: "N5.1",
+              title: "Kiểm tra Chat Channel & System Token riêng cho Pilot BQL",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "/api/v1/chat-channels · /api/v1/system/tokens",
+              description: "Rà soát danh sách kênh chat & token hiện hành trên faq.demego.vn (chỉ đọc, không lộ secret).",
+              passCriteria: "Xác nhận rõ số lượng kênh & token; không chạm vào kênh production hiện hữu.",
+              dependsOn: ["N4.6"],
+              evidence: "Live: 1 chat channel (32a2620d... 'Thần Nông FAQ-Bot', status=1) và 1 system token."
+            },
+            {
+              id: "N5.2",
+              title: "Kiểm toán cô lập kênh INV-6",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "Channel 32a2620d... ↔ dcfab15b...",
+              description: "Đảm bảo kênh Telegram Thần Nông FAQ-Bot chỉ trỏ tới Agent dcfab15b... — 0% trùng lặp với Pilot-BQL-EvidenceAtlas-CSKH (a0b8cd0c...) hoặc CSKH-Workflow (360882f0...).",
+              passCriteria: "0% trùng lặp chat_id / channel_id giữa Pilot BQL và kênh hiện hữu.",
+              dependsOn: ["N5.1"],
+              evidence: "Verified: channel 32a2620d... target=dcfab15b42b541fa95208b73822acc01 (hoàn toàn tách biệt)."
+            },
+            {
+              id: "N5.3",
+              title: "Kiểm tra trạng thái Langfuse Tracing & Observability",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "GET /api/v1/langfuse/api-key",
+              description: "Kiểm tra trạng thái Langfuse tracing trên Production (chỉ đọc, không lộ khóa) và xác nhận nguồn log token thay thế.",
+              passCriteria: "Xác nhận rõ trạng thái Langfuse & nguồn đo token/latency cho N7.9.",
+              dependsOn: ["N5.1"],
+              evidence: "LANGFUSE_CONFIGURED=false (code=0); đo token/latency sẵn sàng qua /api/v1/system/token-usage/dashboard & T0 cache."
+            },
+            {
+              id: "N5.4",
+              title: "Xuất bảng ID tài nguyên & checklist bàn giao cho Người dùng",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "Báo cáo nghiệm thu S1–S5",
+              description: "Tổng hợp đầy đủ ID của DS1/DS2, Pipelines, Template Groups, 3 Chats, 3 Workflows, 2 AI Searches để Người dùng kiểm tra nhanh ngay sau khi công bố bài bên Atlas.",
+              passCriteria: "Sẵn sàng để Người dùng mở test ngay sau khi duyệt bài bên EvidenceAtlas.",
+              dependsOn: ["N5.2", "N5.3"],
+              evidence: "Đã tổng hợp đầy đủ trong dashboard & báo cáo bàn giao tiếng Việt."
+            },
+            {
+              id: "N5.5",
+              title: "Tạo 2 Cổng AI Search (EvidenceAtlas & Toàn Hệ Sinh Thái QLTN)",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "92eca45f... · 42144c78...",
+              description: "Khởi tạo Search-EvidenceAtlas-DocGen (DS1+DS2) và Search-QLTN-Toan-He-Sinh-Thai (5 kho QLTN) với gemini-3.8-flash, Cohere Rerank, summary=true, related_search=true, query_mindmap=true, top_k=64.",
+              passCriteria: "GET /api/v1/searches/:id xác nhận đầy đủ kb_ids, llm_id=9bb8cdc6..., rerank_id=93f31f1c..., summary/related/mindmap=true.",
+              dependsOn: ["N2.10", "N1.4"],
+              evidence: "Verified GET live: Search-EA=92eca45f203a4891b172aaefa21321f4 (2 KBs) & Search-QLTN=42144c780b3f41c68b1e80834230fb8c (5 KBs); /api/v1/retrieval + rerank PASS."
+            },
+            {
+              id: "N5.6",
+              title: "Quét 0% Model chết toàn Tenant & chạy 3/3 Smoke Tests sống",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "Full Prod Audit + 3 Smoke Tests",
+              description: "Quét 6 datasets, 10 agents/pipelines, 3 template groups, 3 chats, 2 searches, 1 memory và chạy 3 Smoke Tests sống (Pilot Chat, FAQ Chat, Retrieval+Rerank), xóa sạch mọi session tạm.",
+              passCriteria: "TOTAL_DEAD=0 (trên canvases/groups/chats/searches), TOTAL_MISMATCHES=0, 3/3 Smoke Tests HTTP 200 code=0.",
+              dependsOn: ["N4.6", "N4.7", "N4.8", "N5.5"],
+              evidence: "TOTAL_DEAD=0, TOTAL_MISMATCHES=0. Smoke1=200(10.1s), Smoke2=200(1480ch,8 refs), Smoke3 retrieval=200(64 hits,top=80.44)."
+            }
+          ]
+        },
+        {
+          id: "S6",
+          name: "Điểm Giao Cắt Duy Nhất Của Bạn: Công Bố Bài Trên EvidenceAtlas",
+          shortName: "Atlas Publish (Bạn)",
+          description: "Toàn bộ phần việc duy nhất thuộc quyền [HUMAN] (Cổng Duyệt C3) — AI tuyệt đối không tự chuyển DRAFT → APPROVED thay Người dùng.",
+          defaultCollapsed: false,
+          nodes: [
+            {
+              id: "N6.1",
+              title: "Duyệt C3 (DRAFT → APPROVED) 3 bài mẫu trên atlas.demego.vn",
+              status: "DONE",
+              owner: "HUMAN",
+              target: "doc_draft_7c966c1fd9d6 (4 ảnh+1 vid), doc_draft_060551d63a49 (1 ảnh), doc_draft_0f44efe5722c (1 ảnh+1 vid)",
+              description: "Người dùng đã phê duyệt xuất bản 3/5 bài mẫu trên https://atlas.demego.vn (dự án proj_cms_orders).",
+              passCriteria: "GET https://atlas.demego.vn/api/v1/project/documents?status=APPROVED trả về >= 3 bài.",
+              dependsOn: ["N0.5"],
+              evidence: "Live 2026-12-24 13:06: APPROVED=3 (rev 3–4, MINOR_DRIFT)."
+            },
+            {
+              id: "N6.2",
+              title: "Giữ lại tối thiểu 1 bài ở trạng thái DRAFT làm đối chứng",
+              status: "DONE",
+              owner: "HUMAN",
+              target: "doc_draft_66aa6c443152 · doc_draft_92676c2887d3",
+              description: "Người dùng giữ nguyên 2 bài ở trạng thái DRAFT để kiểm chứng 0% rò bài nháp sang DataSet 1 và Bot Pilot.",
+              passCriteria: "GET ?status=DRAFT vẫn còn >= 1 bài và DataSet 1 không chứa document_id của bài đó.",
+              dependsOn: ["N6.1"],
+              evidence: "Live 2026-12-24 13:06: DRAFT=2 (control docs); N7.2 & Q6 đều xác nhận 0% rò lọt."
+            },
+            {
+              id: "N6.3",
+              title: "Hạ 1 bài APPROVED (doc_draft_0f44efe5722c) về DRAFT để test thu hồi",
+              status: "DONE",
+              owner: "HUMAN",
+              target: "doc_draft_0f44efe5722c (1 ảnh + 1 video)",
+              description: "Người dùng đã hạ bài doc_draft_0f44efe5722c từ APPROVED về DRAFT trên https://atlas.demego.vn để kiểm chứng vòng đời thu hồi 2 đầu (DagFlow OpenPrune + URL /public-media trả 403).",
+              passCriteria: "Bài biến mất khỏi ?status=APPROVED, không rò link public-media ở DRAFT, URL video cũ trả 403.",
+              dependsOn: ["N7.6"],
+              evidence: "Live 2026-12-24 15:56: APPROVED 3→2, DRAFT 2→3 (publicMediaLeak=false), video cũ trả 403 MEDIA_REVOKED_OR_UNPUBLISHED."
+            }
+          ]
+        },
+        {
+          id: "S7",
+          name: "Nghiệm Thu E2E Sống (G1-GATE-02 & G1-GATE-03) & Chốt GĐ1",
+          shortName: "E2E & Gates",
+          description: "Chuỗi 10 bước kiểm chứng thực chiến tự động ngay khi các bài APPROVED đầu tiên xuất hiện trên atlas.demego.vn — khóa chặt chất lượng trước khi mở GĐ2.",
+          defaultCollapsed: false,
+          nodes: [
+            {
+              id: "N7.1",
+              title: "Xác nhận Sync #1 kéo đủ bài APPROVED & gắn DS1 vào 3 Chats",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "Connector f3ce35ef... → DS1 43e2bbca... → 3 Chats",
+              description: "Cron sync 15m (12:59:24) kéo đủ 3 bài APPROVED vào DS1 (error_count=0); đã gắn DS1 thành công vào Pilot-BQL ([DS1]), QLTN-FAQ-NOIBO (4 kho) và BA-QA (2 kho).",
+              passCriteria: "new_docs_indexed khớp đúng số bài APPROVED bên Atlas, error_count=0; 3 Chats chứa DS1.",
+              dependsOn: ["N3.4", "N6.1"],
+              evidence: "Log 12:59:24 status=3, new_docs_indexed=3, err=0. Bind 3/3 Chats exact_match=true (DS2 chờ GĐ2)."
+            },
+            {
+              id: "N7.2",
+              title: "Đối soát đuôi .md & 0% bài DRAFT lọt vào DataSet 1",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "GET /api/v1/datasets/43e2bbca.../documents",
+              description: "So khớp 1-1 danh sách 3 tài liệu trên DS1 với 3 bài APPROVED và 2 bài DRAFT đối chứng trên Atlas.",
+              passCriteria: "100% file có đuôi .md; 100% bài APPROVED có mặt; 0% document_id thuộc tập DRAFT xuất hiện trong DS1.",
+              dependsOn: ["N7.1", "N6.2"],
+              evidence: "PASS: allMd=true (3/3), draftLeakIds=[], draftLeakTitles=[] (0/2 rò lọt)."
+            },
+            {
+              id: "N7.3",
+              title: "Kiểm tra parse DONE & rà soát bẫy <placeholder> HTML→MD",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "formatRestAPIFieldContent (rest_api.go:1743)",
+              description: "Cả 3 tài liệu đạt progress=1.0 (15 + 8 + 6 = 29 chunks), populated đầy đủ 9/9 trường meta_fields và tiếng Việt UTF-8 sạch không lỗi HTML entity.",
+              passCriteria: "100% tài liệu có trạng thái DONE, chunk_count > 0, nội dung tiếng Việt nguyên vẹn.",
+              dependsOn: ["N7.1"],
+              evidence: "c933ea0c...(15ch), c7fa34a7...(8ch), 19db1cb8...(6ch) — 3/3 progress=1, 9/9 meta_fields, 0 angle_tags lỗi."
+            },
+            {
+              id: "N7.4",
+              title: "Kiểm chứng Ảnh MinIO (đủ img_id) & mô tả Vision tiếng Việt",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "GET /api/v1/documents/:id/images/:img_id",
+              description: "Kiểm tra toàn bộ chunks của cả 3 tài liệu xác nhận 6/6 ảnh đã tải sạch vào MinIO RAGFlow, 0 URL ảnh gốc Atlas còn sót và toàn bộ trả HTTP 200 image/png.",
+              passCriteria: "Số chunk có img_id khớp đủ số ảnh của bài; GET ảnh trả HTTP 200 image/png; có nội dung Vision tiếng Việt.",
+              dependsOn: ["N7.3"],
+              evidence: "PASS 6/6: doc 7c96 (4/4: 200KB,235KB,223KB,183KB), doc 0605 (1/1: 119KB), doc 0f44 (1/1: 86KB); rawAtlasImgs=0."
+            },
+            {
+              id: "N7.5",
+              title: "Kiểm chứng Hyperlink Video [▶ ...] & HTTP 206 Range",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "chunks + GET Range: bytes=0-1023 <video_url>",
+              description: "Xác nhận cả 2 video URL giữ nguyên văn dạng [▶ ...](https://atlas.demego.vn/api/v1/public-media/...mp4?rev=...&sig=...) không có dấu ! đứng trước và stream Range 206 ẩn danh mượt mà.",
+              passCriteria: "100% link video nguyên vẹn trong text chunk; GET Range trả 206 Partial Content + Accept-Ranges: bytes.",
+              dependsOn: ["N7.3"],
+              evidence: "PASS 2/2: bangVids=0; 206 video/mp4 bytes 0-1023/840778 & 0-1023/81473, accept-ranges=bytes."
+            },
+            {
+              id: "N7.6",
+              title: "Chạy Sync #2 (không sửa bài) → 0 re-embed thừa",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "Content Fingerprint Invariance",
+              description: "Kiểm chứng chu kỳ cron Sync #2 (13:14:27) khi không chỉnh sửa bài trên Atlas: giữ nguyên Fingerprint, không re-embed hay xóa nạp lại.",
+              passCriteria: "Log Sync #2 ghi nhận new_docs_indexed=0, error_count=0, chunk_count giữ nguyên không đổi.",
+              dependsOn: ["N7.2"],
+              evidence: "PASS: log 13:14:27 status=3, new_indexed=0, removed=0, err=0; DS1 vẫn đúng 3 docs / 29 chunks (15/8/6)."
+            },
+            {
+              id: "N7.7",
+              title: "Kiểm chứng Wiki Artifact (sop_qltn) sinh tự động sạch",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "GET /api/v1/datasets/43e2bbca.../artifacts",
+              description: "Pipeline EvidenceAtlas - DocGen Wiki Pipeline tự động biên dịch kho Wiki tiếng Việt theo preset sop_qltn dùng deepseek-v4.1-flash-1017.",
+              passCriteria: "Có trang Wiki tiếng Việt chuẩn cấu trúc & liên kết chéo nội bộ, không lỗi Compiler.",
+              dependsOn: ["N7.3", "N3.4"],
+              evidence: "PASS: 151 trang Wiki (entity/concept) kèm topic tree & liên kết chéo nội bộ (vd: product/báo-cáo-tin-nhắn)."
+            },
+            {
+              id: "N7.8",
+              title: "Kiểm chứng Hạ bài → OpenPrune + MinIO + Wiki + 403 + Bot negative",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "OpenPrune + MinIO + Atlas /public-media + Pilot-BQL",
+              description: "Kiểm chứng toàn diện sau bước N6.3: chu kỳ Prune 15:59:09 gỡ sạch bài 19db1cb8... khỏi DS1, xóa ảnh MinIO, prune Wiki pages liên quan, URL media Atlas trả 403 và Pilot-BQL không còn trích dẫn bài đã gỡ.",
+              passCriteria: "removed=1, err=0, DS1 còn 2 docs/23 chunks, ảnh MinIO not found, Atlas 403, Bot không rò bài cũ.",
+              dependsOn: ["N6.3", "N7.6"],
+              evidence: "PASS 100%: Prune 15:59:09 status=3 removed=1 err=0; DS1=2 docs/23ch (15+8); MinIO code=102 Image not found; Atlas 403 MEDIA_REVOKED_OR_UNPUBLISHED; Wiki 151→142; Pilot-BQL 15.1s cited_removed_doc=false leaked_old_video=false."
+            },
+            {
+              id: "N7.9",
+              title: "Benchmark Pilot BQL (6 câu hỏi) & đo Token/Latency/Failover",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "POST /api/v1/chat/completions (Pilot-BQL a0b8cd0c...)",
+              description: "Chạy 6 câu hỏi tiếng Việt (Q1 tài chính, Q2 vận hành+video, Q3 phản hồi tin nhắn+video, Q4 đa lượt, Q5 ảnh/cảnh báo, Q6 negative control bài DRAFT quản lý quỹ). Đã xóa sạch phiên test tạm.",
+              passCriteria: "PASS ≥ 85%, Timeout 75s = 0%, 0% Draft leak, bảo toàn link video; theo dõi Avg LLM tokens (mục tiêu ≤ 15K/lượt).",
+              dependsOn: ["N4.6", "N7.4", "N7.5"],
+              evidence: "PASS 6/6 (100%): Q1=76ms(T0 hit,3.5Kch), Q2=28.6s(1 vid), Q3=26.0s(1 vid), Q4=20.1s, Q5=37.9s(3 ref_imgs), Q6=19.8s(0% Draft leak). Timeout 75s=0%. Tokens: LLM=86.6K (14.4K/6 lượt, 17.3K/5 lượt uncached), Rerank(v3.5 failover)=82.7K, Embd=776."
+            },
+            {
+              id: "N7.10",
+              title: "Chốt biên bản G1-GATE-01..03 PASS & mở khóa Giai đoạn 2",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "BMad Stories 3 & 4 → done",
+              description: "Cập nhật dashboard đạt 55/55 DONE, đánh dấu Stories 3 & 4 done trên cây BMad Method và sẵn sàng mở khóa Giai đoạn 2 (Luồng 2: tri thức ngoài → DataSet 2 dùng chung gemini-embedding-001).",
+              passCriteria: "3/3 Gate PASS có bằng chứng định lượng, tickets.py trace clean=true.",
+              dependsOn: ["N5.4", "N7.7", "N7.8", "N7.9"],
+              evidence: "DONE 2026-12-24 16:00: 55/55 nút DONE, 3/3 Gates PASS, Stories 1–4 = done."
+            }
+          ]
+        },
+        {
+          id: "S8",
+          name: "Giai đoạn 2: Multi-KB (DS1+DS2), PageRank Fix & Tối ưu Token/Độ trễ",
+          shortName: "GĐ2 Multi-KB",
+          description: "Đã tự động kiểm chứng hoàn chỉnh liên thông 2 kho tri thức (DocGen + External-KB) trên cả Retrieval, Chat và Agentic Workflow; sửa lỗi pagerank lấn át; giảm 57,7% LLM token & 50% độ trễ; và dọn sạch 100% dữ liệu giả lập khỏi DS2.",
+          defaultCollapsed: false,
+          nodes: [
+            {
+              id: "N8.1",
+              title: "Nạp & parse 2 tài liệu mẫu giả lập + 8 Metadata vào DS2",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "DS2 071cc0d948074f2e86479feb37baecb1",
+              description: "Upload 2 tài liệu tiếng Việt [SYNTHETIC-TEST-GĐ2] (Quy định PCCC tòa nhà & Case Zalo CSKH bãi xe/phí DV), gán đủ 8/8 meta_fields chuẩn và parse bằng general parser.",
+              passCriteria: "Cả 2 tài liệu đạt progress=1.0, chunk_num > 0, đủ 8 trường metadata.",
+              dependsOn: ["N2.10", "N7.10"],
+              evidence: "doc 1f205d56... (5ch), doc 599609e2... (3ch) — tổng 8 chunks, 8/8 meta_fields, 0 lỗi."
+            },
+            {
+              id: "N8.2",
+              title: "Gắn DS2 vào 3 Chats, tối ưu Token/Độ trễ & sửa PageRank=0 (6/6 KBs)",
+              status: "DONE",
+              owner: "AI-OPS",
+              target: "3 Chats · 3 Workflows · 2 Searches · 6 Datasets",
+              description: "Gắn DS2 vào cả 3 Chats (Pilot-BQL 2 KBs, QLTN-FAQ-NOIBO 5 KBs, BA-QA 3 KBs); tối ưu cross_languages=[], top_n=6, rerank_candidates_count=24, top_k=256; đồng thời chuẩn hóa pagerank=0 cho 6/6 kho để xóa lỗi cộng thô 65..95 lấn át DS2/BA-GIT.",
+              passCriteria: "exact_ds=true trên 3 Chats; 6/6 kho pagerank=0 bảo toàn connector/pipeline; publish lại 3 Workflows.",
+              dependsOn: ["N8.1"],
+              evidence: "3/3 Chats exact_ds=true; 6/6 datasets pagerank=0 (conn & pipeline preserved); 3 Workflows & 2 Searches updated."
+            },
+            {
+              id: "N8.3",
+              title: "Kiểm chứng Multi-KB Retrieval (3/3) & Chat 5 lượt (Cross-KB + Video)",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "POST /api/v1/retrieval + Pilot-BQL (DS1+DS2)",
+              description: "Chạy 3 truy vấn Retrieval (DS1, DS2, Cross-KB) và Benchmark 5 lượt trên Pilot-BQL (DS1+video, DS2 PCCC, Cross-KB tổng hợp DS1+DS2, đa lượt DS2 Hotline, negative control DRAFT).",
+              passCriteria: "3/3 Retrieval đúng kho, 5/5 Chat PASS, AVG_LLM ≤ 15K/lượt (không cache), 0% Timeout 75s, 0% Draft leak.",
+              dependsOn: ["N8.2"],
+              evidence: "Retrieval 3/3 (1.76–2.33s, R3 hits cả DS1+DS2). Chat 5/5: T1=16.3s(1 vid), T2=9.8s(DS2), T3=16.7s(DS1+DS2), T4=15.1s(DS2 2h), T5=7.6s(empty). AVG_LLM=7.334 (-57.7%), AVG_RERANK=10.257 (-38%), Avg latency=13.1s (-50%)."
+            },
+            {
+              id: "N8.4",
+              title: "Kiểm chứng Agentic Workflow Multi-KB (CSKH-Workflow)",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "Agent 360882f0255e4fc68139a079aab0ff71",
+              description: "Gửi truy vấn liên kho (PCCC 48h từ DS2 + QLVH Hub từ DS1) vào CSKH-Workflow-EvidenceAtlas-MultiKB và xóa sạch phiên test tạm.",
+              passCriteria: "HTTP 200 code=0, câu trả lời tổng hợp chính xác nội dung từ cả DS1 lẫn DS2.",
+              dependsOn: ["N8.2"],
+              evidence: "PASS: HTTP 200 code=0, 34.1s, 3.587 ký tự, has_pccc_48h=true, has_qlvh=true, session_deleted=true."
+            },
+            {
+              id: "N8.5",
+              title: "Dọn sạch dữ liệu giả lập DS2 & kiểm thử hồi quy giữ kết nối sạch",
+              status: "DONE",
+              owner: "AI-QA",
+              target: "DS2 071cc0d9... + Regression Pilot-BQL",
+              description: "Xóa 2 tài liệu [SYNTHETIC-TEST-GĐ2] khỏi DS2, xác minh DS2 về 0 docs / 0 chunks / 0 retrieval hits, kiểm tra 3 Chats giữ nguyên DS2 binding và chạy 2 câu hỏi hồi quy trên Pilot-BQL.",
+              passCriteria: "DS2 0/0/0, 3/3 Chats hasDs2=true, hồi quy DS1 trả HTTP 200 & câu PCCC từ chối sạch 0% rò dữ liệu cũ.",
+              dependsOn: ["N8.3", "N8.4"],
+              evidence: "PASS: deleted 2 docs; DS2=0/0/0; 3/3 Chats hasDs2=true; reg q1=200 (3.075ch), reg q2=200 (leaked_48h=false, empty_response)."
+            }
+          ]
+        }
+      ]
+    };
+
+    (function () {
+      const STATUS_LABEL = {
+        DONE: "Hoàn thành",
+        READY: "Sẵn sàng AI-OPS",
+        IN_PROGRESS: "Đang thực thi",
+        WAITING_HUMAN: "Chờ bạn (Atlas)",
+        PENDING_SYNC: "Chờ sync E2E",
+        BLOCKED: "Bị chặn"
+      };
+
+      const STATUS_COLOR = {
+        DONE: "var(--done-dot)",
+        READY: "var(--ready-dot)",
+        IN_PROGRESS: "var(--prog-dot)",
+        WAITING_HUMAN: "var(--human-dot)",
+        PENDING_SYNC: "var(--sync-dot)",
+        BLOCKED: "var(--block-dot)"
+      };
+
+      const data = window.DASHBOARD_DATA;
+      const state = {
+        view: "pipeline",
+        status: "ALL",
+        owner: "ALL",
+        search: "",
+        collapsed: new Set(data.stages.filter(s => s.defaultCollapsed).map(s => s.id)),
+        selectedId: null
+      };
+
+      // Flatten lookup maps
+      const nodeMap = new Map();
+      const stageMap = new Map();
+      const dependentsMap = new Map();
+      const allNodes = [];
+
+      data.stages.forEach(stage => {
+        stageMap.set(stage.id, stage);
+        stage.nodes.forEach(node => {
+          const enriched = { ...node, stageId: stage.id, stageName: stage.name, stageShort: stage.shortName };
+          nodeMap.set(node.id, enriched);
+          allNodes.push(enriched);
+          dependentsMap.set(node.id, []);
+        });
+      });
+
+      allNodes.forEach(node => {
+        (node.dependsOn || []).forEach(depId => {
+          if (dependentsMap.has(depId)) {
+            dependentsMap.get(depId).push(node.id);
+          }
+        });
+      });
+
+      function escapeHtml(value) {
+        return String(value ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function countByStatus(nodes) {
+        const counts = { DONE: 0, READY: 0, IN_PROGRESS: 0, WAITING_HUMAN: 0, PENDING_SYNC: 0, BLOCKED: 0 };
+        nodes.forEach(n => { counts[n.status] = (counts[n.status] || 0) + 1; });
+        return counts;
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => el.classList.remove("show"), 2200);
+      }
+
+      function renderHeader() {
+        document.getElementById("pageTitle").textContent = data.title;
+        document.getElementById("metaUpdated").textContent = "Cập nhật gần nhất: " + data.updatedAt + " · Epic: " + data.epic;
+        document.getElementById("envBadges").innerHTML = data.environment
+          .map(e => `<span class="env-badge"><strong>${escapeHtml(e.label)}:</strong> <span class="mono">${escapeHtml(e.value)}</span></span>`)
+          .join("");
+      }
+
+      function renderKPIs() {
+        const total = allNodes.length;
+        const c = countByStatus(allNodes);
+        const pct = total ? Math.round((c.DONE / total) * 100) : 0;
+        const gatesPass = data.gates.filter(g => g.status === "PASS").length;
+
+        const barSeg = (key) => {
+          const w = total ? (c[key] / total) * 100 : 0;
+          return w > 0 ? `<span style="width:${w.toFixed(2)}%;background:${STATUS_COLOR[key]};" title="${STATUS_LABEL[key]}: ${c[key]}"></span>` : "";
+        };
+
+        document.getElementById("kpiGrid").innerHTML = `
+          <div class="kpi-card">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--accent)"></span>Tổng tiến độ</div>
+            <div class="kpi-value">${c.DONE} / ${total} <span style="font-size:0.95rem;font-weight:700;color:var(--text-subtle);">(${pct}%)</span></div>
+            <div class="kpi-bar">${barSeg("DONE")}${barSeg("IN_PROGRESS")}${barSeg("READY")}${barSeg("WAITING_HUMAN")}${barSeg("PENDING_SYNC")}${barSeg("BLOCKED")}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--done-dot)"></span>Đã hoàn thành (DONE)</div>
+            <div class="kpi-value" style="color:var(--done-tx)">${c.DONE}</div>
+            <div class="kpi-sub">Đã kiểm chứng live</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--ready-dot)"></span>Sẵn sàng AI-OPS</div>
+            <div class="kpi-value" style="color:var(--ready-tx)">${c.READY + c.IN_PROGRESS}</div>
+            <div class="kpi-sub">Có thể thi công ngay (S1–S5)</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--human-dot)"></span>Chờ bạn bên Atlas</div>
+            <div class="kpi-value" style="color:var(--human-tx)">${c.WAITING_HUMAN}</div>
+            <div class="kpi-sub">Duyệt C3 / đối chứng Draft</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span class="kpi-dot" style="background:var(--sync-dot)"></span>Chờ đồng bộ E2E</div>
+            <div class="kpi-value" style="color:var(--sync-tx)">${c.PENDING_SYNC}</div>
+            <div class="kpi-sub">Tự chạy sau bài APPROVED</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span class="kpi-dot" style="background:${gatesPass === data.gates.length ? "var(--done-dot)" : "var(--human-dot)"}"></span>Cổng Nghiệm Thu GĐ1</div>
+            <div class="kpi-value">${gatesPass} / ${data.gates.length}</div>
+            <div class="gate-list">
+              ${data.gates.map(g => `<span class="gate-chip ${g.status === "PASS" ? "pass" : ""}" title="${escapeHtml(g.label + ": " + g.note)}">${escapeHtml(g.id.replace("G1-", ""))} ${escapeHtml(g.status)}</span>`).join("")}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderMinimap() {
+        document.getElementById("minimapGrid").innerHTML = data.stages.map(stage => {
+          const total = stage.nodes.length;
+          const c = countByStatus(stage.nodes);
+          const cls = c.DONE === total ? "all-done" : (c.WAITING_HUMAN > 0 ? "has-human" : "");
+          const barSeg = (key) => {
+            const w = total ? (c[key] / total) * 100 : 0;
+            return w > 0 ? `<span style="width:${w.toFixed(2)}%;background:${STATUS_COLOR[key]}"></span>` : "";
+          };
+          return `
+            <button type="button" class="stage-pill ${cls}" data-jump="${escapeHtml(stage.id)}">
+              <div class="stage-pill-top">
+                <span class="stage-code">${escapeHtml(stage.id)}</span>
+                <span class="stage-count">${c.DONE}/${total}</span>
+              </div>
+              <div class="stage-pill-name" title="${escapeHtml(stage.name)}">${escapeHtml(stage.shortName)}</div>
+              <div class="mini-bar">${barSeg("DONE")}${barSeg("IN_PROGRESS")}${barSeg("READY")}${barSeg("WAITING_HUMAN")}${barSeg("PENDING_SYNC")}${barSeg("BLOCKED")}</div>
+            </button>
+          `;
+        }).join("");
+
+        document.querySelectorAll("[data-jump]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const stageId = btn.getAttribute("data-jump");
+            if (state.view !== "pipeline") {
+              setView("pipeline");
+            }
+            state.collapsed.delete(stageId);
+            renderBody();
+            const el = document.getElementById("stage-" + stageId);
+            if (el) {
+              el.scrollIntoView({ behavior: "smooth", block: "start" });
+              el.classList.add("stage-highlight");
+              setTimeout(() => el.classList.remove("stage-highlight"), 1400);
+            }
+          });
+        });
+      }
+
+      function matchesFilters(node) {
+        if (state.status !== "ALL" && node.status !== state.status) return false;
+        if (state.owner !== "ALL" && node.owner !== state.owner) return false;
+        if (state.search.trim()) {
+          const q = state.search.trim().toLowerCase();
+          const hay = [
+            node.id, node.stageId, node.stageName, node.title,
+            node.target, node.owner, node.description, node.evidence,
+            node.passCriteria
+          ].join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      }
+
+      function renderChips(nodes) {
+        const c = countByStatus(nodes);
+        const parts = [];
+        if (c.DONE) parts.push(`<span class="mini-chip done">${c.DONE} Done</span>`);
+        if (c.IN_PROGRESS) parts.push(`<span class="mini-chip prog">${c.IN_PROGRESS} Running</span>`);
+        if (c.READY) parts.push(`<span class="mini-chip ready">${c.READY} Ready</span>`);
+        if (c.WAITING_HUMAN) parts.push(`<span class="mini-chip human">${c.WAITING_HUMAN} Chờ bạn</span>`);
+        if (c.PENDING_SYNC) parts.push(`<span class="mini-chip sync">${c.PENDING_SYNC} E2E</span>`);
+        if (c.BLOCKED) parts.push(`<span class="mini-chip block">${c.BLOCKED} Blocked</span>`);
+        return parts.join("");
+      }
+
+      function renderBody() {
+        const pipelineEl = document.getElementById("pipelineView");
+        const tableWrapEl = document.getElementById("tableView");
+        const tableBodyEl = document.getElementById("auditTableBody");
+        const emptyEl = document.getElementById("emptyState");
+        const filtered = allNodes.filter(matchesFilters);
+
+        document.getElementById("filterSummary").textContent =
+          `Đang hiển thị ${filtered.length} / ${allNodes.length} bước`;
+
+        if (filtered.length === 0) {
+          pipelineEl.classList.add("hidden");
+          tableWrapEl.classList.add("hidden");
+          emptyEl.classList.remove("hidden");
+          return;
+        }
+        emptyEl.classList.add("hidden");
+
+        const hasActiveFilter = state.status !== "ALL" || state.owner !== "ALL" || state.search.trim().length > 0;
+
+        if (state.view === "pipeline") {
+          pipelineEl.classList.remove("hidden");
+          tableWrapEl.classList.add("hidden");
+
+          pipelineEl.innerHTML = data.stages.map(stage => {
+            const visibleNodes = stage.nodes.filter(n => matchesFilters({ ...n, stageId: stage.id, stageName: stage.name }));
+            if (visibleNodes.length === 0) return "";
+            const totalCounts = countByStatus(stage.nodes);
+            const allDone = totalCounts.DONE === stage.nodes.length;
+            const hasHuman = totalCounts.WAITING_HUMAN > 0;
+            const isCollapsed = hasActiveFilter ? false : state.collapsed.has(stage.id);
+            const badgeCls = allDone ? "all-done" : (hasHuman ? "has-human" : "");
+
+            return `
+              <article class="stage-card ${isCollapsed ? "collapsed" : ""}" id="stage-${escapeHtml(stage.id)}">
+                <div class="stage-header" data-toggle-stage="${escapeHtml(stage.id)}">
+                  <div class="stage-head-left">
+                    <span class="stage-badge ${badgeCls}">${escapeHtml(stage.id)}</span>
+                    <div class="stage-title-wrap">
+                      <h2>${escapeHtml(stage.name)}</h2>
+                      <p>${escapeHtml(stage.description)}</p>
+                    </div>
+                  </div>
+                  <div class="stage-head-right">
+                    <div class="stage-stat-chips">${renderChips(stage.nodes)}</div>
+                    <span class="chevron" aria-hidden="true">▾</span>
+                  </div>
+                </div>
+                <div class="stage-body">
+                  ${visibleNodes.map(node => `
+                    <div class="node-card st-${escapeHtml(node.status)}" id="node-${escapeHtml(node.id.replace(".", "-"))}" data-open-node="${escapeHtml(node.id)}" role="button" tabindex="0">
+                      <div class="node-top">
+                        <div class="node-id-group">
+                          <span class="node-id">${escapeHtml(node.id)}</span>
+                          <span class="owner-tag ${escapeHtml(node.owner)}">${escapeHtml(node.owner)}</span>
+                        </div>
+                        <span class="status-badge st-${escapeHtml(node.status)}">${escapeHtml(STATUS_LABEL[node.status] || node.status)}</span>
+                      </div>
+                      <h3 class="node-title">${escapeHtml(node.title)}</h3>
+                      <div class="node-meta">
+                        <span class="target-pill" title="${escapeHtml(node.target)}">${escapeHtml(node.target)}</span>
+                        ${node.dependsOn && node.dependsOn.length ? `<span>Phụ thuộc: <span class="mono">${escapeHtml(node.dependsOn.join(", "))}</span></span>` : `<span>Bước gốc</span>`}
+                      </div>
+                    </div>
+                  `).join("")}
+                </div>
+              </article>
+            `;
+          }).join("");
+
+          pipelineEl.querySelectorAll("[data-toggle-stage]").forEach(hd => {
+            hd.addEventListener("click", () => {
+              const id = hd.getAttribute("data-toggle-stage");
+              if (state.collapsed.has(id)) state.collapsed.delete(id);
+              else state.collapsed.add(id);
+              renderBody();
+            });
+          });
+        } else {
+          pipelineEl.classList.add("hidden");
+          tableWrapEl.classList.remove("hidden");
+
+          tableBodyEl.innerHTML = filtered.map(node => `
+            <tr data-open-node="${escapeHtml(node.id)}">
+              <td class="mono" style="font-weight:700;white-space:nowrap;">${escapeHtml(node.id)}</td>
+              <td style="white-space:nowrap;"><span class="node-id">${escapeHtml(node.stageId)}</span></td>
+              <td style="font-weight:600;min-width:220px;">${escapeHtml(node.title)}</td>
+              <td><span class="owner-tag ${escapeHtml(node.owner)}">${escapeHtml(node.owner)}</span></td>
+              <td><span class="status-badge st-${escapeHtml(node.status)}">${escapeHtml(STATUS_LABEL[node.status] || node.status)}</span></td>
+              <td><span class="target-pill" style="max-width:240px;" title="${escapeHtml(node.target)}">${escapeHtml(node.target)}</span></td>
+              <td class="mono" style="font-size:0.74rem;color:var(--text-subtle);">${node.dependsOn && node.dependsOn.length ? escapeHtml(node.dependsOn.join(", ")) : "—"}</td>
+              <td style="font-size:0.75rem;color:var(--text-muted);max-width:260px;">${escapeHtml(node.evidence)}</td>
+            </tr>
+          `).join("");
+        }
+
+        document.querySelectorAll("[data-open-node]").forEach(el => {
+          el.addEventListener("click", () => openDrawer(el.getAttribute("data-open-node")));
+          el.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              openDrawer(el.getAttribute("data-open-node"));
+            }
+          });
+        });
+      }
+
+      function renderRadar() {
+        document.getElementById("radarGrid").innerHTML = data.radar.map(item => `
+          <div class="radar-item">
+            <h3>${escapeHtml(item.title)}</h3>
+            <p>${escapeHtml(item.detail)}</p>
+          </div>
+        `).join("");
+      }
+
+      function openDrawer(nodeId) {
+        const node = nodeMap.get(nodeId);
+        if (!node) return;
+        state.selectedId = nodeId;
+        const deps = node.dependsOn || [];
+        const unlocks = dependentsMap.get(nodeId) || [];
+
+        document.getElementById("drawerBadges").innerHTML = `
+          <span class="node-id">${escapeHtml(node.id)}</span>
+          <span class="owner-tag ${escapeHtml(node.owner)}">${escapeHtml(node.owner)}</span>
+          <span class="status-badge st-${escapeHtml(node.status)}">${escapeHtml(STATUS_LABEL[node.status] || node.status)}</span>
+        `;
+        document.getElementById("drawerTitle").textContent = node.title;
+        document.getElementById("drawerStage").textContent = `${node.stageId} — ${node.stageName}`;
+
+        const depButtons = (ids, emptyText) => ids.length
+          ? `<div class="dep-list">${ids.map(id => {
+              const target = nodeMap.get(id);
+              const dot = target ? STATUS_COLOR[target.status] : "var(--text-subtle)";
+              return `<button type="button" class="dep-btn" data-drawer-jump="${escapeHtml(id)}"><span class="kpi-dot" style="background:${dot}"></span><span class="mono">${escapeHtml(id)}</span> ${escapeHtml(target ? target.title.slice(0, 28) + (target.title.length > 28 ? "…" : "") : "")}</button>`;
+            }).join("")}</div>`
+          : `<p style="color:var(--text-subtle);font-size:0.8rem;">${emptyText}</p>`;
+
+        document.getElementById("drawerBody").innerHTML = `
+          <div class="drawer-section">
+            <h4>Thành phần / API / Model tác động</h4>
+            <div class="drawer-evidence">${escapeHtml(node.target)}</div>
+          </div>
+          <div class="drawer-section">
+            <h4>Mô tả thao tác chi tiết</h4>
+            <p>${escapeHtml(node.description)}</p>
+          </div>
+          <div class="drawer-section">
+            <h4>Tiêu chí nghiệm thu (Pass Criteria)</h4>
+            <p>${escapeHtml(node.passCriteria)}</p>
+          </div>
+          <div class="drawer-section">
+            <h4>Bằng chứng thực thi live (Evidence)</h4>
+            <div class="drawer-evidence">${escapeHtml(node.evidence)}</div>
+          </div>
+          <div class="drawer-section">
+            <h4>Phụ thuộc đầu vào (${deps.length})</h4>
+            ${depButtons(deps, "Không có phụ thuộc (bước khởi đầu).")}
+          </div>
+          <div class="drawer-section">
+            <h4>Mở khóa bước tiếp theo (${unlocks.length})</h4>
+            ${depButtons(unlocks, "Bước đích cuối chuỗi.")}
+          </div>
+        `;
+
+        document.querySelectorAll("[data-drawer-jump]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const targetId = btn.getAttribute("data-drawer-jump");
+            openDrawer(targetId);
+            const targetNode = nodeMap.get(targetId);
+            if (targetNode && state.view === "pipeline") {
+              state.collapsed.delete(targetNode.stageId);
+              renderBody();
+              const card = document.getElementById("node-" + targetId.replace(".", "-"));
+              if (card) {
+                card.scrollIntoView({ behavior: "smooth", block: "center" });
+                card.classList.add("flash");
+                setTimeout(() => card.classList.remove("flash"), 1200);
+              }
+            }
+          });
+        });
+
+        document.getElementById("drawerBackdrop").classList.add("open");
+        document.getElementById("detailDrawer").classList.add("open");
+        document.getElementById("detailDrawer").setAttribute("aria-hidden", "false");
+      }
+
+      function closeDrawer() {
+        document.getElementById("drawerBackdrop").classList.remove("open");
+        document.getElementById("detailDrawer").classList.remove("open");
+        document.getElementById("detailDrawer").setAttribute("aria-hidden", "true");
+        state.selectedId = null;
+      }
+
+      function setView(view) {
+        state.view = view;
+        document.getElementById("viewPipeline").classList.toggle("active", view === "pipeline");
+        document.getElementById("viewTable").classList.toggle("active", view === "table");
+        renderBody();
+      }
+
+      // Wire controls
+      document.getElementById("viewPipeline").addEventListener("click", () => setView("pipeline"));
+      document.getElementById("viewTable").addEventListener("click", () => setView("table"));
+      document.getElementById("filterStatus").addEventListener("change", (e) => { state.status = e.target.value; renderBody(); });
+      document.getElementById("filterOwner").addEventListener("change", (e) => { state.owner = e.target.value; renderBody(); });
+      document.getElementById("searchInput").addEventListener("input", (e) => { state.search = e.target.value; renderBody(); });
+
+      document.getElementById("btnCollapseDone").addEventListener("click", () => {
+        data.stages.forEach(s => {
+          if (s.nodes.every(n => n.status === "DONE")) state.collapsed.add(s.id);
+        });
+        renderBody();
+        showToast("Đã thu gọn các cụm hoàn thành 100%");
+      });
+
+      document.getElementById("btnExpandAll").addEventListener("click", () => {
+        state.collapsed.clear();
+        renderBody();
+        showToast("Đã mở rộng toàn bộ 8 cụm");
+      });
+
+      document.getElementById("btnResetFilters").addEventListener("click", () => {
+        state.status = "ALL";
+        state.owner = "ALL";
+        state.search = "";
+        document.getElementById("filterStatus").value = "ALL";
+        document.getElementById("filterOwner").value = "ALL";
+        document.getElementById("searchInput").value = "";
+        renderBody();
+      });
+
+      document.getElementById("drawerClose").addEventListener("click", closeDrawer);
+      document.getElementById("drawerBackdrop").addEventListener("click", closeDrawer);
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
+
+      document.getElementById("btnTheme").addEventListener("click", () => {
+        const html = document.documentElement;
+        const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        html.setAttribute("data-theme", next);
+        document.getElementById("btnTheme").textContent = next === "dark" ? "Chế độ sáng" : "Chế độ tối";
+      });
+
+      document.getElementById("btnCopySummary").addEventListener("click", async () => {
+        const c = countByStatus(allNodes);
+        const total = allNodes.length;
+        const pct = total ? Math.round((c.DONE / total) * 100) : 0;
+        const lines = [
+          `Tiến độ RAG Production (GĐ1 · EvidenceAtlas → DagFlow) — ${data.updatedAt}`,
+          `- Tổng: ${c.DONE}/${total} (${pct}%)`,
+          `- DONE: ${c.DONE} | READY (AI-OPS): ${c.READY} | IN_PROGRESS: ${c.IN_PROGRESS} | WAITING_HUMAN: ${c.WAITING_HUMAN} | PENDING_SYNC: ${c.PENDING_SYNC} | BLOCKED: ${c.BLOCKED}`,
+          `- Cổng: ${data.gates.map(g => `${g.id}=${g.status}`).join(" | ")}`,
+          ...data.stages.map(s => {
+            const sc = countByStatus(s.nodes);
+            return `  • ${s.id} (${s.shortName}): ${sc.DONE}/${s.nodes.length} DONE (READY=${sc.READY}, HUMAN=${sc.WAITING_HUMAN}, E2E=${sc.PENDING_SYNC})`;
+          })
+        ];
+        const summary = lines.join("\n");
+        try {
+          await navigator.clipboard.writeText(summary);
+          showToast("Đã sao chép tóm tắt tiến độ!");
+        } catch {
+          const ta = document.createElement("textarea");
+          ta.value = summary;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+          showToast("Đã sao chép tóm tắt tiến độ!");
+        }
+      });
+
+      // Boot
+      renderHeader();
+      renderKPIs();
+      renderMinimap();
+      renderBody();
+      renderRadar();
+    })();
+  </script>
+</body>
+</html>

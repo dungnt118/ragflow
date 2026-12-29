@@ -1,0 +1,111 @@
+# Standalone Epic: PACK-1A (Giai đoạn 1 · Mốc M1) — Dọn móng Downstream RFX-1 & Kiểm Chứng Sống Docker :3060
+# Wave 1: S1, S2, S3 (3 parallel lanes, 0 mutable path overlap, 100% PACK-1A scope only)
+# Wave 2: S4 (Live Gate — Backup MySQL, Build/Test Go CGO + FE, Deploy Docker :3060, Verify MySQL :3066, Return Evidence Bundle)
+next_id = 5
+
+[[entry]]
+id = 1
+type = "story"
+title = "[PACK-1A · M1] Mở rộng ext/schema: custom_schema_version và external_document_sync_map"
+description = "Mở rộng internal/ext/schema/ensure.go hiện có (gọi từ cmd/ragflow_server.go:349) để tạo idempotent bảng custom_schema_version và bảng external_document_sync_map với named uniqueIndex idx_ext_doc_sync_key cùng GORM explicit binding, đồng thời giữ nguyên bảo vệ failover_from_model_id và repair v000002."
+verify = "EnsureCustomSchema chạy idempotent 2 lần trên SQLite tạo đủ custom_schema_version và external_document_sync_map; GORM DryRun xác nhận 0 bare-ID WHERE; audit_upstream_delta.ps1 -SkipFetch báo 0 vi phạm RFX-02."
+covers = ["REQ-01", "REQ-02"]
+okrs = ["OKR-1", "OKR-2"]
+invariants = ["INV-1", "INV-2", "INV-3"]
+context = [
+  "_bmad-output/epic-pack-1a-rfx1-foundation/epic-pack-1a-rfx1-foundation.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-1-ragflow/SPEC.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/contracts/CONTRACT-02-atlas-ragflow-feed1-and-upsert-api.md",
+  "internal/ext/schema/ensure.go",
+  "internal/ext/schema/ensure_test.go",
+]
+references = [
+  "parent — _bmad-output/epic-pack-1a-rfx1-foundation/epic-pack-1a-rfx1-foundation.md, Requirements REQ-01..02",
+  "contract — _bmad-output/program-phase1-ecosystem-foundation/contracts/CONTRACT-02-atlas-ragflow-feed1-and-upsert-api.md, Section 2.1",
+  "architecture — docs/architecture/ragflow-custom-extension-architecture-and-sync-workflow.md, RFX-02",
+]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+plan_checkpoint = false
+
+[[entry]]
+id = 2
+type = "story"
+title = "[PACK-1A · M1] Dựng thin-seam internal/router/custom_routes.go (1 dòng hook router.go)"
+description = "Gom toàn bộ 18 tuyến API custom trong router.go và 4 tuyến custom trong agent_routes.go sang internal/router/custom_routes.go, giữ đúng 1 dòng hook r.registerCustomRoutes(apiBetaAuth, v1) tại router.go và 1 dòng registerCustomAgentRoutes(g, h) tại agent_routes.go."
+verify = "custom_routes_test.go và router_test.go xác nhận 100% tuyến custom đăng ký đúng method, path và Toggle/Auth middleware; git diff --numstat giảm ròng số dòng chen lõi upstream."
+covers = ["REQ-03", "REQ-04"]
+okrs = ["OKR-1"]
+invariants = ["INV-2", "INV-4"]
+context = [
+  "_bmad-output/epic-pack-1a-rfx1-foundation/epic-pack-1a-rfx1-foundation.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-1-ragflow/SPEC.md",
+  "internal/router/router.go",
+  "internal/router/agent_routes.go",
+  "internal/router/router_test.go",
+]
+references = [
+  "parent — _bmad-output/epic-pack-1a-rfx1-foundation/epic-pack-1a-rfx1-foundation.md, Requirements REQ-03..04",
+  "architecture — docs/architecture/ragflow-custom-extension-architecture-and-sync-workflow.md, RFX-01",
+]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+plan_checkpoint = false
+
+[[entry]]
+id = 3
+type = "story"
+title = "[PACK-1A · M1] Cấu hình Frontend alias @/ext/* thuần seam & xác nhận dead-code (RFX-03)"
+description = "Khai báo alias @/ext trước @ (giữ nguyên @/ee) trên Vite, TypeScript, Jest, Tailwind và Storybook, tạo điểm vào web/src/ext/index.ts kèm test kiểm chứng resolve alias và xác nhận 0 reference tới mobile-bottom-nav.tsx."
+verify = "npx oxfmt --check, npm run lint, npm run type-check, jest ext-alias.test.ts và npm run build PASS; không chứa logic PACK-1B."
+covers = ["REQ-05", "REQ-06"]
+okrs = ["OKR-1"]
+invariants = ["INV-2", "INV-4"]
+context = [
+  "_bmad-output/epic-pack-1a-rfx1-foundation/epic-pack-1a-rfx1-foundation.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-1-ragflow/SPEC.md",
+  "web/vite.config.ts",
+  "web/tsconfig.json",
+  "web/jest.config.ts",
+  "web/tailwind.config.js",
+  "web/.storybook/main.ts",
+]
+references = [
+  "parent — _bmad-output/epic-pack-1a-rfx1-foundation/epic-pack-1a-rfx1-foundation.md, Requirements REQ-05..06",
+  "architecture — docs/architecture/ragflow-custom-extension-architecture-and-sync-workflow.md, RFX-03",
+  "rules — web/AGENTS.md, Enterprise Overlays",
+]
+after = []
+hitl = false
+risk = "low"
+refine = true
+plan_checkpoint = false
+
+[[entry]]
+id = 4
+type = "story"
+title = "[PACK-1A · LIVE GATE M1] Backup MySQL, Deploy Docker Desktop :3060, Verify Schema Live :3066 & Nộp Return Evidence Bundle"
+description = "Sao lưu live MySQL rag_flow, chạy toàn bộ Go CGO unit tests + --help + FE build, rebuild & deploy cụm Docker Desktop :3060 (portainer-stack.yaml), xác nhận bảng custom_schema_version & external_document_sync_map trên live MySQL :3066, và đóng gói nguyên văn RETURN_EVIDENCE_BUNDLE_PACK1A.md."
+verify = "Backup MySQL tồn tại; docker compose ps Up & http://localhost:3060/ trả 200; live MySQL :3066 có đủ 2 bảng mới + idx_ext_doc_sync_key; RETURN_EVIDENCE_BUNDLE_PACK1A.md đầy đủ 4 mục nguyên văn + bằng chứng Docker."
+covers = ["REQ-07", "REQ-08"]
+okrs = ["OKR-1", "OKR-2"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = [
+  "_bmad-output/epic-pack-1a-rfx1-foundation/epic-pack-1a-rfx1-foundation.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-1-ragflow/SPEC.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/RETURN_EVIDENCE_AUDIT_CHECKLIST.md",
+  "portainer-stack.yaml",
+]
+references = [
+  "parent — _bmad-output/epic-pack-1a-rfx1-foundation/epic-pack-1a-rfx1-foundation.md, Requirements REQ-07..08 & Done when",
+  "spec — _bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-1-ragflow/SPEC.md, Section 3",
+]
+after = [1, 2, 3]
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = false

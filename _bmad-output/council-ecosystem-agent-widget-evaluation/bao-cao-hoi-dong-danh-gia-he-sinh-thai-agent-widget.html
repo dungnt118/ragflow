@@ -1,0 +1,1993 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hiến pháp Kiến trúc v2.0 — Hội đồng BMad Đánh giá Hệ sinh thái Trợ lý AI &amp; Downstream RAGFlow</title>
+<style>
+  :root {
+    --bg: #f6f8fb;
+    --surface: #ffffff;
+    --surface-soft: #f1f5f9;
+    --ink: #0f172a;
+    --ink-soft: #334155;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --primary: #0f766e;
+    --primary-strong: #115e59;
+    --primary-bg: #f0fdfa;
+    --primary-border: #99f6e4;
+    --indigo: #4338ca;
+    --indigo-bg: #eef2ff;
+    --indigo-border: #c7d2fe;
+    --amber: #b45309;
+    --amber-bg: #fffbeb;
+    --amber-border: #fde68a;
+    --rose: #be123c;
+    --rose-bg: #fff1f2;
+    --rose-border: #fecdd3;
+    --emerald: #047857;
+    --emerald-bg: #ecfdf5;
+    --emerald-border: #a7f3d0;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.07);
+    --shadow-lg: 0 18px 42px rgba(15, 23, 42, 0.16);
+    --radius-sm: 8px;
+    --radius-md: 14px;
+    --radius-lg: 20px;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--ink);
+    font-family: var(--font-sans); line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  body:not(.show-tech) .tech-only { display: none !important; }
+
+  /* Sticky Header */
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner { max-width: 1240px; margin: 0 auto; padding: 13px 20px 0; }
+  .topbar-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 14px; flex-wrap: wrap; padding-bottom: 11px;
+  }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--primary); background: var(--primary-bg); border: 1px solid var(--primary-border);
+    padding: 3px 10px; border-radius: 999px; margin-bottom: 5px;
+  }
+  .page-title {
+    margin: 0; font-size: clamp(17.5px, 2.1vw, 22px); font-weight: 800;
+    letter-spacing: -0.02em; color: var(--ink);
+  }
+  .toggle-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--surface-soft); border: 1px solid var(--border);
+    border-radius: 999px; padding: 6px 12px;
+    font-size: 12.5px; font-weight: 600; color: var(--ink-soft);
+    cursor: pointer; transition: all 0.18s ease; user-select: none;
+  }
+  .toggle-pill:hover { border-color: var(--border-strong); background: #e8eef5; }
+  .toggle-pill.active { background: var(--indigo-bg); border-color: var(--indigo-border); color: var(--indigo); }
+  .switch-dot {
+    width: 28px; height: 16px; border-radius: 999px; background: #cbd5e1;
+    position: relative; transition: background 0.18s ease; flex-shrink: 0;
+  }
+  .switch-dot::after {
+    content: ""; position: absolute; top: 2px; left: 2px;
+    width: 12px; height: 12px; border-radius: 50%; background: #fff;
+    transition: transform 0.18s ease; box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+  }
+  .toggle-pill.active .switch-dot { background: var(--indigo); }
+  .toggle-pill.active .switch-dot::after { transform: translateX(12px); }
+
+  /* Tabs */
+  .nav-tabs {
+    display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px;
+  }
+  .nav-tabs::-webkit-scrollbar { display: none; }
+  .nav-tab {
+    appearance: none; border: none; background: transparent;
+    color: var(--muted); font-family: inherit; font-size: 13.2px; font-weight: 600;
+    padding: 9px 12px 11px; cursor: pointer; white-space: nowrap;
+    border-bottom: 2.5px solid transparent; transition: color 0.15s ease, border-color 0.15s ease;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .nav-tab:hover { color: var(--ink); }
+  .nav-tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+  .tab-badge {
+    font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+    background: var(--surface-soft); color: var(--muted);
+  }
+  .nav-tab.active .tab-badge { background: var(--primary-bg); color: var(--primary); }
+
+  /* Layout */
+  .main { max-width: 1240px; margin: 0 auto; padding: 24px 20px 64px; }
+  .tab-panel { display: none; animation: fadeIn 0.2s ease; }
+  .tab-panel.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  .section-head {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 14px; flex-wrap: wrap; margin: 28px 0 14px;
+  }
+  .section-head:first-child { margin-top: 0; }
+  .section-title { margin: 0; font-size: 17.5px; font-weight: 800; letter-spacing: -0.015em; color: var(--ink); }
+  .section-sub { margin: 4px 0 0; font-size: 13.4px; color: var(--muted); }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-md); padding: 20px; box-shadow: var(--shadow-sm);
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }
+  @media (max-width: 980px) { .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 680px) {
+    .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    .topbar-inner { padding: 11px 14px 0; }
+    .main { padding: 18px 14px 48px; }
+  }
+
+  /* Hero */
+  .hero {
+    background: linear-gradient(135deg, #0f172a 0%, #115e59 100%);
+    color: #fff; border-radius: var(--radius-lg); padding: 26px 28px;
+    box-shadow: var(--shadow-md); position: relative; overflow: hidden;
+  }
+  .hero::after {
+    content: ""; position: absolute; right: -55px; top: -55px;
+    width: 240px; height: 240px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(45, 212, 191, 0.25), transparent 70%);
+    pointer-events: none;
+  }
+  .hero-tag {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+    color: #99f6e4; background: rgba(255,255,255,0.12);
+    padding: 4px 11px; border-radius: 999px; margin-bottom: 11px;
+  }
+  .hero h2 { margin: 0 0 10px; font-size: clamp(19.5px, 2.4vw, 26px); line-height: 1.28; font-weight: 800; max-width: 920px; }
+  .hero p { margin: 0 0 18px; color: #cbd5e1; font-size: 14.3px; max-width: 900px; }
+  .hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  .btn {
+    appearance: none; border: 1px solid transparent; border-radius: 10px;
+    padding: 9px 14px; font-family: inherit; font-size: 13px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 7px; transition: all 0.16s ease;
+  }
+  .btn-light { background: #fff; color: #0f172a; }
+  .btn-light:hover { background: #f1f5f9; transform: translateY(-1px); }
+  .btn-ghost-dark { background: rgba(255,255,255,0.12); color: #fff; border-color: rgba(255,255,255,0.22); }
+  .btn-ghost-dark:hover { background: rgba(255,255,255,0.22); }
+  .btn-outline { background: var(--surface); color: var(--ink-soft); border-color: var(--border-strong); }
+  .btn-outline:hover { background: var(--surface-soft); color: var(--ink); }
+  .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
+
+  /* KPIs */
+  .kpi-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 15px; }
+  @media (max-width: 820px) { .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 13px 16px; }
+  .kpi-label { font-size: 11.8px; color: var(--muted); font-weight: 600; }
+  .kpi-value { font-size: 21px; font-weight: 800; color: var(--ink); margin: 2px 0; letter-spacing: -0.02em; }
+  .kpi-note { font-size: 11.8px; color: var(--ink-soft); }
+
+  /* Badges */
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11.2px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+    border: 1px solid transparent; white-space: nowrap;
+  }
+  .b-teal { background: var(--primary-bg); color: var(--primary-strong); border-color: var(--primary-border); }
+  .b-emerald { background: var(--emerald-bg); color: var(--emerald); border-color: var(--emerald-border); }
+  .b-amber { background: var(--amber-bg); color: var(--amber); border-color: var(--amber-border); }
+  .b-rose { background: var(--rose-bg); color: var(--rose); border-color: var(--rose-border); }
+  .b-indigo { background: var(--indigo-bg); color: var(--indigo); border-color: var(--indigo-border); }
+  .b-slate { background: var(--surface-soft); color: var(--ink-soft); border-color: var(--border); }
+
+  /* Interactive Cards */
+  .click-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-md); padding: 17px; cursor: pointer;
+    transition: all 0.17s ease; display: flex; flex-direction: column;
+    justify-content: space-between; gap: 10px; text-align: left; font-family: inherit;
+  }
+  .click-card:hover { border-color: var(--primary); box-shadow: var(--shadow-md); transform: translateY(-2px); }
+  .click-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+  .click-card h3 { margin: 7px 0 5px; font-size: 14.8px; font-weight: 700; color: var(--ink); line-height: 1.35; }
+  .click-card p { margin: 0; font-size: 13.2px; color: var(--ink-soft); }
+  .card-cta { display: inline-flex; align-items: center; gap: 5px; font-size: 12.2px; font-weight: 700; color: var(--primary); margin-top: 2px; }
+
+  /* Locked Decision Cards */
+  .locked-card {
+    background: linear-gradient(180deg, #f0fdfa 0%, #ffffff 38%);
+    border: 1.5px solid var(--primary-border);
+    border-radius: var(--radius-md); padding: 17px;
+    cursor: pointer; transition: all 0.17s ease; text-align: left;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 10px; font-family: inherit;
+  }
+  .locked-card:hover { border-color: var(--primary); box-shadow: var(--shadow-md); transform: translateY(-2px); }
+  .locked-card h3 { margin: 6px 0 4px; font-size: 14.8px; font-weight: 800; color: var(--ink); }
+  .locked-card p { margin: 0; font-size: 13px; color: var(--ink-soft); }
+
+  /* Progress Bars */
+  .bar-track { width: 100%; height: 8px; background: var(--surface-soft); border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
+
+  /* Split SVG + Inspector */
+  .arch-split { display: grid; grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 960px) { .arch-split { grid-template-columns: 1fr; } }
+  .svg-stage {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-md); padding: 16px; box-shadow: var(--shadow-sm);
+  }
+  .svg-hint {
+    font-size: 12.3px; color: var(--muted); margin-bottom: 10px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  }
+  .arch-node, .ring-node { cursor: pointer; transition: filter 0.15s ease; }
+  .arch-node:hover, .ring-node:hover { filter: drop-shadow(0 4px 10px rgba(15, 118, 110, 0.22)); }
+  .arch-node.selected rect.node-box, .ring-node.selected rect.ring-box { stroke: #0f766e !important; stroke-width: 3px !important; }
+
+  .inspector-box {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-md); padding: 20px; box-shadow: var(--shadow-sm); min-height: 410px;
+  }
+  .inspector-box h3 { margin: 8px 0 6px; font-size: 16.5px; font-weight: 800; }
+  .inspector-list { margin: 8px 0 0; padding-left: 18px; font-size: 13.3px; color: var(--ink-soft); }
+  .inspector-list li { margin-bottom: 6px; }
+
+  /* Accordion */
+  .accordion-stack { display: flex; flex-direction: column; gap: 10px; }
+  .acc-item {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-md); overflow: hidden; transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .acc-item.open { border-color: var(--primary-border); box-shadow: var(--shadow-md); }
+  .acc-trigger {
+    width: 100%; appearance: none; background: transparent; border: none;
+    padding: 15px 18px; text-align: left; cursor: pointer;
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; font-family: inherit;
+  }
+  .acc-trigger:hover { background: #fafcff; }
+  .acc-q-num {
+    font-size: 11.2px; font-weight: 800; color: var(--primary); background: var(--primary-bg);
+    border: 1px solid var(--primary-border); padding: 2px 8px; border-radius: 6px; flex-shrink: 0; margin-top: 2px;
+  }
+  .acc-q-main { flex: 1; min-width: 0; }
+  .acc-q-title { font-size: 14.8px; font-weight: 700; color: var(--ink); margin: 0 0 4px; }
+  .acc-q-verdict { font-size: 13.2px; color: var(--ink-soft); margin: 0; }
+  .acc-chevron {
+    width: 28px; height: 28px; border-radius: 8px; background: var(--surface-soft);
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--ink-soft); flex-shrink: 0; transition: transform 0.2s ease; font-size: 13px;
+  }
+  .acc-item.open .acc-chevron { transform: rotate(180deg); background: var(--primary-bg); color: var(--primary); }
+  .acc-body { display: none; padding: 0 18px 18px; border-top: 1px solid var(--border); background: #fcfdff; }
+  .acc-item.open .acc-body { display: block; }
+  .acc-content { padding-top: 14px; font-size: 13.8px; color: var(--ink-soft); }
+
+  /* Sub-pills */
+  .sub-pills {
+    display: inline-flex; background: var(--surface-soft); border: 1px solid var(--border);
+    border-radius: 12px; padding: 4px; gap: 4px; flex-wrap: wrap;
+  }
+  .sub-pill {
+    appearance: none; border: none; background: transparent; padding: 7px 13px;
+    border-radius: 8px; font-family: inherit; font-size: 12.8px; font-weight: 600;
+    color: var(--muted); cursor: pointer; transition: all 0.15s ease;
+  }
+  .sub-pill.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
+
+  /* Tables */
+  .table-wrap {
+    width: 100%; overflow-x: auto; border: 1px solid var(--border);
+    border-radius: var(--radius-sm); background: var(--surface);
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 640px; }
+  th, td { padding: 10px 13px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--surface-soft); font-weight: 700; color: var(--ink); font-size: 12.3px; }
+  tr:last-child td { border-bottom: none; }
+
+  /* Tech Evidence */
+  .tech-box {
+    margin-top: 12px; padding: 11px 14px; background: #f8fafc;
+    border: 1px dashed #94a3b8; border-radius: 10px; font-size: 12.2px; color: #334155;
+  }
+  .tech-box-title {
+    font-weight: 700; color: var(--indigo); font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 5px;
+  }
+  code {
+    font-family: var(--font-mono); font-size: 11.6px;
+    background: #eef2ff; color: #312e81; padding: 1px 5px; border-radius: 5px;
+  }
+
+  /* Callouts */
+  .callout { border-radius: var(--radius-sm); padding: 13px 15px; font-size: 13.4px; border: 1px solid var(--border); margin: 12px 0; }
+  .callout-teal { background: var(--primary-bg); border-color: var(--primary-border); color: #134e4a; }
+  .callout-amber { background: var(--amber-bg); border-color: var(--amber-border); color: #78350f; }
+  .callout-rose { background: var(--rose-bg); border-color: var(--rose-border); color: #881337; }
+  .callout-indigo { background: var(--indigo-bg); border-color: var(--indigo-border); color: #312e81; }
+
+  /* Option & Council & Wave Cards */
+  .option-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-md); padding: 17px; display: flex; flex-direction: column; gap: 9px;
+  }
+  .option-card.recommended {
+    border: 2px solid var(--primary);
+    background: linear-gradient(180deg, #f0fdfa 0%, #ffffff 34%);
+    box-shadow: var(--shadow-md);
+  }
+  .score-big { font-size: 27px; font-weight: 800; letter-spacing: -0.02em; }
+
+  .persona-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-md); padding: 16px; cursor: pointer;
+    transition: all 0.16s ease; display: flex; flex-direction: column; gap: 8px;
+  }
+  .persona-card:hover { border-color: var(--primary); box-shadow: var(--shadow-md); }
+  .persona-head { display: flex; align-items: center; gap: 11px; }
+  .persona-avatar {
+    width: 40px; height: 40px; border-radius: 12px; background: var(--surface-soft);
+    display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0;
+  }
+  .persona-name { font-weight: 800; font-size: 14.5px; color: var(--ink); margin: 0; }
+  .persona-role { font-size: 12px; color: var(--muted); margin: 0; }
+  .persona-quote { font-size: 13px; color: var(--ink-soft); margin: 3px 0 0; font-style: italic; }
+
+  .wave-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 760px) { .wave-grid { grid-template-columns: 1fr; } }
+  .wave-col { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px; }
+  .wave-col h4 { margin: 0 0 10px; font-size: 14.2px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .wave-col ul { margin: 0; padding-left: 18px; font-size: 13.3px; color: var(--ink-soft); }
+  .wave-col li { margin-bottom: 7px; }
+
+  /* Slide-Over Drawer */
+  .drawer-backdrop {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(3px); z-index: 90; opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; top: 0; right: 0; height: 100vh; width: min(600px, 96vw);
+    background: var(--surface); z-index: 100; box-shadow: var(--shadow-lg);
+    transform: translateX(100%); transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+    display: flex; flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-header {
+    padding: 18px 22px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  }
+  .drawer-title { margin: 6px 0 0; font-size: 17px; font-weight: 800; color: var(--ink); }
+  .drawer-close {
+    appearance: none; border: 1px solid var(--border); background: var(--surface-soft);
+    width: 34px; height: 34px; border-radius: 10px; font-size: 18px;
+    cursor: pointer; color: var(--ink-soft); flex-shrink: 0;
+  }
+  .drawer-close:hover { background: #e2e8f0; color: var(--ink); }
+  .drawer-body { padding: 20px 22px 32px; overflow-y: auto; flex: 1; font-size: 13.8px; color: var(--ink-soft); }
+  .drawer-body h4 {
+    margin: 18px 0 8px; font-size: 13.5px; font-weight: 800; color: var(--ink);
+    text-transform: uppercase; letter-spacing: 0.03em;
+  }
+  .drawer-body h4:first-child { margin-top: 0; }
+  .drawer-body ul, .drawer-body ol { margin: 6px 0 10px; padding-left: 18px; }
+  .drawer-body li { margin-bottom: 7px; }
+
+  .footer-note {
+    margin-top: 38px; padding-top: 16px; border-top: 1px solid var(--border);
+    font-size: 12.2px; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="topbar-row">
+      <div>
+        <div class="eyebrow">Hiến pháp Kiến trúc v2.0 · Hội đồng BMad Vòng 2 · 29/12/2026</div>
+        <h1 class="page-title">Đánh giá Hệ sinh thái Trợ lý AI, Downstream RAGFlow &amp; Lộ trình Dài hạn</h1>
+      </div>
+      <button id="techToggleBtn" class="toggle-pill" type="button" title="Bật để xem đường dẫn tệp mã nguồn, migration và chi tiết kỹ thuật">
+        <span class="switch-dot"></span>
+        <span id="techToggleLabel">Chế độ Dễ đọc (Ít kỹ thuật)</span>
+      </button>
+    </div>
+
+    <nav class="nav-tabs" role="tablist" aria-label="Các mục chính của Hiến pháp">
+      <button class="nav-tab active" data-tab="constitution" role="tab">Tổng quan &amp; Hiến pháp <span class="tab-badge">8 Điều</span></button>
+      <button class="nav-tab" data-tab="ecosystem" role="tab">Quy mô 1: Hệ sinh thái</button>
+      <button class="nav-tab" data-tab="downstream" role="tab">Downstream RAGFlow <span class="tab-badge">RFX-2</span></button>
+      <button class="nav-tab" data-tab="ragflow" role="tab">Quy mô 2: Thẩm định RAGFlow</button>
+      <button class="nav-tab" data-tab="qa" role="tab">Giải đáp 8 Quan ngại</button>
+      <button class="nav-tab" data-tab="deepcheck" role="tab">Thẩm định: Đơn cổng &amp; OAuth</button>
+      <button class="nav-tab" data-tab="roadmap" role="tab">Hội đồng &amp; Lộ trình 9 Tháng</button>
+    </nav>
+  </div>
+</header>
+
+<main class="main">
+
+  <!-- ==================== TAB 1: CONSTITUTION & OVERVIEW ==================== -->
+  <section id="tab-constitution" class="tab-panel active">
+    <div class="hero">
+      <div class="hero-tag">Hiến pháp Kiến trúc Dài hạn · Đã khóa 4 Quyết định Nền tảng qua Thẩm định 2 Vòng</div>
+      <h2>Đơn cổng Tri thức qua EvidenceAtlas · Mặt tiền RAGFlow Downstream 3 Vòng · Dữ liệu sống QLTN OAuth JWT · Lộ trình 3 Giai đoạn (2–3 tháng/giai đoạn).</h2>
+      <p>
+        Vòng thẩm định thứ 2 xác nhận <strong>3 quyết định chiến lược của bạn là hoàn toàn đúng hướng</strong> cho một lộ trình dài hơi 2–3 năm.
+        Đồng thời, kiểm chứng trực tiếp mã nguồn đã chỉ rõ các điều kiện tiên quyết ẩn trên <strong>QLTN OAuth JWT</strong>, <strong>EvidenceAtlas Đơn cổng</strong> và <strong>RAGFlow Downstream (RFX-2)</strong> — tất cả được khóa thành <strong>8 Điều khoản Hiến pháp bất biến</strong> bên dưới để đội ngũ thực thi dài hạn không bao giờ đi chệch quỹ đạo.
+      </p>
+      <div class="hero-actions">
+        <button class="btn btn-light" onclick="switchTab('downstream')">Xem Kiến trúc Downstream RAGFlow →</button>
+        <button class="btn btn-ghost-dark" onclick="switchTab('deepcheck')">Soi điều kiện Đơn cổng &amp; OAuth</button>
+        <button class="btn btn-ghost-dark" onclick="switchTab('roadmap')">Xem Lộ trình 9 Tháng (3 Giai đoạn)</button>
+      </div>
+    </div>
+
+    <div class="kpi-strip">
+      <div class="kpi-card">
+        <div class="kpi-label">Tư cách tài liệu</div>
+        <div class="kpi-value" style="color:var(--primary);">Hiến pháp v2.0</div>
+        <div class="kpi-note">8 Điều khoản bất biến · 4 Quyết định đã khóa</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Mục tiêu Downstream RAGFlow</div>
+        <div class="kpi-value" style="color:var(--indigo);">76% → &lt;20%</div>
+        <div class="kpi-note">Tỷ lệ xâm lấn tệp lõi · Kế thừa Upstream bền vững</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Nhịp triển khai chuẩn</div>
+        <div class="kpi-value">2–3 tháng</div>
+        <div class="kpi-note">Mỗi giai đoạn + 1 nhịp đồng bộ Upstream cuối kỳ</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Kết luận Kiểm chứng Vòng 2</div>
+        <div class="kpi-value" style="color:var(--amber);">10 Điều kiện</div>
+        <div class="kpi-note">6 điểm trên QLTN OAuth + 4 điểm trên Atlas Đơn cổng</div>
+      </div>
+    </div>
+
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">3 Quyết định Chiến lược Đã Khóa &amp; Cảnh báo Thực chứng Vòng 2</h2>
+        <p class="section-sub">Nhấn vào từng thẻ để mở ngăn kéo xem toàn bộ điều kiện kỹ thuật bắt buộc vừa kiểm chứng từ mã nguồn sống.</p>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <button class="locked-card" onclick="openDrawer('dec-01')">
+        <div>
+          <div class="click-card-top">
+            <span class="badge b-emerald">✓ ĐÃ CHỐT · DEC-01</span>
+            <span class="badge b-slate">Phạm vi QLTN</span>
+          </div>
+          <h3>Nhân sự BQL dùng trước dữ liệu sống; Cư dân dùng trước Tri thức &amp; Hướng dẫn</h3>
+          <p>Khớp 100% thiết kế an ninh hiện tại của QLTN. Lưu ý bổ sung: SuperAdmin (Root) và phiên chưa chọn dự án cũng bị chặn trên cổng User-MCP.</p>
+        </div>
+        <span class="card-cta">Xem ranh giới 4 nhóm tài khoản →</span>
+      </button>
+
+      <button class="locked-card" onclick="openDrawer('dec-02')">
+        <div>
+          <div class="click-card-top">
+            <span class="badge b-emerald">✓ ĐÃ CHỐT · DEC-02</span>
+            <span class="badge b-amber">Cần làm đủ 6 điểm</span>
+          </div>
+          <h3>Chuẩn hóa OAuth JWT (Phase 4) trên cổng QLTN User-MCP</h3>
+          <p>Đúng chuẩn dài hạn cho nhịp 2–3 tháng, nhưng <strong>không thể chỉ bật cờ là chạy</strong>: cần xây nguồn phát JWT riêng và vá 6 chốt bảo mật đang thiếu.</p>
+        </div>
+        <span class="card-cta">Xem 6 điểm bắt buộc trên QLTN →</span>
+      </button>
+
+      <button class="locked-card" onclick="openDrawer('dec-03')">
+        <div>
+          <div class="click-card-top">
+            <span class="badge b-emerald">✓ ĐÃ CHỐT · DEC-03</span>
+            <span class="badge b-amber">Cần làm đủ 4 điểm</span>
+          </div>
+          <h3>Gom 100% tri thức BO-Demego về 1 cửa duy nhất qua EvidenceAtlas</h3>
+          <p>Giải quyết tận gốc xung đột và chuẩn hóa đầu ra — nhưng phải tách 2 Dự án bên trong Atlas, mở chế độ không cần mã nguồn và thêm soi xung đột Tài liệu ↔ Tài liệu.</p>
+        </div>
+        <span class="card-cta">Xem 4 điều kiện trên EvidenceAtlas →</span>
+      </button>
+    </div>
+
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">8 Điều khoản Hiến pháp Kiến trúc Bất biến (CONST-01 .. CONST-08)</h2>
+        <p class="section-sub">Khung kỷ luật không thay đổi trong suốt 2–3 năm phát triển. Nhấn từng Điều khoản để xem chi tiết lý do và dấu hiệu vi phạm.</p>
+      </div>
+    </div>
+
+    <div id="constGrid" class="grid-4">
+      <!-- Rendered by JS -->
+    </div>
+  </section>
+
+  <!-- ==================== TAB 2: ECOSYSTEM (SCALE 1) ==================== -->
+  <section id="tab-ecosystem" class="tab-panel">
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">Quy mô 1: Kiến trúc Hệ sinh thái Đơn Cổng (Đã cập nhật theo 3 Quyết định Đã Chốt)</h2>
+        <p class="section-sub">Bỏ hoàn toàn đường đi tắt BO → RAGFlow. Nhấn trực tiếp vào từng khối nền tảng trên sơ đồ để xem vai trò và ranh giới cứng.</p>
+      </div>
+    </div>
+
+    <div class="arch-split">
+      <div class="svg-stage">
+        <div class="svg-hint">
+          <span><strong>Sơ đồ Hiến pháp v2.0:</strong> Click từng khối để mở bảng phân định vai trò</span>
+          <span style="display:inline-flex; gap:10px; font-size:11.3px;">
+            <span style="color:#0f766e;">━━ Đơn cổng Tri thức</span>
+            <span style="color:#4338ca;">━━ OAuth JWT &amp; Dữ liệu sống</span>
+            <span style="color:#b45309;">┄┄ Atlas Pro Co-Pilot</span>
+          </span>
+        </div>
+
+        <svg viewBox="0 0 760 445" width="100%" height="auto" role="img" aria-label="Sơ đồ hệ sinh thái Đơn cổng v2.0">
+          <defs>
+            <marker id="a-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/>
+            </marker>
+            <marker id="a-ind" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#4338ca"/>
+            </marker>
+            <marker id="a-amb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#b45309"/>
+            </marker>
+          </defs>
+
+          <!-- Background Lanes -->
+          <rect x="8" y="8" width="446" height="428" rx="14" fill="#f8fafc" stroke="#e2e8f0" stroke-dasharray="5 5"/>
+          <text x="22" y="29" font-size="10.8" font-weight="700" fill="#64748b">LỚP NGUỒN &amp; NHÀ MÁY (ĐƠN CỔNG TRI THỨC + DỮ LIỆU SỐNG)</text>
+
+          <rect x="468" y="8" width="284" height="428" rx="14" fill="#f0fdfa" stroke="#99f6e4"/>
+          <text x="482" y="29" font-size="10.8" font-weight="700" fill="#0f766e">MẶT TIỀN PHỤC VỤ (VÒNG 0 + VÒNG 1)</text>
+
+          <!-- Arrows -->
+          <!-- BO -> Atlas ONLY (No bypass to RAGFlow!) -->
+          <path d="M 145 126 L 145 158" stroke="#0f766e" stroke-width="2.6" fill="none" marker-end="url(#a-teal)"/>
+          <text x="155" y="146" font-size="10" font-weight="700" fill="#0f766e">100% Thẻ tri thức đã duyệt (Cấm đi tắt)</text>
+
+          <!-- Atlas -> RAGFlow (2 isolated feeds) -->
+          <path d="M 284 205 L 484 196" stroke="#0f766e" stroke-width="2.6" fill="none" marker-end="url(#a-teal)"/>
+          <text x="296" y="188" font-size="10" font-weight="700" fill="#0f766e">Feed 1 &amp; 2 (Khách hàng)</text>
+          <path d="M 284 232 L 484 224" stroke="#64748b" stroke-width="1.9" stroke-dasharray="4 3" fill="none" marker-end="url(#a-teal)"/>
+          <text x="296" y="244" font-size="9.6" font-weight="600" fill="#475569">Feed Nội bộ (tách kho riêng)</text>
+
+          <!-- QLTN -> RAGFlow -->
+          <path d="M 284 362 C 388 362, 412 260, 484 252" stroke="#4338ca" stroke-width="2.5" fill="none" marker-end="url(#a-ind)" marker-start="url(#a-ind)"/>
+          <text x="296" y="378" font-size="10" font-weight="700" fill="#4338ca">User-MCP · OAuth JWT (aud=mcp:user)</text>
+
+          <!-- Atlas -> Admin Pro Co-Pilot -->
+          <path d="M 284 254 C 362 296, 442 370, 610 374" stroke="#b45309" stroke-width="2" stroke-dasharray="5 4" fill="none" marker-end="url(#a-amb)"/>
+          <text x="328" y="304" font-size="9.8" font-weight="700" fill="#b45309">Pro Co-Pilot (Bấm hộ Web)</text>
+
+          <!-- RAGFlow -> Users -->
+          <path d="M 608 278 L 548 334" stroke="#0f766e" stroke-width="2" fill="none" marker-end="url(#a-teal)"/>
+          <path d="M 608 278 L 672 334" stroke="#0f766e" stroke-width="2" fill="none" marker-end="url(#a-teal)"/>
+
+          <!-- Node 1: BO-Demego -->
+          <g class="arch-node" data-node="bo" onclick="selectArchNode('bo')">
+            <rect class="node-box" x="22" y="44" width="260" height="80" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.8"/>
+            <rect x="22" y="44" width="7" height="80" rx="3" fill="#f59e0b"/>
+            <text x="41" y="67" font-size="13.2" font-weight="800" fill="#0f172a">1. BO-Demego</text>
+            <text x="41" y="85" font-size="10.8" fill="#475569">Xưởng Trích xuất &amp; Duyệt 1 chạm</text>
+            <text x="41" y="106" font-size="9.8" font-weight="700" fill="#b45309">Thu hồi đường tắt trực tiếp sang RAGFlow</text>
+          </g>
+
+          <!-- Node 2: EvidenceAtlas -->
+          <g class="arch-node selected" data-node="atlas" onclick="selectArchNode('atlas')">
+            <rect class="node-box" x="22" y="160" width="260" height="114" rx="12" fill="#ffffff" stroke="#0f766e" stroke-width="2.5"/>
+            <rect x="22" y="160" width="7" height="114" rx="3" fill="#0f766e"/>
+            <text x="41" y="182" font-size="13.2" font-weight="800" fill="#0f172a">2. EvidenceAtlas (Đơn cổng)</text>
+            <text x="41" y="199" font-size="10.6" fill="#475569">Soi xung đột DOC↔DOC &amp; DOC↔CODE</text>
+            <rect x="41" y="209" width="110" height="26" rx="6" fill="#f0fdfa" stroke="#99f6e4"/>
+            <text x="50" y="226" font-size="9.8" font-weight="700" fill="#0f766e">Dự án Sản phẩm</text>
+            <rect x="158" y="209" width="112" height="26" rx="6" fill="#eef2ff" stroke="#c7d2fe"/>
+            <text x="166" y="226" font-size="9.8" font-weight="700" fill="#4338ca">Dự án Nội bộ TN</text>
+            <text x="41" y="256" font-size="9.8" font-weight="700" fill="#b45309">+ Pro Co-Pilot bấm hộ cho Admin/Triển khai</text>
+          </g>
+
+          <!-- Node 3: SAAS QLTN -->
+          <g class="arch-node" data-node="qltn" onclick="selectArchNode('qltn')">
+            <rect class="node-box" x="22" y="314" width="260" height="98" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.8"/>
+            <rect x="22" y="314" width="7" height="98" rx="3" fill="#4338ca"/>
+            <text x="41" y="337" font-size="13.2" font-weight="800" fill="#0f172a">3. SAAS Backend QLTN</text>
+            <text x="41" y="355" font-size="10.8" fill="#475569">Dữ liệu sống &amp; Tạo Nháp an toàn</text>
+            <text x="41" y="375" font-size="9.8" fill="#4338ca">• Bật OAuth JWT Phase 4 cho Nhân sự BQL</text>
+            <text x="41" y="392" font-size="9.8" fill="#64748b">• Cư dân mở cổng riêng ở Giai đoạn 3</text>
+          </g>
+
+          <!-- Node 4: RAGFlow -->
+          <g class="arch-node" data-node="ragflow" onclick="selectArchNode('ragflow')">
+            <rect class="node-box" x="486" y="150" width="250" height="126" rx="14" fill="#ffffff" stroke="#0f766e" stroke-width="2"/>
+            <rect x="486" y="150" width="250" height="28" rx="12" fill="#0f766e"/>
+            <text x="500" y="168" font-size="11" font-weight="800" fill="#ffffff">CỔNG ĐẠI TRÀ (RFX-2 · 90–95%)</text>
+            <text x="500" y="196" font-size="13.5" font-weight="800" fill="#0f172a">4. RAGFlow + Vỏ Widget v2</text>
+            <text x="500" y="214" font-size="10.6" fill="#475569">Vòng 0: Widget v2 + Mobile + Gateway</text>
+            <text x="500" y="232" font-size="10" fill="#047857">• Cache 0đ + Luồng tinh gọn 1 lượt AI</text>
+            <text x="500" y="248" font-size="10" fill="#4338ca">• Truyền OAuth JWT sang QLTN User-MCP</text>
+            <text x="500" y="264" font-size="9.8" fill="#64748b">• Đồng bộ Upstream định kỳ 2–3 tháng/lần</text>
+          </g>
+
+          <!-- Users -->
+          <rect x="486" y="338" width="118" height="78" rx="10" fill="#ffffff" stroke="#99f6e4"/>
+          <text x="496" y="359" font-size="11" font-weight="800" fill="#0f172a">BQL &amp; Cư dân</text>
+          <text x="496" y="376" font-size="9.8" fill="#0f766e">• BQL: Tri thức + MCP</text>
+          <text x="496" y="391" font-size="9.8" fill="#475569">• Cư dân: Tri thức</text>
+          <text x="496" y="406" font-size="9.5" fill="#64748b">(MCP riêng ở GĐ3)</text>
+
+          <rect x="614" y="338" width="124" height="78" rx="10" fill="#fffbeb" stroke="#fde68a"/>
+          <text x="624" y="359" font-size="10.6" font-weight="800" fill="#92400e">Admin / Triển khai</text>
+          <text x="624" y="376" font-size="9.8" fill="#b45309">Chế độ Pro Co-Pilot</text>
+          <text x="624" y="391" font-size="9.5" fill="#78350f">Bấm hộ trên Web</text>
+          <text x="624" y="406" font-size="9.5" fill="#78350f">Chẩn đoán chuyên sâu</text>
+        </svg>
+      </div>
+
+      <div id="archInspector" class="inspector-box"></div>
+    </div>
+
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">So sánh 3 Phương án Kiến trúc (Chấm điểm có trọng số chuẩn BMad)</h2>
+        <p class="section-sub">Phương án C (đã tích hợp Đơn cổng EvidenceAtlas &amp; Downstream RFX-2) đạt điểm tối ưu cả ngắn hạn lẫn dài hạn.</p>
+      </div>
+      <button class="btn btn-outline btn-sm" onclick="toggleElement('matrixDetailBox', this, 'Xem bảng điểm 5 tiêu chí chi tiết', 'Ẩn bảng điểm chi tiết')">
+        Xem bảng điểm 5 tiêu chí chi tiết
+      </button>
+    </div>
+
+    <div class="grid-3">
+      <div class="option-card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="badge b-slate">Phương án A · Giữ nguyên trạng</span>
+          <span class="score-big" style="color:var(--muted);">3.20<span style="font-size:14px;">/5</span></span>
+        </div>
+        <h3 style="margin:0; font-size:15px;">Dồn 100% về RAGFlow hiện có</h3>
+        <p style="margin:0; font-size:13px; color:var(--ink-soft);">Tiếp tục sửa chen vào lõi RAGFlow và giữ song song nhiều đường đồng bộ rời rạc.</p>
+        <div style="font-size:12.6px; color:var(--ink-soft);">
+          <strong style="color:var(--rose);">Điểm chết dài hạn:</strong> Xung đột Upstream phình to sau mỗi quý, rò rỉ từ BO-Demego và kẹt cứng khi mở rộng &gt;20 tên miền khách hàng.
+        </div>
+      </div>
+
+      <div class="option-card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="badge b-slate">Phương án B · Thay mặt tiền</span>
+          <span class="score-big" style="color:var(--rose);">2.73<span style="font-size:14px;">/5</span></span>
+        </div>
+        <h3 style="margin:0; font-size:15px;">Đưa EvidenceAtlas ra làm Widget chính</h3>
+        <p style="margin:0; font-size:13px; color:var(--ink-soft);">Dùng trực tiếp AskAtlas / Operator Assistant làm trợ lý cho số đông khách hàng và cư dân.</p>
+        <div style="font-size:12.6px; color:var(--ink-soft);">
+          <strong style="color:var(--rose);">Điểm chết dài hạn:</strong> Cổng công khai khóa 0% MCP ngoài (không đọc được dữ liệu từng nhân viên), chi phí AI cao, chậm và không có Mobile/Zalo.
+        </div>
+      </div>
+
+      <div class="option-card recommended">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="badge b-teal">Phương án C · Hiến pháp Đề xuất</span>
+          <span class="score-big" style="color:var(--primary);">4.65<span style="font-size:14px;">/5</span></span>
+        </div>
+        <h3 style="margin:0; font-size:15px;">Đơn cổng Atlas · RAGFlow RFX-2 · QLTN OAuth</h3>
+        <p style="margin:0; font-size:13px; color:var(--ink-soft);">100% tri thức qua 1 cửa EvidenceAtlas (2 dự án tách biệt); RAGFlow tách vỏ Widget v2 ở Vòng 0 để kế thừa Upstream; QLTN mở OAuth JWT cho BQL.</p>
+        <div style="font-size:12.6px; color:var(--ink-soft);">
+          <strong style="color:var(--emerald);">Lợi thế vượt trội:</strong> 0% xung đột tri thức, dễ nâng cấp RAGFlow dài hạn, tối ưu chi phí AI và an toàn bảo mật đa khách hàng.
+        </div>
+      </div>
+    </div>
+
+    <div id="matrixDetailBox" style="display:none; margin-top:14px;" class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tiêu chí đánh giá (Trọng số)</th>
+            <th>PA-A: Giữ nguyên trạng</th>
+            <th>PA-B: Atlas làm mặt tiền</th>
+            <th>PA-C: Hiến pháp v2.0 (Đề xuất)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>1. Chất lượng &amp; giải quyết xung đột tri thức (25%)</strong></td><td>3.0/5 — Đa luồng sync dễ mâu thuẫn.</td><td>4.5/5 — Mạnh ở code, thiếu DOC↔DOC cho BO.</td><td><strong>4.7/5</strong> — 1 cửa Atlas giải quyết cả DOC↔CODE &amp; DOC↔DOC + Pro Co-Pilot.</td></tr>
+          <tr><td><strong>2. SaaS đa khách hàng &amp; dữ liệu sống (25%)</strong></td><td>3.2/5 — Kẹt 20 tên miền &amp; lệch auth.</td><td>1.5/5 — Khóa 0% MCP ở cổng công khai.</td><td><strong>4.7/5</strong> — QLTN OAuth JWT chuẩn + Customer Signed JWT + phân rõ BQL/Cư dân.</td></tr>
+          <tr><td><strong>3. Hiệu quả chi phí Token &amp; tốc độ (20%)</strong></td><td>4.0/5 — Có bẫy Mode 5 (500K).</td><td>1.8/5 — Đắt (~$0.033/phiên), chậm theo từng click.</td><td><strong>4.6/5</strong> — Phân tầng Cache 0đ → Chat 1 lượt AI → Agent trần 64K → Pro hạn mức ngày.</td></tr>
+          <tr><td><strong>4. Web, Mobile &amp; Đa kênh (15%)</strong></td><td>3.0/5 — Widget nổi yếu, chưa có Mobile SDK.</td><td>2.2/5 — Chỉ Web SPA, không Zalo/Mobile gốc.</td><td><strong>4.5/5</strong> — Widget v2 ngoài lõi + Cầu nối Mobile + Telegram/Zalo OA.</td></tr>
+          <tr><td><strong>5. Khả năng kế thừa Upstream &amp; bảo trì 2–3 năm (15%)</strong></td><td>2.5/5 — 76% sửa chen lõi, 101 xung đột.</td><td>3.0/5 — Ép đa tenant phá vỡ thiết kế gốc.</td><td><strong>4.7/5</strong> — Kiến trúc 3 Vòng RFX-2 (&lt;20% xâm lấn) + nhịp đồng bộ 2–3 tháng/lần.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: DOWNSTREAM RAGFLOW (RFX-2) ==================== -->
+  <section id="tab-downstream" class="tab-panel">
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">Bài toán Hệ thống: Phát triển Downstream RAGFlow mà vẫn Kế thừa được Tinh hoa Upstream</h2>
+        <p class="section-sub">Hiện tại nhánh tùy biến đang sửa chen vào 76% tệp lõi (101 điểm xung đột). Hiến pháp áp dụng <strong>Kiến trúc 3 Vòng Cách Ly (RFX-2)</strong> để kéo tỷ lệ xâm lấn xuống dưới 20%.</p>
+      </div>
+    </div>
+
+    <div class="arch-split">
+      <div class="svg-stage">
+        <div class="svg-hint">
+          <span><strong>Nhấn vào từng Vòng</strong> để xem nguyên tắc &amp; danh sách tính năng đặt ở vòng đó</span>
+          <span class="badge b-teal">Mục tiêu: Đưa 80% tính năng mới ra Vòng 0 &amp; Vòng 1</span>
+        </div>
+
+        <svg viewBox="0 0 740 370" width="100%" height="auto" role="img" aria-label="Sơ đồ 3 vòng cách ly Downstream RAGFlow RFX-2">
+          <!-- Ring 0: Outer (Externalized) -->
+          <g class="ring-node selected" data-ring="r0" onclick="selectRing('r0')">
+            <rect class="ring-box" x="14" y="14" width="712" height="342" rx="18" fill="#f0fdfa" stroke="#0f766e" stroke-width="2.5"/>
+            <text x="34" y="42" font-size="13.5" font-weight="800" fill="#0f766e">VÒNG 0 · TÁCH HẲN NGOÀI LÕI RAGFLOW (0% XUNG ĐỘT UPSTREAM)</text>
+            <text x="34" y="61" font-size="11.2" fill="#134e4a">Giao tiếp thuần qua Public API / Reverse Proxy — Nâng cấp RAGFlow bao nhiêu phiên bản cũng không hề hấn</text>
+            <rect x="34" y="72" width="160" height="28" rx="7" fill="#ffffff" stroke="#99f6e4"/><text x="44" y="90" font-size="10.5" font-weight="700" fill="#0f766e">Floating Widget v2 Shell</text>
+            <rect x="204" y="72" width="142" height="28" rx="7" fill="#ffffff" stroke="#99f6e4"/><text x="214" y="90" font-size="10.5" font-weight="700" fill="#0f766e">Mobile Bridge SDK</text>
+            <rect x="356" y="72" width="175" height="28" rx="7" fill="#ffffff" stroke="#99f6e4"/><text x="366" y="90" font-size="10.5" font-weight="700" fill="#0f766e">Rate Limit &amp; *.qltn.vn Guard</text>
+            <rect x="541" y="72" width="165" height="28" rx="7" fill="#ffffff" stroke="#99f6e4"/><text x="551" y="90" font-size="10.5" font-weight="700" fill="#0f766e">Customer Signed JWT</text>
+          </g>
+
+          <!-- Ring 1: Middle (RFX-1 Thin Seam) -->
+          <g class="ring-node" data-ring="r1" onclick="selectRing('r1')">
+            <rect class="ring-box" x="44" y="118" width="652" height="214" rx="15" fill="#eef2ff" stroke="#818cf8" stroke-width="2"/>
+            <text x="64" y="145" font-size="13" font-weight="800" fill="#4338ca">VÒNG 1 · KHỚP CẮM MỎNG CHUẨN RFX-1 (≤ 1–3 DÒNG CHẠM LÕI)</text>
+            <text x="64" y="164" font-size="11" fill="#312e81">Gom trọn vào thư mục mở rộng riêng · Cấm chiếm slot database migration của bản gốc</text>
+            <rect x="64" y="175" width="136" height="26" rx="7" fill="#ffffff" stroke="#c7d2fe"/><text x="74" y="192" font-size="10.2" font-weight="700" fill="#4338ca">Dynamic MCP &amp; Fallback</text>
+            <rect x="208" y="175" width="118" height="26" rx="7" fill="#ffffff" stroke="#c7d2fe"/><text x="218" y="192" font-size="10.2" font-weight="700" fill="#4338ca">UPSERT_API (GĐ2)</text>
+            <rect x="334" y="175" width="112" height="26" rx="7" fill="#ffffff" stroke="#c7d2fe"/><text x="344" y="192" font-size="10.2" font-weight="700" fill="#4338ca">FinOps &amp; Failover</text>
+            <rect x="454" y="175" width="108" height="26" rx="7" fill="#ffffff" stroke="#c7d2fe"/><text x="464" y="192" font-size="10.2" font-weight="700" fill="#4338ca">T0 Cache Agent</text>
+            <rect x="570" y="175" width="106" height="26" rx="7" fill="#ffffff" stroke="#c7d2fe"/><text x="580" y="192" font-size="10.2" font-weight="700" fill="#4338ca">Zalo OA &amp; PII</text>
+          </g>
+
+          <!-- Ring 2: Inner Core (Upstream Clean) -->
+          <g class="ring-node" data-ring="r2" onclick="selectRing('r2')">
+            <rect class="ring-box" x="76" y="218" width="588" height="94" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="2" stroke-dasharray="5 3"/>
+            <text x="96" y="244" font-size="13" font-weight="800" fill="#0f172a">VÒNG 2 · LÕI UPSTREAM RAGFLOW (ƯU TIÊN KẾ THỪA &amp; GỠ MÃ TRÙNG)</text>
+            <text x="96" y="264" font-size="11" fill="#475569">• Tự do kế thừa DeepDoc, Parser, Retrieval, ACL, Agentic RAG, hiệu năng mới từ bản gốc mỗi 2–3 tháng</text>
+            <text x="96" y="282" font-size="11" fill="#047857">• Quy tắc Hội tụ: Khi bản gốc vá cùng lỗi tốt hơn → Chủ động XÓA bản vá riêng, nhận mã nguồn gốc</text>
+            <text x="96" y="300" font-size="11" font-weight="700" fill="#be123c">• VÙNG CẤM: Tuyệt đối không viết Video Parser, Browser Automation hay kiểm chứng mã nguồn vào đây</text>
+          </g>
+        </svg>
+      </div>
+
+      <div id="ringInspector" class="inspector-box"></div>
+    </div>
+
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">Kỷ luật 6 Quy tắc Tách lớp (RFX-1) &amp; Quy trình Kế thừa Upstream theo Chu kỳ 2–3 Tháng</h2>
+        <p class="section-sub">Nhấn mở bảng bên dưới để xem cụ thể từng hạng mục đang cần gỡ bỏ trả về bản gốc và vị trí đặt chuẩn cho từng tính năng mới.</p>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn btn-outline btn-sm" onclick="toggleElement('rfxRulesBox', this, 'Xem 6 Luật tách lớp RFX-1', 'Ẩn 6 Luật RFX-1')">Xem 6 Luật tách lớp RFX-1</button>
+        <button class="btn btn-outline btn-sm" onclick="toggleElement('supersessionBox', this, 'Xem danh mục Gỡ mã trùng & Kế thừa Upstream', 'Ẩn danh mục Kế thừa Upstream')">Xem danh mục Gỡ mã trùng &amp; Kế thừa Upstream</button>
+      </div>
+    </div>
+
+    <div id="rfxRulesBox" style="display:none; margin-bottom:14px;" class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Mã luật</th><th>Nguyên tắc bắt buộc</th><th>Hiệu quả thực tế</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>RFX-01</strong></td><td>Mọi mã Go tùy biến đặt trong gói riêng (<code>internal/ext/&lt;domain&gt;/</code> hoặc <code>*_custom.go</code>); tệp xương sống bản gốc chỉ chứa tối đa <strong>1–3 dòng gọi nối</strong>.</td><td>Giảm ~85% xung đột khi gộp bản mới ở lớp định tuyến &amp; công cụ.</td></tr>
+          <tr><td><strong>RFX-02</strong></td><td><strong>CẤM TUYỆT ĐỐI</strong> tạo tệp nâng cấp DB theo chuỗi số của bản gốc (<code>v000xxx_*.go</code>). Chuyển toàn bộ bảng/cột riêng sang bộ tự khởi tạo riêng (<code>custom_schema_version</code>).</td><td><strong>Triệt tiêu 100%</strong> lỗi sập khởi động do trùng mã <code>v000002</code> và lỗi bỏ sót nâng cấp DB ngầm.</td></tr>
+          <tr><td><strong>RFX-03</strong></td><td>Giao diện tùy biến đặt trong <code>web/src/ext/</code> (qua đường dẫn riêng <code>@/ext/*</code> giống cách RAGFlow làm cho bản Enterprise); tệp gốc chỉ giữ đúng 1 dòng ghép mảng.</td><td>Giảm xung đột giao diện từ ~40 tệp xuống dưới 5 điểm chạm nhỏ.</td></tr>
+          <tr><td><strong>RFX-04</strong></td><td>Với các luồng sâu (chat, MCP, đọc PDF), chỉ bọc bằng lớp vỏ trung gian (Decorator), không chèn quá 15 dòng vào giữa hàm của bản gốc.</td><td>Khi bản gốc đổi chữ ký hàm, chỉ cần sửa gọn 1 lớp bọc duy nhất.</td></tr>
+          <tr><td><strong>RFX-05</strong></td><td>Mọi tệp thêm mới mang sẵn tiêu đề bản quyền Apache-2.0 chuẩn và không giữ ghi chú Python cũ.</td><td>Xóa sạch 100% nhiễu xung đột hình thức khi kiểm tra tự động.</td></tr>
+          <tr><td><strong>RFX-06</strong></td><td>Chạy công cụ đo tự động (<code>audit_upstream_delta.ps1</code>) trước mỗi đợt phát triển và cuối mỗi giai đoạn 2–3 tháng.</td><td>Giữ tỷ lệ xâm lấn lõi vĩnh viễn ở mức <strong>&lt; 20%</strong>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div id="supersessionBox" style="display:none; margin-bottom:14px;" class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Nhóm tính năng trên nhánh hiện tại</th><th>Phán quyết kế thừa Upstream</th><th>Hành động chuẩn hóa</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Chuẩn hóa mã embedding cũ (<code>embd_id</code>) trên DB</strong></td><td><span class="badge b-emerald">Bỏ đoạn ghi DB · Nhận Upstream</span></td><td>Bản gốc đã có <code>v000015–v000017</code> tự chuẩn hóa trên 5 bảng. Chỉ giữ màn hình kiểm tra chiều vector đọc-only nếu cần.</td></tr>
+          <tr><td><strong>Chia bảng nhiều trang &amp; giữ tiêu đề (TableChunker)</strong></td><td><span class="badge b-emerald">Bỏ bản vá riêng · Nhận Upstream</span></td><td>Bản gốc <code>#23352 + #23404</code> đã xử lý rộng hơn (gồm cả ô gộp Excel/chuỗi rowspan).</td></tr>
+          <tr><td><strong>Phân quyền ACL tài liệu &amp; Chống sập PDF hỏng</strong></td><td><span class="badge b-teal">Ưu tiên kế thừa ngay ở GĐ1</span></td><td>Kế thừa trọn bộ <code>#23278, #23369, #23448, #23512</code> và <code>#23795</code> từ bản gốc.</td></tr>
+          <tr><td><strong>Mã chết &amp; Chùng tên file nâng cấp <code>v000002</code></strong></td><td><span class="badge b-rose">Xử lý khẩn ở GĐ1</span></td><td>Xóa <code>MobileBottomNav</code> không dùng; di dời <code>v000002</code> sang <code>internal/ext/schema/ensure.go</code> trước mọi lần gộp.</td></tr>
+          <tr><td><strong>9 cụm đặc thù (FinOps, OSS Failover, Dynamic MCP, Feedback Audit, T0 Cache, Rollback 5s, <code>vi.ts</code>...)</strong></td><td><span class="badge b-indigo">Giữ 100% · Cô lập vào Vòng 1</span></td><td>Không có tương đương ở bản cộng đồng Upstream — bảo toàn tuyệt đối sau lớp khớp mỏng RFX-1.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 4: RAGFLOW DEEP-DIVE (SCALE 2) ==================== -->
+  <section id="tab-ragflow" class="tab-panel">
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">Quy mô 2: Thẩm định Chuyên sâu 6 Trụ cột RAGFlow (Vai trò Cổng Cuối)</h2>
+        <p class="section-sub">Đánh giá trên mã nguồn thực tế hiện hành. Nhấn vào từng trụ cột để xem điểm mạnh, điểm nghẽn và vị trí khắc phục (Vòng 0 hay Vòng 1).</p>
+      </div>
+      <div class="sub-pills" id="pillarFilter">
+        <button class="sub-pill active" onclick="filterPillars('all', this)">Tất cả (6)</button>
+        <button class="sub-pill" onclick="filterPillars('p0', this)">Chốt chặn GĐ1 (4)</button>
+        <button class="sub-pill" onclick="filterPillars('p1', this)">Nâng cấp GĐ2 (2)</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <div>
+          <strong style="font-size:14.5px;">Mức độ Sẵn sàng Hiện tại của RAGFlow</strong>
+          <div style="font-size:12.3px; color:var(--muted);">Ngưỡng an toàn mở rộng đại trà cho hàng chục khách hàng SaaS: <strong>≥ 85%</strong> ở cả 6 trụ cột.</div>
+        </div>
+        <span class="badge b-amber">Trung bình hiện tại: 63.3% — Cần hoàn tất GĐ1 trước khi nhân rộng</span>
+      </div>
+      <div id="readinessBars" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;"></div>
+    </div>
+
+    <div id="pillarGrid" class="grid-3"></div>
+
+    <div style="margin-top:18px;">
+      <button class="btn btn-outline btn-sm" onclick="toggleElement('widgetCompareTable', this, 'Mở bảng so sánh hiển thị: Widget nổi hiện tại vs Widget v2 (Vòng 0) vs EvidenceAtlas', 'Thu gọn bảng so sánh hiển thị')">
+        Mở bảng so sánh hiển thị: Widget nổi hiện tại vs Widget v2 (Vòng 0) vs EvidenceAtlas
+      </button>
+      <div id="widgetCompareTable" style="display:none; margin-top:12px;" class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tính năng trải nghiệm trong khung chat</th>
+              <th>RAGFlow Widget nổi hiện tại</th>
+              <th>RAGFlow Widget v2 (Tách Vòng 0 · GĐ2)</th>
+              <th>EvidenceAtlas (Pro Co-Pilot)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Văn bản định dạng, Bảng biểu, Trích dẫn nguồn</strong></td><td><span class="badge b-emerald">Có</span></td><td><span class="badge b-emerald">Có</span></td><td><span class="badge b-emerald">Có</span></td></tr>
+            <tr><td><strong>Băng chuyền phóng to ảnh hướng dẫn</strong></td><td><span class="badge b-rose">Thiếu</span></td><td><span class="badge b-emerald">Có</span> (zoom/xoay)</td><td><span class="badge b-emerald">Có</span> (ảnh khoanh số)</td></tr>
+            <tr><td><strong>Vẽ sơ đồ quy trình (Mermaid)</strong></td><td><span class="badge b-rose">Hiện mã chữ</span></td><td><span class="badge b-emerald">Có</span> (vẽ trực tiếp)</td><td><span class="badge b-emerald">Có</span> (ở AskAtlas)</td></tr>
+            <tr><td><strong>Hiển thị Video hướng dẫn</strong></td><td><span class="badge b-rose">Chỉ link chữ</span></td><td><span class="badge b-teal">Thẻ Video Preview + Mở phát mượt</span></td><td><span class="badge b-emerald">Studio tạo video</span></td></tr>
+            <tr><td><strong>Biết màn hình người dùng đang mở</strong></td><td><span class="badge b-rose">Mù ngữ cảnh</span></td><td><span class="badge b-emerald">Có</span> (nhận từ trang chủ QLTN)</td><td><span class="badge b-emerald">Đọc DOM trực tiếp</span></td></tr>
+            <tr><td><strong>Thẻ xác nhận Bản nháp QLTN 1 chạm</strong></td><td><span class="badge b-rose">Chưa có</span></td><td><span class="badge b-emerald">Có</span> (nhảy thẳng trang duyệt)</td><td><span class="badge b-emerald">Thẻ duyệt L3 &amp; bấm thật</span></td></tr>
+            <tr><td><strong>Dữ liệu sống theo quyền nhân sự QLTN</strong></td><td><span class="badge b-amber">Cần nối OAuth</span></td><td><span class="badge b-emerald">OAuth JWT Phase 4 + Tự làm mới</span></td><td><span class="badge b-rose">Khóa 0% ở cổng công khai</span></td></tr>
+            <tr><td><strong>Ảnh hưởng khi nâng cấp RAGFlow Upstream</strong></td><td><span class="badge b-rose">Xung đột nặng</span></td><td><span class="badge b-emerald">0% xung đột (tách hẳn Vòng 0)</span></td><td><span class="badge b-slate">Độc lập hoàn toàn</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 5: 8 KEY QUESTIONS ==================== -->
+  <section id="tab-qa" class="tab-panel">
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">Giải đáp Trực diện 8 Câu hỏi Trọng tâm (6 Quan ngại gốc + 2 Bài toán Hệ thống)</h2>
+        <p class="section-sub">Thu gọn mặc định để đọc nhanh kết luận. Bấm vào câu hỏi để xem phân tích, biểu đồ chi phí và bằng chứng thực tế.</p>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-outline btn-sm" onclick="setAllAccordions(true)">Mở tất cả</button>
+        <button class="btn btn-outline btn-sm" onclick="setAllAccordions(false)">Thu gọn tất cả</button>
+      </div>
+    </div>
+    <div id="qaAccordion" class="accordion-stack"></div>
+  </section>
+
+  <!-- ==================== TAB 6: DEEP CHECK (SINGLE FUNNEL & OAUTH JWT) ==================== -->
+  <section id="tab-deepcheck" class="tab-panel">
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">Thẩm định Chuyên sâu Vòng 2: Hai Trụ Cột Của Quyết Định Đã Chốt</h2>
+        <p class="section-sub">Chuyển đổi giữa 2 chuyên đề để xem bản thiết kế chống rủi ro cho <strong>Đơn cổng BO → Atlas → RAGFlow</strong> và <strong>OAuth JWT Phase 4 QLTN</strong>.</p>
+      </div>
+      <div class="sub-pills">
+        <button class="sub-pill active" onclick="switchDeepPane('funnel', this)">Chuyên đề A: Đơn cổng BO → Atlas → RAGFlow</button>
+        <button class="sub-pill" onclick="switchDeepPane('oauth', this)">Chuyên đề B: OAuth JWT Phase 4 (QLTN)</button>
+      </div>
+    </div>
+
+    <!-- Pane A: Single Funnel -->
+    <div id="deep-funnel">
+      <div class="callout callout-teal">
+        <strong>Xác nhận từ Hội đồng Vòng 2:</strong> Quyết định gom 100% tri thức BO-Demego về <strong>1 cửa duy nhất qua EvidenceAtlas</strong> là bước đi chiến lược đúng đắn để trị tận gốc xung đột tri thức. Tuy nhiên, kiểm tra mã nguồn sống phát hiện <strong>4 điều kiện bắt buộc phải xây trên EvidenceAtlas</strong> thì cơ chế này mới thực sự chạy được và không làm rò rỉ dữ liệu nội bộ Thần Nông sang khách hàng.
+      </div>
+
+      <div class="card" style="margin-bottom:18px;">
+        <strong style="font-size:15px;">Thiết kế Đơn Cổng An Toàn: 1 Nền tảng Quản trị · 2 Phân khu Cô lập · Kiểm Xung Đột 2 Chiều</strong>
+        <p style="font-size:13px; color:var(--muted); margin:4px 0 14px;">Thay thế hoàn toàn đường đồng bộ tắt cũ từ BO-Demego sang RAGFlow.</p>
+
+        <svg viewBox="0 0 920 230" width="100%" height="auto" role="img" aria-label="Sơ đồ Đơn cổng BO-Demego qua EvidenceAtlas sang RAGFlow">
+          <defs>
+            <marker id="ar-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e"/></marker>
+            <marker id="ar-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#4338ca"/></marker>
+          </defs>
+          <!-- BO Box -->
+          <rect x="10" y="34" width="186" height="162" rx="12" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.8"/>
+          <text x="24" y="57" font-size="10.5" font-weight="800" fill="#b45309">1. BO-DEMEGO</text>
+          <text x="24" y="78" font-size="12.8" font-weight="800" fill="#0f172a">Sàng lọc &amp; Duyệt 1 chạm</text>
+          <text x="24" y="100" font-size="10.8" fill="#78350f">• Khóa cuộc họp riêng tư</text>
+          <text x="24" y="118" font-size="10.8" fill="#78350f">• Chặn bản ghi âm lỗi</text>
+          <text x="24" y="136" font-size="10.8" fill="#78350f">• Trích riêng Quyết định chốt</text>
+          <text x="24" y="156" font-size="10.5" font-weight="700" fill="#be123c">× Gỡ đường tắt sang RAGFlow</text>
+          <text x="24" y="176" font-size="10.5" font-weight="700" fill="#0f766e">→ Chỉ cấp đầu vào cho Atlas</text>
+
+          <path d="M 198 115 L 232 115" stroke="#0f766e" stroke-width="2.4" marker-end="url(#ar-t)"/>
+
+          <!-- Atlas Single Gate Container -->
+          <rect x="236" y="14" width="388" height="202" rx="14" fill="#f8fafc" stroke="#0f766e" stroke-width="2"/>
+          <text x="252" y="36" font-size="11" font-weight="800" fill="#0f766e">2. EVIDENCE ATLAS — ĐƠN CỔNG KIỂM CHÉO &amp; CHUẨN HÓA (MIGRATION 135)</text>
+          <text x="252" y="53" font-size="10.2" fill="#475569">Che PII tự động · Hạn hiệu lực · Xóa mềm Tombstone · Soi xung đột DOC↔DOC &amp; DOC↔CODE</text>
+
+          <!-- Partition 1 -->
+          <rect x="252" y="66" width="356" height="64" rx="10" fill="#f0fdfa" stroke="#5eead4" stroke-width="1.5"/>
+          <text x="266" y="86" font-size="11.2" font-weight="800" fill="#0f766e">Phân khu A: Dự án Sản phẩm &amp; Ngành (Có mã nguồn)</text>
+          <text x="266" y="104" font-size="10.5" fill="#134e4a">Kiểm chéo Chính sách BO ↔ Hướng dẫn phần mềm &amp; Mã nguồn</text>
+          <text x="266" y="120" font-size="10" font-weight="700" fill="#047857">Nhãn xuất: public / customer · Feed 1 + Feed 2</text>
+
+          <!-- Partition 2 -->
+          <rect x="252" y="140" width="356" height="64" rx="10" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5"/>
+          <text x="266" y="160" font-size="11.2" font-weight="800" fill="#4338ca">Phân khu B: Dự án Nội bộ Thần Nông (KNOWLEDGE_ONLY)</text>
+          <text x="266" y="178" font-size="10.5" fill="#312e81">Không cần gắn Git · Kiểm chéo mâu thuẫn Quy chế cũ ↔ Quy chế mới</text>
+          <text x="266" y="194" font-size="10" font-weight="700" fill="#4338ca">Nhãn xuất: internal · Tách biệt 100% khỏi khách hàng</text>
+
+          <!-- Arrows out to RAGFlow -->
+          <path d="M 626 98 L 668 98" stroke="#0f766e" stroke-width="2.4" marker-end="url(#ar-t)"/>
+          <path d="M 626 172 L 668 172" stroke="#4338ca" stroke-width="2.4" marker-end="url(#ar-i)"/>
+
+          <!-- RAGFlow Targets -->
+          <rect x="672" y="54" width="236" height="76" rx="12" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.8"/>
+          <text x="686" y="76" font-size="11.2" font-weight="800" fill="#0f766e">3A. RAGFlow · Kho Khách hàng</text>
+          <text x="686" y="95" font-size="10.5" fill="#334155">DS1 (Hướng dẫn) + DS2 (Ngành)</text>
+          <text x="686" y="114" font-size="10" font-weight="700" fill="#047857">→ Phục vụ Widget BQL &amp; Cư dân</text>
+
+          <rect x="672" y="140" width="236" height="72" rx="12" fill="#eef2ff" stroke="#4338ca" stroke-width="1.8"/>
+          <text x="686" y="162" font-size="11.2" font-weight="800" fill="#4338ca">3B. RAGFlow · Kho Nội bộ riêng</text>
+          <text x="686" y="181" font-size="10.5" fill="#334155">Tách khóa &amp; tách Bot hoàn toàn</text>
+          <text x="686" y="199" font-size="10" font-weight="700" fill="#4338ca">→ Chỉ phục vụ nhân viên Thần Nông</text>
+        </svg>
+      </div>
+
+      <h3 style="margin:18px 0 10px; font-size:15px;">4 Điều kiện Bắt buộc trên EvidenceAtlas (Phát hiện thực chứng Vòng 2)</h3>
+      <div class="grid-2" style="margin-bottom:18px;">
+        <button class="click-card" onclick="openDrawer('atlas-req1')">
+          <div>
+            <span class="badge b-rose">Điều kiện 1 · Bắt buộc</span>
+            <h3>Mở cổng xuất Feed 2 &amp; Dual-Sync ở Migration 135 (GĐ2 hiện là 0%)</h3>
+            <p>Tri thức ngoài trên Atlas hiện mới nằm nội bộ, chưa có API xuất sang RAGFlow; lưu ý slot Migration 128 đã bị dùng, cần tạo mới từ 135.</p>
+          </div>
+          <span class="card-cta">Xem chi tiết kỹ thuật →</span>
+        </button>
+
+        <button class="click-card" onclick="openDrawer('atlas-req2')">
+          <div>
+            <span class="badge b-rose">Điều kiện 2 · Sống còn cho mục tiêu xung đột</span>
+            <h3>Bổ sung Kiểm chéo Xung đột Tài liệu ↔ Tài liệu (DOC ↔ DOC)</h3>
+            <p>Hiện Atlas chỉ soi xung đột giữa Tài liệu với Mã nguồn và báo lỗi nếu so 2 tài liệu với nhau — bắt buộc mở rộng để trị mâu thuẫn giữa các quyết định BO.</p>
+          </div>
+          <span class="card-cta">Xem chi tiết kỹ thuật →</span>
+        </button>
+
+        <button class="click-card" onclick="openDrawer('atlas-req3')">
+          <div>
+            <span class="badge b-amber">Điều kiện 3 · Cô lập tuyệt đối</span>
+            <h3>Tách 2 Dự án + Mở chế độ dự án Không cần Mã nguồn (KNOWLEDGE_ONLY)</h3>
+            <p>Trong cùng 1 dự án Atlas, tri thức ngoài đang mở chung toàn bộ và dự án không gắn Git bị kẹt trạng thái chưa sẵn sàng.</p>
+          </div>
+          <span class="card-cta">Xem chi tiết kỹ thuật →</span>
+        </button>
+
+        <button class="click-card" onclick="openDrawer('atlas-req4')">
+          <div>
+            <span class="badge b-amber">Điều kiện 4 · Khóa đầu nguồn BO</span>
+            <h3>Vá 5 lỗ hổng BO-Demego &amp; Thu hồi đường đẩy thẳng sang RAGFlow</h3>
+            <p>Khóa kẽ hở lộ cuộc họp riêng tư, chặn bản ghi âm giả lập và gắn nút duyệt Thẻ Tri thức 1 chạm trước khi cấp vào Atlas.</p>
+          </div>
+          <span class="card-cta">Xem 5 lỗi cần khóa ở BO →</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Pane B: OAuth JWT Phase 4 -->
+    <div id="deep-oauth" style="display:none;">
+      <div class="callout callout-indigo">
+        <strong>Xác nhận từ Hội đồng Vòng 2:</strong> Chọn <strong>Option (a) OAuth JWT Phase 4</strong> là chuẩn Hiến pháp sạch nhất cho dài hạn. Tuy nhiên, kiểm tra mã nguồn <code>Headless.UserMcp</code> &amp; <code>Headless.ISCore</code> chứng minh <strong>hiện chưa thể bật cờ là chạy ngay</strong> — cần hoàn thiện 6 chốt bảo mật và luồng cấp thẻ riêng ở Giai đoạn 1.
+      </div>
+
+      <div class="card" style="margin-bottom:18px;">
+        <strong style="font-size:15px;">Sơ đồ Luồng Đăng nhập Ngầm, Tự Làm Mới Thẻ &amp; Xác nhận Bản Nháp (OAuth JWT Phase 4)</strong>
+        <p style="font-size:13px; color:var(--muted); margin:4px 0 14px;">Tuyệt đối không dùng thẻ đăng nhập Web thường (khác đối tượng đích), không lưu thẻ vào cơ sở dữ liệu RAGFlow, và tự làm mới trước khi hết hạn.</p>
+
+        <svg viewBox="0 0 920 175" width="100%" height="auto" role="img" aria-label="Sơ đồ luồng OAuth JWT Phase 4 giữa QLTN và RAGFlow Widget">
+          <defs>
+            <marker id="ar-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#4338ca"/></marker>
+            <marker id="ar-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#047857"/></marker>
+          </defs>
+          <!-- Step 1 -->
+          <rect x="10" y="22" width="192" height="128" rx="12" fill="#f8fafc" stroke="#cbd5e1"/>
+          <text x="24" y="45" font-size="10.5" font-weight="800" fill="#4338ca">BƯỚC 1 · CẤP THẺ RIÊNG</text>
+          <text x="24" y="66" font-size="12.2" font-weight="700" fill="#0f172a">Web QLTN xin MCP JWT</text>
+          <text x="24" y="86" font-size="10.4" fill="#475569">• Gọi cổng Identity QLTN</text>
+          <text x="24" y="103" font-size="10.4" fill="#475569">• Nhận thẻ ngắn hạn 15–30p</text>
+          <text x="24" y="120" font-size="10.4" fill="#4338ca">• Mang đích <tspan font-weight="700">aud=mcp:user</tspan></text>
+          <text x="24" y="137" font-size="10" fill="#64748b">• Tự làm mới trước khi hết hạn</text>
+
+          <path d="M 204 86 L 236 86" stroke="#4338ca" stroke-width="2" marker-end="url(#ar-o)"/>
+
+          <!-- Step 2 -->
+          <rect x="240" y="22" width="194" height="128" rx="12" fill="#f0fdfa" stroke="#5eead4"/>
+          <text x="254" y="45" font-size="10.5" font-weight="800" fill="#0f766e">BƯỚC 2 · TRUYỀN AN TOÀN</text>
+          <text x="254" y="66" font-size="12.2" font-weight="700" fill="#0f172a">Bắt tay vào Widget v2</text>
+          <text x="254" y="86" font-size="10.4" fill="#134e4a">• Gửi qua postMessage khóa tên miền</text>
+          <text x="254" y="103" font-size="10.4" fill="#134e4a">• Chỉ giữ trong RAM (0 lưu DB)</text>
+          <text x="254" y="120" font-size="10.4" fill="#134e4a">• Kèm ngữ cảnh trang đang mở</text>
+          <text x="254" y="137" font-size="10" fill="#0f766e">• Hết hạn → tự xin lại không lỗi</text>
+
+          <path d="M 436 86 L 468 86" stroke="#4338ca" stroke-width="2" marker-end="url(#ar-o)"/>
+
+          <!-- Step 3 -->
+          <rect x="472" y="22" width="206" height="128" rx="12" fill="#eef2ff" stroke="#a5b4fc"/>
+          <text x="486" y="45" font-size="10.5" font-weight="800" fill="#4338ca">BƯỚC 3 · KIỂM QUYỀN SỐNG</text>
+          <text x="486" y="66" font-size="12.2" font-weight="700" fill="#0f172a">QLTN User-MCP thực thi</text>
+          <text x="486" y="86" font-size="10.4" fill="#312e81">• Xác thực chữ ký, hạn &amp; phiên</text>
+          <text x="486" y="103" font-size="10.4" fill="#312e81">• Kiểm đúng mã dự án &amp; scope</text>
+          <text x="486" y="120" font-size="10.4" fill="#312e81">• Đọc dữ liệu / sinh Bản nháp</text>
+          <text x="486" y="137" font-size="10" fill="#be123c">• Nếu lỗi → RAGFlow dùng KB</text>
+
+          <path d="M 680 86 L 712 86" stroke="#047857" stroke-width="2" marker-end="url(#ar-g)"/>
+
+          <!-- Step 4 -->
+          <rect x="716" y="22" width="194" height="128" rx="12" fill="#ecfdf5" stroke="#6ee7b7"/>
+          <text x="730" y="45" font-size="10.5" font-weight="800" fill="#047857">BƯỚC 4 · DUYỆT CUỐI</text>
+          <text x="730" y="66" font-size="12.2" font-weight="700" fill="#0f172a">Nhân sự xác nhận 1 chạm</text>
+          <text x="730" y="86" font-size="10.4" fill="#065f46">• Widget hiện Thẻ Bản nháp</text>
+          <text x="730" y="103" font-size="10.4" fill="#065f46">• Bấm mở màn hình QLTN</text>
+          <text x="730" y="120" font-size="10.4" fill="#065f46">• Ký duyệt bằng phiên thật</text>
+          <text x="730" y="137" font-size="10" font-weight="700" fill="#047857">• 0% rủi ro AI tự ghi sổ</text>
+        </svg>
+      </div>
+
+      <h3 style="margin:18px 0 10px; font-size:15px;">Ma trận Ranh giới 4 Nhóm Tài khoản trên Cổng QLTN User-MCP (Đưa vào Hiến pháp)</h3>
+      <div class="table-wrap" style="margin-bottom:18px;">
+        <table>
+          <thead>
+            <tr><th>Nhóm tài khoản</th><th>Hỏi đáp Tri thức (RAGFlow KB)</th><th>Kết nối QLTN User-MCP</th><th>Lý do &amp; Quy tắc Hiến pháp</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>1. Nhân sự BQL / Tổ chức</strong> (đã vào dự án)</td><td><span class="badge b-emerald">Mở đầy đủ</span></td><td><span class="badge b-emerald">Kích hoạt (Ưu tiên GĐ1)</span></td><td>Tài khoản nhân viên (hoặc quản trị dự án được hạ quyền an toàn về mức nhân viên) trên tòa nhà đã bật tính năng.</td></tr>
+            <tr><td><strong>2. Cư dân / Khách hàng cuối</strong></td><td><span class="badge b-emerald">Mở đầy đủ (GĐ1)</span></td><td><span class="badge b-rose">Chặn cứng 100%</span></td><td>Thiết kế cổng nhân sự từ chối tài khoản cư dân; sẽ thiết kế cổng đọc/phản ánh riêng cho Cư dân ở <strong>Giai đoạn 3</strong>.</td></tr>
+            <tr><td><strong>3. SuperAdmin / Root hệ thống</strong></td><td><span class="badge b-emerald">Mở đầy đủ</span></td><td><span class="badge b-rose">Chặn cứng 100%</span></td><td>Tài khoản cấp hệ thống bị cấm đi qua cổng User-MCP để ngăn rò rỉ dữ liệu liên khách hàng; dùng Atlas Pro Co-Pilot riêng.</td></tr>
+            <tr><td><strong>4. Phiên chưa chọn Dự án (chưa có mã tòa nhà)</strong></td><td><span class="badge b-emerald">Tri thức chung</span></td><td><span class="badge b-amber">Tạm ẩn MCP</span></td><td>Chưa có mã định danh dự án nên chưa xác định phạm vi dữ liệu sống; Widget tự chạy chế độ hỏi đáp chung không báo lỗi.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <button class="btn btn-outline btn-sm" onclick="openDrawer('dec-02')">Mở danh sách chi tiết 6 điểm kỹ thuật bắt buộc phải hoàn thiện trước khi bật OAuth JWT Phase 4 →</button>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 7: COUNCIL ROUND 2 & 9-MONTH ROADMAP ==================== -->
+  <section id="tab-roadmap" class="tab-panel">
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">Phiên Ký duyệt Hội đồng BMad Vòng 2 (6 Chuyên gia Độc lập)</h2>
+        <p class="section-sub">Cả 6 chuyên gia đồng thuận phê duyệt Hiến pháp v2.0 kèm các điều kiện gác cổng riêng. Nhấn từng chuyên gia để xem chi tiết.</p>
+      </div>
+    </div>
+
+    <div id="councilGrid" class="grid-3" style="margin-bottom:26px;"></div>
+
+    <div class="section-head">
+      <div>
+        <h2 class="section-title">Lộ trình Dài hạn 3 Giai đoạn (Mỗi giai đoạn 2–3 Tháng · Có Nhịp Kế thừa Upstream Cuối Kỳ)</h2>
+        <p class="section-sub">Không chạy đua gấp gáp — mỗi giai đoạn làm dứt điểm, qua cổng nghiệm thu cứng và chạy đồng bộ Upstream trước khi bước sang giai đoạn kế tiếp.</p>
+      </div>
+      <div class="sub-pills" id="waveSelector">
+        <button class="sub-pill active" onclick="selectWave('g1', this)">Giai đoạn 1 · Tháng 1–3 (Móng &amp; BQL)</button>
+        <button class="sub-pill" onclick="selectWave('g2', this)">Giai đoạn 2 · Tháng 4–6 (Đơn cổng &amp; Widget v2)</button>
+        <button class="sub-pill" onclick="selectWave('g3', this)">Giai đoạn 3 · Tháng 7–9 (Mobile, Cư dân &amp; Pro)</button>
+      </div>
+    </div>
+
+    <div id="waveContainer"></div>
+  </section>
+
+  <footer class="footer-note">
+    <span>Hiến pháp Kiến trúc v2.0 · Chuẩn BMad (`arch-enterprise` + `tech-evaluation` + `solution-design` + `party-mode`) · Kiểm chứng thực tế cả 4 kho mã nguồn ngày 29/12/2026.</span>
+    <span>Mẹo: Bật công tắc <strong>Chế độ Dễ đọc / + Dẫn chứng kỹ thuật</strong> ở góc trên bên phải để xem đường dẫn tệp mã nguồn &amp; dòng dẫn chứng.</span>
+  </footer>
+</main>
+
+<!-- Universal Slide-Over Drawer -->
+<div id="drawerBackdrop" class="drawer-backdrop" onclick="closeDrawer()"></div>
+<aside id="detailDrawer" class="drawer" aria-hidden="true">
+  <div class="drawer-header">
+    <div>
+      <div id="drawerBadge"></div>
+      <h3 id="drawerTitle" class="drawer-title"></h3>
+    </div>
+    <button class="drawer-close" type="button" onclick="closeDrawer()" aria-label="Đóng chi tiết">×</button>
+  </div>
+  <div id="drawerBody" class="drawer-body"></div>
+</aside>
+
+<script>
+// ==================== CONSTITUTION ARTICLES ====================
+const CONST_ARTICLES = [
+  {
+    code: 'ĐIỀU 1', badge: 'b-teal', title: 'Phân định 4 Vai trò Không Chồng Chéo',
+    short: 'BO sơ chế · Atlas làm tri thức & bấm hộ Pro · QLTN giữ dữ liệu sống · RAGFlow làm cổng đại trà.',
+    why: 'Tránh đầu tư trùng lặp, tránh làm phình nặng hệ thống và giữ mỗi nền tảng chạy đúng thế mạnh sinh ra của nó.',
+    violation: 'Viết bộ phân tích Video hoặc điều khiển chuột vào RAGFlow; hoặc ép EvidenceAtlas đi đọc dữ liệu riêng của từng nhân viên khách hàng.',
+    control: 'Kiểm tra ranh giới vai trò ngay từ khâu duyệt thiết kế (BMad Solution Design) trước khi viết mã.'
+  },
+  {
+    code: 'ĐIỀU 2', badge: 'b-emerald', title: 'Đơn Cổng Tri Thức (Single Funnel)',
+    short: '100% tri thức BO-Demego chảy qua 1 cửa EvidenceAtlas (2 Dự án tách biệt) rồi mới sang RAGFlow.',
+    why: 'Giải quyết triệt để mâu thuẫn giữa các quyết định cũ–mới và chuẩn hóa định dạng đầu ra tại một nguồn sự thật duy nhất.',
+    violation: 'Mở lại đường đồng bộ trực tiếp từ BO-Demego sang RAGFlow hoặc trộn nội quy công ty chung Dự án với tài liệu khách hàng.',
+    control: 'Gỡ bỏ cấu hình BO→RAGFlow cũ; bắt buộc tách 2 Dự án Atlas + nhãn độ mật trên Feed 2.'
+  },
+  {
+    code: 'ĐIỀU 3', badge: 'b-indigo', title: 'Downstream RAGFlow 3 Vòng (RFX-2)',
+    short: 'Ưu tiên tách ngoài lõi (Vòng 0) → Khớp mỏng RFX-1 (Vòng 1) → Hội tụ ưu tiên bản gốc (Vòng 2).',
+    why: 'Giữ quyền chủ động phát triển tính năng riêng nhưng vẫn kế thừa được tinh hoa bản gốc RAGFlow dài hạn mà không kẹt xung đột.',
+    violation: 'Sửa chen >15 dòng vào hàm lõi bản gốc, hoặc tạo thêm tệp nâng cấp DB dạng v000xxx_*.go.',
+    control: 'Chạy công cụ đo tự động cuối mỗi đợt phát triển; mục tiêu tỷ lệ xâm lấn tệp lõi dưới 20%.'
+  },
+  {
+    code: 'ĐIỀU 4', badge: 'b-indigo', title: 'Phân Tầng Danh Tính & OAuth Riêng',
+    short: 'QLTN User-MCP chỉ mở cho Nhân sự BQL/Tổ chức qua OAuth JWT đích riêng; chặn Cư dân & Root.',
+    why: 'Bảo vệ tuyệt đối ranh giới giữa tài khoản nhân sự, cư dân và quản trị toàn hệ thống; không dùng chung thẻ đăng nhập Web cho AI.',
+    violation: 'Hạ chuẩn kiểm tra đối tượng đích (audience) để nhận thẳng thẻ đăng nhập Web thường, hoặc nối Admin-MCP vào Widget.',
+    control: 'Cưỡng chế ở lớp bảo mật QLTN User-MCP + Bộ kiểm thử tự động xác thực OAuth.'
+  },
+  {
+    code: 'ĐIỀU 5', badge: 'b-amber', title: 'Con Người Ký Duyệt Hành Động Ghi',
+    short: 'AI đại trà chỉ tạo Bản nháp (con người duyệt cuối); Pro Co-Pilot bắt buộc duyệt L3 ký mật mã.',
+    why: 'Loại trừ 100% nguy cơ trợ lý AI tự ý sửa sổ sách, thu chi, công nợ hay xóa dữ liệu sản xuất.',
+    violation: 'Mở công cụ tự xác nhận bản nháp cho AI trên cổng MCP hoặc bỏ qua cổng duyệt L3 trên giao diện.',
+    control: 'Khóa cứng ở máy chủ QLTN (trả lỗi 403 nếu AI tự bấm xác nhận) và khóa chữ ký màn hình trên Atlas.'
+  },
+  {
+    code: 'ĐIỀU 6', badge: 'b-teal', title: 'Chịu Lỗi Mềm & Chống Ngõ Cụt',
+    short: 'QLTN chậm/lỗi không được làm sập chat — tự chuyển dùng kho tri thức; mọi giới hạn có nút lối thoát.',
+    why: 'Đảm bảo người dùng cuối luôn nhận được sự trợ giúp liên tục thay vì màn hình lỗi kỹ thuật gây mất niềm tin.',
+    violation: 'Để lỗi quá giờ kết nối MCP ngắt ngang toàn bộ lượt trả lời hoặc chỉ hiện thông báo lỗi chung chung.',
+    control: 'Kiểm thử ngắt giả lập kết nối QLTN trong bộ nghiệm thu bắt buộc của Giai đoạn 1.'
+  },
+  {
+    code: 'ĐIỀU 7', badge: 'b-rose', title: 'Kỷ Luật Chi Phí AI & Giới Hạn Tần Suất',
+    short: 'Phân tầng Cache 0đ → Chat 1 lượt → Agent trần 64K → Pro hạn mức ngày; bắt buộc Rate Limit công cộng.',
+    why: 'Ngăn chặn bẫy đốt tiền AI âm thầm (như trần 500K token hoặc spam công cộng) khi mở rộng hàng vạn người dùng.',
+    violation: 'Mở cổng Widget công cộng chưa có giới hạn tần suất hoặc mở chế độ suy luận không khóa trần chi phí.',
+    control: 'Theo dõi FinOps theo từng loại tác vụ và đặt cảnh báo tự động theo ngân sách tháng.'
+  },
+  {
+    code: 'ĐIỀU 8', badge: 'b-slate', title: 'Nhịp Giai Đoạn 2–3 Tháng & Đồng Bộ Định Kỳ',
+    short: 'Chốt dứt điểm cổng nghiệm thu từng giai đoạn và chạy đồng bộ Upstream 6 pha trước khi qua chặng mới.',
+    why: 'Tránh nợ kỹ thuật tích tụ thành “quả bom” sau 1 năm; mỗi bước tiến đều đã kiểm chứng thực tế ngoài thị trường.',
+    violation: 'Nhảy cóc sang Giai đoạn mới khi chưa đạt cổng nghiệm thu hoặc bỏ qua chu kỳ kiểm toán Upstream.',
+    control: 'Bắt buộc có biên bản vượt Exit Gate và báo cáo kiểm toán Upstream ở cuối mỗi giai đoạn 2–3 tháng.'
+  }
+];
+
+// ==================== ARCH NODES (UPDATED SINGLE FUNNEL) ====================
+const ARCH_NODES = {
+  atlas: {
+    badge: '<span class="badge b-teal">2. EvidenceAtlas</span> <span class="badge b-emerald">Đơn cổng Tri thức &amp; Pro Co-Pilot</span>',
+    title: 'EvidenceAtlas — Đơn cổng Kiểm chéo Xung đột, Chuẩn hóa Tri thức &amp; Pro Co-Pilot',
+    summary: 'Mọi tri thức từ mã nguồn, giao diện thật và BO-Demego đều đi qua duy nhất cửa này để kiểm mâu thuẫn, che thông tin cá nhân và chuẩn hóa trước khi sang RAGFlow.',
+    doList: [
+      '<strong>Tách 2 Dự án độc lập trên cùng 1 cổng quản trị:</strong> Dự án Sản phẩm/Ngành (có gắn mã nguồn, kiểm chéo cả DOC↔CODE và DOC↔DOC) và Dự án Nội bộ Thần Nông (chế độ <code>KNOWLEDGE_ONLY</code>, soi mâu thuẫn DOC↔DOC).',
+      'Xuất sạch Feed 1 (Hướng dẫn) &amp; Feed 2 (Tri thức ngoài đã che PII, có hạn hiệu lực và xóa mềm) sang đúng kho tương ứng trên RAGFlow.',
+      'Cung cấp <strong>Pro Co-Pilot (Operator Assistant)</strong> bấm thao tác hộ có chọn lọc trên Web cho Đội triển khai &amp; Admin.'
+    ],
+    dontList: [
+      'Không làm Widget hỏi đáp miễn phí đại trà cho cư dân.',
+      'Không trộn tài liệu Nội bộ Thần Nông vào chung Dự án với tài liệu Khách hàng.'
+    ],
+    tech: 'HEAD <code>c9fc8e8</code> (Migration <code>001..134</code>). Cần triển khai ở GĐ2: <strong>Migration 135</strong> (Feed 2, <code>sensitivity_level</code>, <code>effective_from/until</code>, PII redaction, tombstones, <code>UPSERT_API</code>), chế độ <code>KNOWLEDGE_ONLY</code> (gỡ <code>409 SOURCE_NOT_READY</code>), và mở rộng kiểm xung đột <code>DOC↔DOC</code> (gỡ chặn <code>400 INVALID_COMPARISON_SOURCE_KIND</code> tại <code>unified-c3-queue-routes.ts:1235</code>).'
+  },
+  ragflow: {
+    badge: '<span class="badge b-teal">4. RAGFlow</span> <span class="badge b-indigo">Downstream RFX-2 · 90–95% lưu lượng</span>',
+    title: 'RAGFlow + Vỏ Widget v2 (Vòng 0) — Cổng Phân Phối Đại Trà Bền Vững',
+    summary: 'Giữ vai trò cổng hội thoại đa kênh cho Web, Mobile, Telegram và Zalo OA; đồng thời áp dụng kỷ luật 3 Vòng để kế thừa tinh hoa bản gốc dài hạn.',
+    doList: [
+      'Tách toàn bộ <strong>Widget v2 thương mại</strong> (Mermaid, phóng to ảnh, thẻ Video, thẻ xác nhận Bản nháp QLTN, ngữ cảnh trang) và <strong>Cầu nối Mobile</strong> ra <strong>Vòng 0</strong> (0% xung đột Upstream).',
+      'Đặt Rate Limit, Wildcard Origin (<code>*.qltn.vn</code>) và Customer Signed JWT ở lớp Cổng biên.',
+      'Cô lập các tính năng riêng bắt buộc vào <strong>Vòng 1 (RFX-1)</strong> và chạy đồng bộ Upstream 6 pha ở cuối mỗi giai đoạn 2–3 tháng.'
+    ],
+    dontList: [
+      'Tuyệt đối không viết Video Parser, Browser Automation hay AST Code Verification vào lõi RAGFlow.',
+      'Tuyệt đối không tạo tệp DB migration dạng <code>v000xxx_*.go</code> đè lên bản gốc.'
+    ],
+    tech: 'HEAD <code>64cd9f59c</code>. Chuyển <code>v000002_add_llm_usage_failover_column.go</code> sang <code>internal/ext/schema/ensure.go</code>; giữ tỷ lệ xâm lấn lõi từ <code>76%</code> xuống <code>&lt;20%</code> theo <code>docs/architecture/ragflow-custom-extension-architecture-and-sync-workflow.md</code>.'
+  },
+  qltn: {
+    badge: '<span class="badge b-indigo">3. SAAS QLTN</span> <span class="badge b-emerald">OAuth JWT Phase 4 · Dữ liệu sống</span>',
+    title: 'SAAS Backend QLTN — Dữ liệu sống, Phân quyền Tòa nhà &amp; Tạo Nháp An toàn',
+    summary: 'Chốt chuẩn dài hạn OAuth JWT Phase 4 cho Nhân sự BQL/Tổ chức; tách bạch hoàn toàn khỏi cổng Admin và chuẩn bị cổng riêng cho Cư dân ở Giai đoạn 3.',
+    doList: [
+      'Giai đoạn 1: Hoàn thiện 6 chốt bảo mật nhánh OAuth JWT trên <code>Headless.UserMcp</code> + xây cổng cấp JWT ngắn hạn mang đích riêng <code>aud="mcp:user"</code> + tự làm mới ngầm trên Web QLTN.',
+      'Giai đoạn 2: Mở thêm bộ API báo cáo tổng hợp được tuyển chọn (doanh thu, công nợ, sự cố) cho User-MCP.',
+      'Giai đoạn 3: Xây lớp API/scope riêng an toàn cho vai trò Cư dân (xem hóa đơn, phản ánh).'
+    ],
+    dontList: [
+      'Không hạ chuẩn <code>RequiredOAuthAudience</code> về JWT đăng nhập Web thông thường.',
+      'Không kết nối Admin-MCP vào Widget; không mở User-MCP cho tài khoản Root/Cư dân.'
+    ],
+    tech: '<code>UserMcpAuthMiddleware.cs:129-251</code>, <code>UserMcpOptions.cs:54</code>, <code>AppTokenIssuer.cs:340</code>. Chi tiết 6 chốt vá xem tại Tab “Thẩm định: Đơn cổng &amp; OAuth”.'
+  },
+  bo: {
+    badge: '<span class="badge b-amber">1. BO-Demego</span> <span class="badge b-rose">Chỉ cấp vào Atlas · Cấm đi tắt</span>',
+    title: 'BO-Demego — Xưởng Trích xuất &amp; Duyệt Sơ bộ Tri thức Vận hành',
+    summary: 'Thu hồi hoàn toàn đường đẩy trực tiếp sang RAGFlow. BO-Demego chỉ làm nhiệm vụ lọc sạch cuộc họp/văn bản thành Thẻ Tri thức chuẩn để cấp vào Đơn cổng EvidenceAtlas.',
+    doList: [
+      'Giai đoạn 1: Khóa ngay 5 lỗ hổng rò rỉ (cuộc họp riêng tư, tệp nội bộ, bản ghi âm giả lập, cuộc họp chưa kết thúc, lệch tên trường).',
+      'Giai đoạn 2: Tận dụng sẵn cơ chế Văn bản Chính thức &amp; Đầu ra Dự án đã duyệt để gắn nút “Chuyển thành Thẻ Tri thức 1 chạm” cấp duy nhất sang EvidenceAtlas.'
+    ],
+    dontList: [
+      'Cấm kéo trực tiếp biên bản họp thô sang RAGFlow.',
+      'Cấm xây kho tri thức nội bộ song song bỏ qua cổng kiểm chéo EvidenceAtlas.'
+    ],
+    tech: 'HEAD <code>be0775e</code>. Vá <code>meetings.service.ts:4490,4601,4761-4773</code>, <code>documents.service.ts:6276-6292</code>, chặn <code>aiProvider: "local-fallback"</code> tại <code>ai-audio.service.ts:456-531</code>.'
+  }
+};
+
+// ==================== DOWNSTREAM RINGS ====================
+const RINGS = {
+  r0: {
+    badge: '<span class="badge b-teal">Vòng 0 · Khuyến nghị ưu tiên số 1</span>',
+    title: 'Vòng 0 — Tách Hẳn Ngoài Lõi RAGFlow (0% Xung đột Upstream)',
+    summary: 'Bất kỳ tính năng nào chỉ cần nói chuyện với RAGFlow qua Public API hoặc chặn ở cửa ra vào đều ĐẶT HẲN RA NGOÀI. Khi bản gốc RAGFlow ra phiên bản v1.2, v1.3, v2.0, toàn bộ Vòng 0 gần như không phải sửa một dòng nào.',
+    doList: [
+      '<strong>Floating Widget v2 Shell:</strong> Tách khỏi tệp <code>floating-chat-widget.tsx</code> (đang xung đột rất nặng) thành vỏ giao diện độc lập chứa Mermaid, Carousel ảnh, Thẻ Video, Thẻ xác nhận Bản nháp QLTN và Nhận Ngữ cảnh Trang.',
+      '<strong>Mobile Bridge SDK:</strong> Gói cầu nối nhẹ cho Flutter / React Native.',
+      '<strong>Cổng Biên Bảo Mật (Edge/Gateway):</strong> Chịu trách nhiệm Rate Limit công cộng, kiểm tra tên miền mở rộng <code>*.qltn.vn</code>, và xác thực <code>Customer Signed JWT</code>.'
+    ],
+    dontList: [
+      'Không sửa trực tiếp vào các component chat nội bộ của bản gốc để thêm tính năng đặc thù cho QLTN.'
+    ],
+    tech: 'Đặt tại <code>web/src/ext/widget-v2/</code> (route riêng <code>/ext/widget</code>) hoặc repo/package riêng <code>@demego/agent-widget-shell</code>; lớp cổng đặt tại Reverse Proxy / <code>internal/ext/gateway/</code> gọi vào Public SSE API <code>/api/v1/agentbots/:id/completions</code>.'
+  },
+  r1: {
+    badge: '<span class="badge b-indigo">Vòng 1 · Khớp cắm mỏng RFX-1</span>',
+    title: 'Vòng 1 — Mở rộng Trong Hệ thống Theo 6 Luật RFX-1 (≤ 1–3 Dòng Chạm Lõi)',
+    summary: 'Chỉ dành cho những tính năng thực sự cần nằm trong luồng xử lý Go/React của RAGFlow (như FinOps, truyền thẻ MCP động, bộ nhớ đệm T0, dự phòng lỗi MCP). Tất cả gom gọn vào thư mục mở rộng riêng.',
+    doList: [
+      '<strong>Tách sạch DB Schema:</strong> Di dời <code>v000002</code> ra khỏi thư mục migration của bản gốc sang <code>internal/ext/schema/ensure.go</code> — chấm dứt vĩnh viễn lỗi treo khi nâng cấp.',
+      '<strong>Khớp cắm mỏng:</strong> <code>UPSERT_API</code>, <code>MCP Graceful Fallback</code>, <code>T0 Cache Agent</code>, <code>Zalo OA</code>, <code>PII Scrubber</code>, <code>FinOps</code>, <code>OSS Failover</code> đều bọc bằng Decorator riêng.',
+      '<strong>Giao diện quản trị mở rộng:</strong> Đặt dưới <code>web/src/ext/</code> (alias <code>@/ext/*</code>), chỉ giữ 1 dòng ghép vào menu/routes/dịch tiếng Việt của bản gốc.'
+    ],
+    dontList: [
+      'Cấm chèn quá 15 dòng vào giữa một hàm dài của bản gốc.',
+      'Cấm tạo file <code>internal/migration/v000xxx_*.go</code>.'
+    ],
+    tech: 'Xem chi tiết 6 luật tại <code>docs/architecture/ragflow-custom-extension-architecture-and-sync-workflow.md</code> và công cụ đo tự động <code>.agents/skills/ragflow_merge_upstream/scripts/audit_upstream_delta.ps1</code>.'
+  },
+  r2: {
+    badge: '<span class="badge b-slate">Vòng 2 · Lõi Upstream Sạch</span>',
+    title: 'Vòng 2 — Lõi Bản Gốc RAGFlow &amp; Chiến Lược Hội Tụ Ưu Tiên Upstream',
+    summary: 'Mỗi 2–3 tháng (cuối mỗi giai đoạn phát triển), chạy quy trình 6 pha để hấp thụ các tinh hoa mới từ cộng đồng RAGFlow (DeepDoc, Parser, Retrieval, ACL, hiệu năng) mà không phải gồng gánh bảo trì lõi.',
+    doList: [
+      '<strong>Hội tụ ưu tiên bản gốc:</strong> Hễ bản gốc đã sửa cùng lỗi hoặc làm tốt hơn (chuẩn hóa <code>embd_id</code>, chia bảng TableChunker, phân quyền ACL), lập tức <strong>gỡ bỏ mã vá riêng</strong> để giảm nợ vĩnh viễn.',
+      '<strong>Chọn điểm đồng bộ khôn ngoan:</strong> Chỉ gộp toàn phần theo <em>Release Tag ổn định</em> (VD v1.2.0); giữa các bản phát hành chỉ nhặt chọn lọc bản vá bảo mật/sập hệ thống.'
+    ],
+    dontList: [
+      'Không chạy đuổi theo từng commit hàng ngày trên nhánh thử nghiệm của bản gốc.',
+      'Cấm biến lõi RAGFlow thành trình phân tích Video, trình điều khiển trình duyệt hay bộ phân tích mã nguồn.'
+    ],
+    tech: 'Thực thi qua skill <code>ragflow_merge_upstream</code>: (1) Audit tự động → (2) Phân loại Supersession → (3) Chọn chiến lược nhánh → (4) Commit dọn mã thừa → (5) Gộp có kiểm soát → (6) Kiểm chứng Docker <code>:3060</code> + <code>GATE-01..09</code>.'
+  }
+};
+
+// ==================== PILLARS (SCALE 2) ====================
+const PILLARS = [
+  {
+    id: 'p-widget', tag: 'p1', name: '1. Nhúng Widget & Đa phương tiện', score: 60,
+    status: 'Tách vỏ Vòng 0 (GĐ2)', statusCls: 'b-amber',
+    summary: 'Widget nổi hiện thiếu ảnh zoom, sơ đồ quy trình, video, gửi ảnh và mù ngữ cảnh — giải pháp tốt nhất là xây Widget v2 ở Vòng 0 để 0% xung đột bản gốc.',
+    drawer: {
+      badge: '<span class="badge b-amber">Sẵn sàng: 60% · Tách Vòng 0 ở GĐ2</span>',
+      title: 'Trụ cột 1: Nhúng Widget Web/Mobile & Đa phương tiện',
+      html: `
+        <h4>Hiện trạng thực tế</h4>
+        <ul>
+          <li>Đã có 2 chế độ nhúng (Toàn màn hình &amp; Nút chat nổi), hiển thị tốt Markdown, bảng, trích dẫn và xem trước PDF/Word/Excel.</li>
+          <li><strong>Hạn chế lớn ở Widget nổi hiện tại:</strong> Thiếu băng chuyền phóng to ảnh, chưa vẽ sơ đồ quy trình Mermaid (dù thư viện có sẵn), không phát Video nội tại, khóa tắt Suy luận sâu, thiếu nút gửi ảnh/Dừng/Làm mới và chưa có Mobile SDK.</li>
+        </ul>
+        <h4>Chiến lược xử lý theo Hiến pháp RFX-2</h4>
+        <ul>
+          <li><strong>Không sửa chen thêm</strong> vào tệp <code>floating-chat-widget.tsx</code> (vốn đã xung đột rất nặng với bản gốc).</li>
+          <li>Xây mới <strong>Floating Widget v2</strong> ở <strong>Vòng 0</strong> (<code>web/src/ext/widget-v2/</code>): tích hợp Mermaid, phóng to ảnh, thẻ xem trước Video, thẻ xác nhận Bản nháp QLTN 1 chạm và nhận Ngữ cảnh Trang đang mở.</li>
+        </ul>
+        <div class="tech-box tech-only"><div class="tech-box-title">Dẫn chứng mã nguồn</div><code>floating-chat-widget.tsx</code> (+631/-266 dòng lệch upstream), <code>floating-chat-widget-markdown.tsx:215-404</code>, <code>media_dispatch.go:52-80</code>, <code>markdown_parser.go:744-760</code>.</div>`
+    }
+  },
+  {
+    id: 'p-qltn', tag: 'p0', name: '2. Kết nối QLTN Đa Khách Hàng (MCP)', score: 65,
+    status: 'Chốt chặn GĐ1', statusCls: 'b-rose',
+    summary: 'Đã có truyền thẻ qua RAM, nhưng cần vá lỗi ghi đè bộ lọc, bọc dự phòng khi MCP lỗi, mở rộng vượt 20 tên miền và nối chuẩn OAuth JWT Phase 4.',
+    drawer: {
+      badge: '<span class="badge b-rose">Sẵn sàng: 65% · Bắt buộc xử lý GĐ1</span>',
+      title: 'Trụ cột 2: Kết nối QLTN Đa Khách Hàng & OAuth JWT',
+      html: `
+        <h4>Điểm mạnh sẵn có</h4>
+        <ul>
+          <li>Truyền thẻ đăng nhập tạm trên RAM (không ghi DB/nhật ký), tự xóa lộ thẻ trước khi vào AI, chặn chuyển hướng lạ và tự ẩn công cụ nếu thiếu thẻ.</li>
+        </ul>
+        <h4>4 điểm cần khóa dứt điểm ở GĐ1 (theo chuẩn RFX-2)</h4>
+        <ul>
+          <li><strong>Vá lỗi khóa phạm vi tài liệu:</strong> Đảm bảo bộ lọc tài liệu khóa cứng từ máy chủ, cấm trình duyệt tự gửi tham số ghi đè.</li>
+          <li><strong>Bọc MCP Graceful Fallback (Vòng 1):</strong> Khi QLTN chậm (&gt;10s) hoặc lỗi 5xx, tự chuyển về trả lời mềm bằng Kho tri thức thay vì sập phiên chat.</li>
+          <li><strong>Mở rộng Wildcard Origin <code>*.qltn.vn</code> (Vòng 0):</strong> Vượt qua giới hạn cứng 20 tên miền hiện tại và áp cho cả Chatbot lẫn Agentbot.</li>
+          <li><strong>Khớp nối OAuth JWT Phase 4 (GĐ1) &amp; Customer Signed JWT (GĐ2):</strong> Tự làm mới thẻ ngầm khi hết hạn mà không ngắt cuộc trò chuyện.</li>
+        </ul>
+        <div class="tech-box tech-only"><div class="tech-box-title">Dẫn chứng mã nguồn</div><code>internal/service/agent.go:3647-3722</code> (bug <code>withAgentEnforcedDocScope</code>), <code>internal/agent/tool/mcp.go:180,192</code> (crash khi MCP lỗi), <code>internal/entity/widget_auth.go:28</code> (max 20 origins).</div>`
+    }
+  },
+  {
+    id: 'p-reasoning', tag: 'p1', name: '3. Suy luận sâu & Tùy chỉnh phiên chat', score: 70,
+    status: 'Tối ưu GĐ1–GĐ2', statusCls: 'b-amber',
+    summary: 'Lõi mạnh (Thinking, Mode 5, Agent Canvas), nhưng cần hạ trần 500K token Mode 5 về 64K và mở kiểm soát phạm vi an toàn ở Widget v2.',
+    drawer: {
+      badge: '<span class="badge b-amber">Sẵn sàng: 70% · Siết trần GĐ1, Mở vỏ GĐ2</span>',
+      title: 'Trụ cột 3: Suy luận sâu & Tùy chỉnh Phạm vi Trong Phiên Chat',
+      html: `
+        <ul>
+          <li>Lõi hỗ trợ đủ 3 cấp độ (Hỏi đáp nhanh, Suy luận chủ động Mode 5 với 11 công cụ, và Agent Canvas kết nối MCP).</li>
+          <li><strong>Giai đoạn 1:</strong> Hạ ngay trần mặc định của Mode 5 từ <code>500.000</code> token về mức kiểm soát <code>64.000</code> token.</li>
+          <li><strong>Giai đoạn 2:</strong> Thông qua <strong>Customer Signed JWT</strong> và <strong>Host Page Context</strong> ở Widget v2, trợ lý tự nhận biết đúng bộ tài liệu của khách hàng và màn hình người dùng đang thao tác mà không cần đổi cấu hình thủ công.</li>
+        </ul>
+        <div class="tech-box tech-only"><div class="tech-box-title">Dẫn chứng mã nguồn</div><code>internal/service/agentic_pipeline.go:76</code> (<code>500_000</code>), <code>internal/agentic_rag/agent.go:684-1068</code>, <code>floating-chat-widget.tsx:969</code>.</div>`
+    }
+  },
+  {
+    id: 'p-cost', tag: 'p0', name: '4. Kinh tế Token & FinOps', score: 80,
+    status: 'Điểm mạnh · Nối Cache GĐ2', statusCls: 'b-emerald',
+    summary: 'Đã có bảng FinOps VND/USD, tự chuyển mô hình dự phòng và bộ nhớ đệm 0đ; cần bật Rerank ở GĐ1 và nối Cache 0đ vào Agent ở GĐ2.',
+    drawer: {
+      badge: '<span class="badge b-emerald">Sẵn sàng: 80% · Điểm mạnh</span>',
+      title: 'Trụ cột 4: Kinh tế AI Token & Quản trị Chi phí',
+      html: `
+        <ul>
+          <li>Đã tách bạch chi phí chat/agent/nạp tài liệu, có dự báo ngân sách tháng, tự chuyển mô hình dự phòng khi quá tải và bộ nhớ đệm T0 trả lời trong &lt;0.3 giây với 0 đồng.</li>
+          <li><strong>Giai đoạn 1:</strong> Bật đầy đủ mô hình Xếp hạng lại (Rerank) để gửi ngữ cảnh ngắn và chuẩn; siết trần Mode 5.</li>
+          <li><strong>Giai đoạn 2:</strong> Nối bộ nhớ đệm T0 (Vòng 1 Decorator) vào nhánh câu hỏi tri thức thuần trên Agent Canvas để giảm thêm 40–60% chi phí AI.</li>
+        </ul>
+        <div class="tech-box tech-only"><div class="tech-box-title">Dẫn chứng mã nguồn</div><code>token_analytics.go:230-390</code>, <code>model_failover.go</code>, <code>t0_cache.go</code>, <code>chat_pipeline.go:796-826</code>.</div>`
+    }
+  },
+  {
+    id: 'p-sync', tag: 'p0', name: '5. Đồng bộ Đơn cổng từ EvidenceAtlas', score: 50,
+    status: 'Bổ sung UPSERT_API (GĐ1)', statusCls: 'b-amber',
+    summary: 'Đường kéo Feed 1 đã tốt ~90% (chống nạp trùng & tự dọn bài cũ); cần bổ sung API cập nhật theo khóa nguồn ở Vòng 1 để khóa sạch đồng bộ với Atlas.',
+    drawer: {
+      badge: '<span class="badge b-amber">Sẵn sàng: 50% · Hoàn tất GĐ1–GĐ2</span>',
+      title: 'Trụ cột 5: Liên thông Tri thức với Đơn cổng EvidenceAtlas',
+      html: `
+        <ul>
+          <li>Bộ kéo REST API có sẵn mã băm chống nạp lại thừa và tự dọn sạch tài liệu đã gỡ bên Atlas.</li>
+          <li><strong>Giai đoạn 1:</strong> Bổ sung route <code>UPSERT_API</code> đặt gọn trong lớp mở rộng Vòng 1 (<code>internal/router/custom_routes.go</code>) để sẵn sàng chạy Đẩy + Kéo song song 0% trùng lặp với EvidenceAtlas ở GĐ2.</li>
+        </ul>
+        <div class="tech-box tech-only"><div class="tech-box-title">Dẫn chứng mã nguồn</div><code>internal/syncer/connector/rest_api.go</code> (<code>xxh3.Hash128</code>, <code>OpenPrune</code>); chưa có <code>PUT/DELETE .../documents/external/:source_key</code>.</div>`
+    }
+  },
+  {
+    id: 'p-ops', tag: 'p0', name: '6. An toàn Vận hành & Sức khỏe Fork', score: 55,
+    status: 'RFX-1 & Rate Limit (GĐ1)', statusCls: 'b-rose',
+    summary: 'Thiếu giới hạn tần suất công cộng, trùng mã DB v000002 với bản gốc và tỷ lệ xâm lấn tệp lõi đang ở 76% — bắt buộc giải quyết dứt điểm ở GĐ1.',
+    drawer: {
+      badge: '<span class="badge b-rose">Sẵn sàng: 55% · Trọng tâm GĐ1</span>',
+      title: 'Trụ cột 6: An toàn Vận hành & Khả năng Kế thừa Upstream',
+      html: `
+        <ul>
+          <li><strong>Bật Rate Limit công cộng (Vòng 0):</strong> Chặn spam đốt ngân sách AI trên toàn bộ cổng Widget/API.</li>
+          <li><strong>Giải cứu Migration &amp; Tách lớp RFX-1 (GĐ1):</strong> Di dời ngay <code>v000002</code> sang bộ quản lý schema riêng; tách route/UI custom ra khỏi 12 tệp xương sống để chuẩn bị cho nhịp đồng bộ Upstream đầu tiên cuối Tháng 3.</li>
+          <li><strong>Bảo vệ quyền riêng tư (GĐ3):</strong> Bổ sung lớp che SĐT/CCCD trước khi gửi ra mô hình AI ngoài.</li>
+        </ul>
+        <div class="tech-box tech-only"><div class="tech-box-title">Dẫn chứng mã nguồn</div><code>internal/service/billing/stub.go:70-80</code> (no-op), <code>internal/migration/v000002_add_llm_usage_failover_column.go</code> trùng ID <code>000002</code> với upstream <code>v000002_sync_log_identity.go</code>.</div>`
+    }
+  }
+];
+
+// ==================== 8 Q&A ITEMS ====================
+const QA_ITEMS = [
+  {
+    num: 'Q1', badge: '<span class="badge b-indigo">Phân định vai trò</span>',
+    q: 'RAGFlow có thực sự chất lượng hơn EvidenceAtlas ở đầu ra khi tri thức chỉ là kế thừa?',
+    verdict: 'Không — về độ chuẩn xác hướng dẫn phần mềm, EvidenceAtlas luôn đứng trên; nhưng RAGFlow thắng tuyệt đối về tốc độ đại trà, đa kênh và tra cứu dữ liệu sống cá nhân.',
+    body: `
+      <p>Khi đi theo mô hình <strong>Đơn cổng (EvidenceAtlas sản xuất → RAGFlow phân phối)</strong>, RAGFlow kế thừa trọn vẹn lời văn sạch, ảnh chụp có khoanh số và đường dẫn video (đạt 80–85% chất lượng bề mặt cho số đông), trong khi EvidenceAtlas giữ lại phần kiểm chứng mã nguồn sâu &amp; bấm thao tác hộ cho gói Pro/Admin.</p>
+      <div class="tech-box tech-only"><div class="tech-box-title">Dẫn chứng</div><code>public-media-bridge.ts:313-405</code> &amp; <code>index.ts:14424</code> giữ <code>reader_markdown</code> sạch; phần AST/Two-Axis Critic/Entailment Verifier ở lại Atlas.</div>`
+  },
+  {
+    num: 'Q2', badge: '<span class="badge b-rose">Cảnh báo bẫy chi phí</span>',
+    q: 'RAGFlow có thực sự “rẻ” hơn về tiêu thụ AI Token không?',
+    verdict: 'Chỉ rẻ hơn 5–15 lần khi khóa luồng tinh gọn (Cache 0đ + 1 lượt AI). Nếu để lỏng Mode 5 (trần 500K) hoặc bật mọi công tắc phụ sẽ đắt ngang/hơn EvidenceAtlas.',
+    body: `
+      <div style="background:#fff; border:1px solid var(--border); border-radius:12px; padding:15px; margin:8px 0 12px;">
+        <div style="font-size:12.5px; font-weight:700; margin-bottom:10px; color:var(--ink);">So sánh số lượt gọi AI &amp; dải chi phí thực tế trên 1 yêu cầu</div>
+        <svg viewBox="0 0 820 226" width="100%" height="auto" role="img" aria-label="Biểu đồ chi phí AI Token">
+          <text x="8" y="24" font-size="11.5" font-weight="700" fill="#0f172a">1. RAGFlow · Trúng bộ nhớ đệm (T0)</text>
+          <rect x="255" y="10" width="8" height="18" rx="4" fill="#10b981"/>
+          <text x="272" y="24" font-size="11" font-weight="700" fill="#047857">0 lượt AI · 0đ · &lt;0.3 giây</text>
+
+          <text x="8" y="60" font-size="11.5" font-weight="700" fill="#0f172a">2. RAGFlow · Chat chuẩn tinh gọn</text>
+          <rect x="255" y="46" width="54" height="18" rx="4" fill="#0f766e"/>
+          <text x="318" y="60" font-size="11" font-weight="700" fill="#0f766e">1 lượt AI · ~$0.002–$0.005 (Tối ưu đại trà)</text>
+
+          <text x="8" y="96" font-size="11.5" font-weight="700" fill="#0f172a">3. RAGFlow · Agent + QLTN MCP (trần 64K)</text>
+          <rect x="255" y="82" width="140" height="18" rx="4" fill="#0ea5e9"/>
+          <text x="404" y="96" font-size="11" fill="#0369a1">2–6 lượt AI · Trung bình ≤ 15K token (kiểm soát tốt)</text>
+
+          <text x="8" y="132" font-size="11.5" font-weight="700" fill="#0f172a">4. RAGFlow · Chat bật hết công tắc phụ</text>
+          <rect x="255" y="118" width="180" height="18" rx="4" fill="#f59e0b"/>
+          <text x="444" y="132" font-size="11" fill="#b45309">3–6+ lượt AI (viết lại, từ khóa, KG, lọc tự động)</text>
+
+          <text x="8" y="168" font-size="11.5" font-weight="700" fill="#0f172a">5. EvidenceAtlas · AskQA kiểm chứng sâu</text>
+          <rect x="255" y="154" width="245" height="18" rx="4" fill="#6366f1"/>
+          <text x="508" y="168" font-size="11" fill="#4338ca">4–10+ lượt AI + Critic · Thực đo ~$0.033/phiên</text>
+
+          <text x="8" y="204" font-size="11.5" font-weight="700" fill="#be123c">6. Bẫy đốt tiền: Mode 5 (500K) / Operator</text>
+          <rect x="255" y="190" width="330" height="18" rx="4" fill="#e11d48"/>
+          <text x="594" y="204" font-size="11" font-weight="700" fill="#be123c">15–30+ lượt AI · Chậm &amp; tốn gấp nhiều lần</text>
+        </svg>
+      </div>
+      <p><strong>Đầu tư thông minh:</strong> Chi ~$0.69 sản xuất 1 bài hướng dẫn chuẩn trên EvidenceAtlas để dùng lại cho hàng nghìn lượt hỏi 0đ–$0.003 trên RAGFlow là bài toán kinh tế tối ưu nhất.</p>
+      <div class="tech-box tech-only"><div class="tech-box-title">Dẫn chứng</div>DB <code>docagent-postgres</code> (<code>epic-ai-cost-dashboards-and-server-pagination.md:45-50</code>): 1.162 AskQA = $38.15; 53 DocGen = $36.58. RAGFlow <code>agentic_pipeline.go:76</code> (<code>500_000</code>), <code>chat_pipeline.go:679-1150</code>.</div>`
+  },
+  {
+    num: 'Q3', badge: '<span class="badge b-amber">Giải quyết ở Vòng 0</span>',
+    q: 'RAGFlow có hỗ trợ Đa phương tiện (Video/Ảnh), Suy luận sâu & Tùy chỉnh phạm vi ngay trong phiên chat?',
+    verdict: 'Có Ảnh (mức khá), KHÔNG có Video nội tại, chưa vẽ Mermaid và Widget nổi đang khóa Suy luận sâu — sẽ nâng cấp gọn ở lớp vỏ Widget v2 (Vòng 0).',
+    body: `
+      <ul>
+        <li><strong>Ảnh &amp; Sơ đồ:</strong> Đưa phóng to ảnh + vẽ sơ đồ Mermaid + nút đính kèm ảnh lên <strong>Widget v2 (Vòng 0)</strong> ở Giai đoạn 2 mà không làm bẩn lõi RAGFlow.</li>
+        <li><strong>Video:</strong> Giữ kỷ luật không viết Video Parser vào RAGFlow; hiển thị dạng <strong>Thẻ xem trước Video</strong> mở phát trực tiếp (có kiểm soát thu hồi) từ EvidenceAtlas.</li>
+        <li><strong>Phạm vi động theo phiên:</strong> Giải quyết chuẩn bằng <strong>Customer Signed JWT</strong> + <strong>Host Page Context</strong> ở Giai đoạn 2.</li>
+      </ul>`
+  },
+  {
+    num: 'Q4', badge: '<span class="badge b-emerald">Đã chốt Đơn cổng</span>',
+    q: 'Nội dung cuộc họp từ BO-Demego đẩy sang — có cần sàng lọc sâu và đi theo hướng nào?',
+    verdict: 'Bắt buộc sàng lọc & duyệt 1 chạm, sau đó 100% đi qua Đơn cổng EvidenceAtlas (tách 2 Dự án Sản phẩm vs Nội bộ) để soi xung đột DOC↔DOC trước khi sang RAGFlow.',
+    body: `
+      <p>Do đã chốt <strong>DEC-03</strong> (Đơn cổng), toàn bộ đường đồng bộ cũ <code>BO → RAGFlow</code> sẽ ngừng dùng cho trợ lý và chuyển thành đầu vào cho EvidenceAtlas. Xem đầy đủ 4 điều kiện kỹ thuật trên Atlas và 5 lỗ hổng cần vá trên BO ở Tab <strong>“Thẩm định: Đơn cổng &amp; OAuth”</strong>.</p>`
+  },
+  {
+    num: 'Q5', badge: '<span class="badge b-indigo">Bổ trợ lẫn nhau</span>',
+    q: 'Hạn chế của RAGFlow so với EvidenceAtlas ở góc độ tư vấn & chỉ dẫn người dùng?',
+    verdict: 'RAGFlow trễ nhịp cập nhật 1 bước so với mã nguồn, thiếu kiểm chứng 2 lớp và không tự bấm thao tác được trên màn hình — bù lại bằng tốc độ, dữ liệu sống QLTN và đa kênh.',
+    body: `
+      <p>Ở mô hình Hiến pháp v2.0, hai nền tảng <strong>bù đắp hoàn hảo cho nhau</strong>: EvidenceAtlas làm tươi tri thức liên tục theo Git và cung cấp <em>Pro Co-Pilot</em> bấm hộ cho Admin; RAGFlow Widget v2 nhận ngữ cảnh trang đang mở để hướng dẫn trúng đích cho 90–95% người dùng đại trà kèm số liệu thật từ QLTN.</p>`
+  },
+  {
+    num: 'Q6', badge: '<span class="badge b-amber">Khả thi theo 3 giai đoạn</span>',
+    q: 'SAAS QLTN đa khách hàng — RAGFlow + MCP + Bearer Token còn vướng gì và đã đủ vận hành chưa?',
+    verdict: 'Chưa đủ để mở đại trà ngay hôm nay; nhưng với nhịp 2–3 tháng của Giai đoạn 1, đủ thời gian làm chuẩn OAuth JWT Phase 4 trên QLTN và vá 5 chốt chặn trên RAGFlow.',
+    body: `
+      <p>Các chốt bắt buộc hoàn tất ở Giai đoạn 1 gồm: (1) Xây nguồn phát JWT <code>aud="mcp:user"</code> + vá 6 điểm bảo mật nhánh OAuth trên <code>Headless.UserMcp</code> + cơ chế refresh ngầm trên Web QLTN; (2) Vá lỗ hổng khóa bộ lọc tài liệu, bọc dự phòng lỗi MCP, mở wildcard <code>*.qltn.vn</code> và bật Rate Limit trên RAGFlow; (3) Chỉ mở dữ liệu sống trước cho Nhân sự BQL/Tổ chức, Cư dân dùng trước kho tri thức.</p>`
+  },
+  {
+    num: 'Q7', badge: '<span class="badge b-indigo">Hiến pháp Downstream</span>',
+    q: 'Rủi ro lệch nhánh (Fork Drift): Hiện có 101 xung đột với bản gốc RAGFlow — làm sao xử lý tận gốc?',
+    verdict: 'Chấm dứt kiểu sửa chen vào lõi (76%). Thực hiện dọn nợ RFX-1 ở GĐ1 (di dời DB migration v000002, tách route/UI) và chỉ nâng cấp theo chu kỳ 2–3 tháng.',
+    body: `
+      <p>Chính lỗi trùng mã <code>v000002</code> sẽ làm ứng dụng sập ngay lúc khởi động nếu gộp bản mới mà không dọn trước. Việc giải quyết dứt điểm ở Giai đoạn 1 mở đường cho toàn bộ 2–3 năm nâng cấp êm ái về sau.</p>`
+  },
+  {
+    num: 'Q8', badge: '<span class="badge b-teal">Câu hỏi mới Vòng 2</span>',
+    q: 'Làm sao vừa phát triển thêm tính năng cá nhân hóa cho dự án vừa kế thừa chọn lọc tinh hoa từ bản gốc RAGFlow?',
+    verdict: 'Áp dụng chặt Kiến trúc 3 Vòng RFX-2: Đẩy Widget v2/Gateway ra Vòng 0 (0% xung đột), gom phần bắt buộc vào Vòng 1 (≤1–3 dòng chạm lõi), và chủ động gỡ mã riêng khi bản gốc làm tốt hơn.',
+    body: `
+      <p>Xem chi tiết sơ đồ 3 Vòng, 6 luật RFX-1 và danh sách tính năng nên gỡ bỏ để kế thừa bản gốc tại Tab riêng <strong>“Downstream RAGFlow (RFX-2)”</strong>.</p>`
+  }
+];
+
+// ==================== COUNCIL ROUND 2 ====================
+const COUNCIL = [
+  {
+    icon: '🏗️', name: 'Winston', role: 'Kiến trúc sư Hệ thống · Ký duyệt Vòng 2',
+    quote: '“Tách Widget v2 & Gateway ra Vòng 0 và áp RFX-1 ở Vòng 1 biến bài toán Downstream từ gánh nặng thành lợi thế: ta tự do xây sản phẩm mà vẫn kế thừa được lõi bản gốc mỗi quý.”',
+    detail: `
+      <h4>Chốt kiến trúc của Winston</h4>
+      <ul>
+        <li>Ủng hộ tuyệt đối mô hình <strong>Đơn cổng EvidenceAtlas</strong> và <strong>OAuth JWT Phase 4</strong> trên nhịp 2–3 tháng/giai đoạn.</li>
+        <li>Điều kiện bất biến: Tuyệt đối giữ tách 2 Dự án trong EvidenceAtlas (Sản phẩm vs Nội bộ) và không bao giờ đưa Video Parser/Browser Automation vào lõi RAGFlow.</li>
+      </ul>`
+  },
+  {
+    icon: '📊', name: 'Mary', role: 'Phân tích Nghiệp vụ · Ký duyệt Vòng 2',
+    quote: '“Đưa 100% BO-Demego qua EvidenceAtlas là quyết định rất sắc — nhưng nếu quên xây tính năng soi xung đột Tài liệu ↔ Tài liệu, ta sẽ mất đúng giá trị lớn nhất của Đơn cổng.”',
+    detail: `
+      <h4>Góc nhìn giá trị kinh doanh của Mary</h4>
+      <ul>
+        <li>Gom về 1 cổng giúp loại bỏ chi phí vận hành 2 quy trình duyệt tri thức rời rạc.</li>
+        <li>Nhấn mạnh phải ưu tiên phát triển kiểm chéo <code>DOC ↔ DOC</code> ở Giai đoạn 2 để mỗi quyết định mới từ cuộc họp tự đối chiếu với quy định cũ và đề xuất bản thay thế.</li>
+      </ul>`
+  },
+  {
+    icon: '📋', name: 'John', role: 'Quản lý Sản phẩm · Ký duyệt Vòng 2',
+    quote: '“Lộ trình 2–3 tháng mỗi giai đoạn là nhịp vàng: GĐ1 chốt an toàn cho BQL, GĐ2 bứt phá trải nghiệm Widget v2 & tri thức sạch, GĐ3 mở Mobile, Cư dân và gói Pro.”',
+    detail: `
+      <h4>Chốt sản phẩm của John</h4>
+      <ul>
+        <li>Chốt rõ kỳ vọng với khách hàng ở GĐ1–GĐ2: Cư dân có Trợ lý hỏi đáp quy định/hướng dẫn nhanh và chính xác; Nhân sự BQL có thêm tra cứu số liệu thật &amp; tạo Bản nháp an toàn.</li>
+        <li>Không ôm đồm mở cổng dữ liệu Cư dân quá sớm khi nền BQL và OAuth chưa vận hành trơn tru.</li>
+      </ul>`
+  },
+  {
+    icon: '🎨', name: 'Sally', role: 'Thiết kế Trải nghiệm · Ký duyệt Vòng 2',
+    quote: '“Tách Floating Widget v2 ra Vòng 0 là tin vui lớn nhất cho UX: ta toàn quyền thiết kế thẻ duyệt Bản nháp, phóng to ảnh, sơ đồ Mermaid và nhận ngữ cảnh trang mà không bị trói tay bởi giao diện gốc.”',
+    detail: `
+      <h4>Cam kết trải nghiệm của Sally</h4>
+      <ul>
+        <li>Khi thẻ OAuth JWT hết hạn giữa phiên chat, trang chủ QLTN tự làm mới ngầm không làm gián đoạn câu hỏi của nhân sự.</li>
+        <li>Khi QLTN tạo xong Bản nháp, Widget v2 hiện Thẻ hành động rõ ràng bấm 1 chạm nhảy thẳng sang màn hình ký duyệt — 0% ngõ cụt.</li>
+      </ul>`
+  },
+  {
+    icon: '🧪', name: 'Murat', role: 'Kiểm định & Rủi ro · Ký duyệt có điều kiện',
+    quote: '“Vòng 2 cứu ta khỏi 2 bẫy cực nguy hiểm: lỗi fail-open policy ở OAuth JWT QLTN và việc Migration 128 trên Atlas đã có chủ. Chốt cứng Exit Gate cho từng giai đoạn!”',
+    detail: `
+      <h4>Các cổng chặn đỏ của Murat</h4>
+      <ul>
+        <li><strong>GĐ1:</strong> Không bật <code>EnableOAuthJwt = true</code> trên Production cho tới khi vá xong 6 chốt bảo mật và có đủ bộ test tự động cho nhánh OAuth (hiện là 0%).</li>
+        <li><strong>GĐ2:</strong> Kiểm thử rò rỉ chéo giữa Dự án Nội bộ Thần Nông và Kho Khách hàng bắt buộc đạt 0%.</li>
+        <li><strong>Mỗi cuối giai đoạn:</strong> Kiểm chứng 0% lỗi nâng cấp DB migration khi đồng bộ Upstream.</li>
+      </ul>`
+  },
+  {
+    icon: '💻', name: 'Amelia', role: 'Kỹ sư Thực thi · Ký duyệt Vòng 2',
+    quote: '“Nhờ không vội trong 2 tuần, ta làm đúng ngay từ đầu: dọn sạch nợ v000002 & RFX-1 ở GĐ1, rồi xây Widget v2 ở Vòng 0 ở GĐ2 — đỡ mất hàng trăm giờ xử lý xung đột về sau.”',
+    detail: `
+      <h4>Kỷ luật thi công của Amelia</h4>
+      <ul>
+        <li>Ưu tiên chạy commit dọn mã thừa (gỡ phần bản gốc đã vá tốt hơn) trước mọi đợt đồng bộ Upstream.</li>
+        <li>Trong đầu GĐ1 khi đội Identity QLTN đang hoàn thiện nguồn phát OAuth JWT, dùng tạm PAT <code>umcp_*</code> để kiểm thử song song nối dây RAGFlow ↔ QLTN mà không phải chờ nhau.</li>
+      </ul>`
+  }
+];
+
+// ==================== 3-PHASE LONG-TERM ROADMAP (2-3 MONTHS EACH) ====================
+const WAVES = {
+  g1: {
+    title: 'Giai đoạn 1 (Tháng 1–3): Xây Móng Hiến pháp, Chuẩn hóa Downstream RFX-1 & Thông mạch BQL (OAuth JWT)',
+    goal: 'Thiết lập kỷ luật Downstream bền vững cho RAGFlow, hoàn thiện trọn vẹn chuẩn OAuth JWT Phase 4 trên QLTN, khóa lỗ hổng bảo mật ở BO-Demego và đưa Pilot Nhân sự BQL + Cư dân hỏi đáp tri thức vào vận hành ổn định.',
+    upstream: '<strong>Nhịp Đồng bộ Upstream cuối GĐ1:</strong> Chạy quy trình 6 pha <code>ragflow_merge_upstream</code> — gộp chọn lọc bản vá bảo mật ACL, chống sập PDF, TableChunker và dọn sạch mã custom đã bị bản gốc thay thế.',
+    gate: '<strong>Cổng Nghiệm thu (Exit Gate GĐ1):</strong> 0% trùng mã migration <code>v000xxx</code> · Tỷ lệ xâm lấn lõi RAGFlow giảm mạnh · OAuth JWT <code>aud="mcp:user"</code> chạy thật + tự làm mới mượt qua 2 chu kỳ TTL · 0% rò chéo 2 tòa nhà · Ngắt QLTN MCP không sập chat · Chi phí BQL ≤ 15K token/lượt.',
+    cols: [
+      {
+        sys: 'RAGFlow · Vòng 0 & Vòng 1 (RFX-1)', badge: 'b-indigo',
+        items: [
+          '<strong>[Vòng 1 · RFX-1]</strong> Di dời <code>v000002</code> sang <code>internal/ext/schema/ensure.go</code>; tách tuyến đường &amp; giao diện custom ra khỏi các tệp xương sống bản gốc.',
+          '<strong>[Vòng 1]</strong> Vá lỗi khóa phạm vi tài liệu phía máy chủ; bọc <strong>MCP Graceful Fallback</strong> (lỗi MCP chuyển dùng Kho tri thức); bổ sung <code>UPSERT_API</code> cho đồng bộ Atlas.',
+          '<strong>[Vòng 0 · Cổng biên]</strong> Bật Rate Limit công cộng; hỗ trợ tên miền mở rộng <code>*.qltn.vn</code> cho cả Chatbot &amp; Agentbot.',
+          '<strong>[Cấu hình chuẩn]</strong> Hạ trần Mode 5 từ 500K về 64K và đăng ký mô hình Xếp hạng lại (Rerank).'
+        ]
+      },
+      {
+        sys: 'SAAS QLTN · OAuth JWT Phase 4 (DEC-02)', badge: 'b-emerald',
+        items: [
+          'Vá trọn vẹn <strong>6 chốt bảo mật nhánh OAuth</strong> trên <code>Headless.UserMcp</code> (lỗi fail-open policy, kiểm <code>permVer</code>/đăng xuất, cưỡng chế <code>scope</code>, điền <code>sub_schema/sub_id</code>, mã lỗi <code>TOKEN_EXPIRED</code>, CORS/Proxy) + viết bộ kiểm thử tự động.',
+          'Xây luồng cấp JWT ngắn hạn (15–30p) mang đích <code>aud="mcp:user"</code> từ QLTN Identity/Core API + cơ chế tự làm mới ngầm trên Web Portal QLTN.',
+          '<em>Mẹo chạy song song:</em> Dùng tạm PAT cho QA kiểm thử nối dây trong tháng 1 trước khi bật OAuth toàn diện.'
+        ]
+      },
+      {
+        sys: 'BO-Demego · Khóa Rò Rỉ Khẩn', badge: 'b-amber',
+        items: [
+          'Chặn tuyệt đối lộ cuộc họp riêng tư với khóa hệ thống; khóa không xuất tài liệu nội bộ chưa duyệt.',
+          'Loại bỏ hoàn toàn bản ghi âm giả lập (<code>local-fallback</code>) và cuộc họp chưa hoàn tất; sửa lỗi rơi trường Quyết định &amp; Hạn chót.',
+          'Cắm biển tạm dừng mọi đường đồng bộ trực tiếp BO → RAGFlow (chờ chuyển vào Đơn cổng Atlas ở GĐ2).'
+        ]
+      },
+      {
+        sys: 'EvidenceAtlas · Vận hành Feed 1 Ổn định', badge: 'b-teal',
+        items: [
+          'Chạy ổn định luồng sản xuất &amp; kéo Feed 1 (Hướng dẫn phần mềm đã duyệt + Ảnh + Link Video + Tự gỡ bài cũ) vào Kho 1 của RAGFlow cho Pilot BQL &amp; Cư dân.'
+        ]
+      }
+    ]
+  },
+  g2: {
+    title: 'Giai đoạn 2 (Tháng 4–6): Đơn Cổng Tri Thức (BO → Atlas → RAGFlow) & Floating Widget v2 Ngoài Lõi (Vòng 0)',
+    goal: 'Hiện thực hóa hoàn chỉnh Luật Đơn Cổng có soi xung đột Tài liệu ↔ Tài liệu, đồng thời ra mắt giao diện Widget v2 chuẩn thương mại tách biệt hoàn toàn khỏi lõi RAGFlow.',
+    upstream: '<strong>Nhịp Đồng bộ Upstream cuối GĐ2:</strong> Nâng cấp lên Release Tag ổn định mới nhất của RAGFlow (mục tiêu tỷ lệ xâm lấn tệp lõi <strong>&lt; 20%</strong>, thời gian gộp &lt; 1 ngày làm việc).',
+    gate: '<strong>Cổng Nghiệm thu (Exit Gate GĐ2):</strong> 100% tri thức BO chảy qua 1 cửa Atlas, tự phát hiện mâu thuẫn giữa 2 quy định cũ–mới · 0% nội quy Thần Nông rò sang kho Khách hàng · Widget v2 chạy mượt trên 25+ tên miền &amp; điện thoại 390px · Chi phí câu hỏi FAQ giảm ≥ 40% nhờ Cache T0.',
+    cols: [
+      {
+        sys: 'EvidenceAtlas · Hoàn thiện Đơn Cổng (DEC-03)', badge: 'b-teal',
+        items: [
+          'Triển khai <strong>Migration 135_*</strong>: mở Feed 2 cho Kho tri thức ngoài, nhãn độ mật, hạn hiệu lực, che PII tự động, xóa mềm Tombstone và bộ đẩy <code>UPSERT_API</code>.',
+          'Mở chế độ dự án <strong><code>KNOWLEDGE_ONLY</code></strong> (không cần mã nguồn) và tách rõ 2 Dự án: <em>Sản phẩm/Ngành</em> vs <em>Nội bộ Thần Nông</em>.',
+          'Xây <strong>Động cơ Soi xung đột <code>DOC ↔ DOC</code></strong> (và <code>EXTERNAL_SOURCE ↔ CODE</code>) trong C3 để tự phát hiện mâu thuẫn &amp; thay thế quy định cũ.'
+        ]
+      },
+      {
+        sys: 'RAGFlow · Widget v2 Ngoài Lõi (Vòng 0)', badge: 'b-indigo',
+        items: [
+          '<strong>[Vòng 0 · 0% xung đột]</strong> Xây gói giao diện <strong>Floating Widget v2</strong> độc lập: vẽ sơ đồ <strong>Mermaid</strong>, phóng to ảnh hướng dẫn, <strong>Thẻ xem trước Video</strong>, <strong>Thẻ Xác nhận Bản nháp QLTN 1 chạm</strong>, gửi ảnh/Dừng/Làm mới, và nhận <strong>Ngữ cảnh màn hình đang mở</strong>.',
+          '<strong>[Vòng 0]</strong> Kích hoạt <strong>Customer Signed JWT</strong> để 1 Widget phục vụ hàng trăm tên miền khách hàng.',
+          '<strong>[Vòng 1]</strong> Nối bộ nhớ đệm <strong>T0 Cache (0đ)</strong> vào nhánh hỏi đáp FAQ của Agent Canvas.'
+        ]
+      },
+      {
+        sys: 'BO-Demego · Cổng Chuyển thể 1 Chạm', badge: 'b-amber',
+        items: [
+          'Thêm nút <strong>“Trích xuất &amp; Duyệt thành Thẻ Tri thức”</strong> 1 chạm sau cuộc họp (tái dùng cơ chế Văn bản chính thức / Đầu ra dự án đã duyệt).',
+          'Chính thức kết nối đầu ra duy nhất sang EvidenceAtlas và gỡ bỏ hoàn toàn đường đồng bộ cũ sang RAGFlow.'
+        ]
+      },
+      {
+        sys: 'SAAS QLTN · Báo cáo Nghiệp vụ Sâu', badge: 'b-emerald',
+        items: [
+          'Tuyển chọn và mở các API/Plugin báo cáo tổng hợp dựng sẵn (doanh thu, công nợ, tiến độ bảo trì) trên User-MCP để trợ lý trả báo cáo sâu vượt giới hạn truy vấn bảng thô.'
+        ]
+      }
+    ]
+  },
+  g3: {
+    title: 'Giai đoạn 3 (Tháng 7–9): Cầu Nối Mobile, Cổng Cư Dân, Zalo OA & Atlas Pro Co-Pilot',
+    goal: 'Hoàn thiện hệ sinh thái đa nền tảng (App Mobile, Zalo OA), mở dữ liệu sống an toàn cho Cư dân và thương mại hóa Trợ lý Bấm hộ Cao cấp cho Admin/Triển khai.',
+    upstream: '<strong>Nhịp Đồng bộ Upstream cuối GĐ3:</strong> Hoàn tất chu kỳ đồng bộ định kỳ lần 3 — bộ khung Hiến pháp vận hành tự chủ ổn định cho 2–3 năm tiếp theo.',
+    gate: '<strong>Cổng Nghiệm thu (Exit Gate GĐ3):</strong> App Mobile nhảy đúng màn hình đích từ chat · Zalo OA chạy ổn định · Cư dân chỉ thấy đúng dữ liệu căn hộ của mình (0% rò chéo) · Atlas Pro Co-Pilot khóa đúng ngân sách ngày &amp; không đè nút chat.',
+    cols: [
+      {
+        sys: 'Vòng 0 · Cầu nối Mobile & Web SDK', badge: 'b-teal',
+        items: [
+          'Đóng gói bộ thư viện nhúng gọn (TypeScript + hướng dẫn Flutter / React Native) lo sẵn bắt tay OAuth, truyền ngữ cảnh màn hình và mở màn hình gốc trong App khi người dùng bấm nút hành động.'
+        ]
+      },
+      {
+        sys: 'SAAS QLTN · Cổng Dữ liệu Riêng cho Cư dân', badge: 'b-indigo',
+        items: [
+          'Thiết kế lớp API/phạm vi an toàn độc lập dành riêng cho vai trò <strong>Cư dân</strong> (xem hóa đơn căn hộ, lịch sử thanh toán, gửi phiếu phản ánh), tách tuyệt đối khỏi cổng Nhân sự BQL.'
+        ]
+      },
+      {
+        sys: 'RAGFlow · Zalo OA & Che PII (Vòng 1)', badge: 'b-emerald',
+        items: [
+          'Phát triển kênh <strong>Zalo OA</strong> trong gói mở rộng riêng (<code>internal/ext/channels/</code>).',
+          'Bổ sung lớp tự động che thông tin cá nhân (SĐT, CCCD, số tài khoản) trước khi câu hỏi đi ra mô hình AI ngoài (<code>internal/ext/privacy/</code>).'
+        ]
+      },
+      {
+        sys: 'EvidenceAtlas · Gói Pro Co-Pilot', badge: 'b-amber',
+        items: [
+          'Thương mại hóa <strong>Operator Assistant Widget</strong> cho Đội triển khai, SuperAdmin &amp; khách hàng gói Enterprise trên Web (áp trần chi phí ngày rõ ràng, tự ẩn nút chat RAGFlow khi kích hoạt).'
+        ]
+      }
+    ]
+  }
+};
+
+// ==================== DRAWER DETAILS ====================
+const DRAWERS = {
+  'dec-01': {
+    badge: '<span class="badge b-emerald">✓ DEC-01 · ĐÃ CHỐT</span>',
+    title: 'Phạm vi QLTN: Ưu tiên BQL/Tổ chức dùng dữ liệu sống; Cư dân dùng trước Tri thức',
+    html: `
+      <h4>Vì sao quyết định này hoàn toàn chuẩn xác?</h4>
+      <p>Cổng <code>Headless.UserMcp</code> của QLTN hiện được thiết kế nghiêm ngặt chỉ dành cho nhân sự (<code>staff</code>) và khóa cứng mọi tài khoản Cư dân. Mở trước cho Nhân sự BQL giúp khai thác ngay giá trị lớn nhất mà không bị chậm tiến độ.</p>
+      <h4>2 điểm tinh tế cần đưa vào quy tắc vận hành</h4>
+      <ul>
+        <li><strong>Tài khoản SuperAdmin / Root:</strong> Cũng bị chặn trên cổng User-MCP để bảo vệ ranh giới giữa các khách hàng — đội nội bộ Demego sẽ dùng bộ công cụ riêng hoặc Atlas Pro Co-Pilot.</li>
+        <li><strong>Phiên chưa chọn dự án (chưa có mã tòa nhà):</strong> Widget tự động chạy chế độ Hỏi đáp Tri thức chung và chỉ bật công cụ dữ liệu sống khi nhân sự đã vào đúng một dự án/tổ chức cụ thể.</li>
+      </ul>
+      <div class="tech-box tech-only"><div class="tech-box-title">Dẫn chứng mã nguồn</div><code>UserSessionContext.cs:124-129</code> (<code>ApplyAiActorClamp</code> ép <code>admin→staff</code>, <code>root→none</code>), <code>UserMcpAuthMiddleware.cs:195-198</code>, <code>UserMcpExecutionPipeline.cs:150-153</code>.</div>`
+  },
+  'dec-02': {
+    badge: '<span class="badge b-emerald">✓ DEC-02 · ĐÃ CHỐT</span> <span class="badge b-amber">6 Điểm bắt buộc ở GĐ1</span>',
+    title: 'Thẩm định sâu Option (a): Bật OAuth JWT Phase 4 trên QLTN User-MCP',
+    html: `
+      <div class="callout callout-amber" style="margin-top:0;"><strong>Kết luận kiểm chứng mã nguồn:</strong> Chọn OAuth JWT Phase 4 làm chuẩn Hiến pháp là <strong>rất đúng</strong> cho lộ trình 2–3 tháng/giai đoạn — nhưng <strong>chưa thể chỉ bật cờ là chạy ngay</strong>. Cần hoàn thiện đủ 6 điểm sau ở Giai đoạn 1:</div>
+      <ol>
+        <li><strong>Xây nguồn phát JWT mang đích riêng <code>aud="mcp:user"</code>:</strong> Toàn bộ thẻ đăng nhập Web QLTN hiện tại mang đích là mã ứng dụng Web (VD <code>tenant.employee.web</code>) nên sẽ bị User-MCP từ chối 403. Phải xây luồng Token Exchange / cấp JWT chuyên biệt cho AI (tuyệt đối không hạ chuẩn audience).</li>
+        <li><strong>Vá lỗ hổng bảo mật fail-open <code>policy</code>:</strong> Khi trường vai trò bị thiếu hoặc sai định dạng, nhánh OAuth hiện tại đang tự mặc định thành quyền nhân sự (<code>staff</code>) thay vì từ chối (<code>none</code>).</li>
+        <li><strong>Khóa thu hồi phiên khi đăng xuất / đổi quyền:</strong> Nhánh OAuth chưa so phiên bản quyền (<code>permVer</code>), chưa chặn tài khoản đã bị gỡ tư cách thành viên hoặc dự án đã chấm dứt ngay tại cửa xác thực, và hàm ghi thu hồi chưa có nơi gọi.</li>
+        <li><strong>Cưỡng chế quyền hạn (<code>scope</code>):</strong> Các phạm vi <code>mcp:read</code> / <code>mcp:write_light</code> / <code>mcp:draft</code> mới được đọc vào bộ nhớ, chưa gắn kiểm tra thực sự khi chạy công cụ.</li>
+        <li><strong>Điền đủ mã định danh nhân sự (<code>sub_schema</code> / <code>sub_id</code>):</strong> Thiếu thông tin này làm các lệnh tự phục vụ nhân viên bị rỗng dữ liệu.</li>
+        <li><strong>Phân biệt lỗi hết hạn thẻ + Cơ chế làm mới ngầm + CORS:</strong> Tách rõ mã <code>TOKEN_EXPIRED</code> để trang chủ Web QLTN tự làm mới thẻ ngắn hạn (15–30p) trước khi hết hạn; cấu hình CORS hoặc Reverse Proxy cùng miền cho thao tác bấm duyệt Bản nháp trên trình duyệt, và viết bộ kiểm thử tự động cho nhánh OAuth (hiện 0%).</li>
+      </ol>
+      <div class="tech-box tech-only"><div class="tech-box-title">Dẫn chứng mã nguồn QLTN</div><code>UserMcpOptions.cs:54</code> (<code>EnableOAuthJwt=false</code>), <code>UserMcpAuthMiddleware.cs:131-254</code> (fail-open tại <code>:157-160</code>, thiếu <code>sub_schema/sub_id</code> tại <code>:219-234</code>), <code>UserMcpAmbientContext.cs:169-177</code> (0 callers), <code>UserMcpRevocationStore.cs:120</code> (0 callers), <code>AppTokenIssuer.cs:340,371</code>, <code>Headless.UserMcp.Host/Program.cs:64-210</code> (chưa có CORS &amp; <code>OnAuthenticationFailed</code>).</div>`
+  },
+  'dec-03': {
+    badge: '<span class="badge b-emerald">✓ DEC-03 · ĐÃ CHỐT</span> <span class="badge b-amber">4 Điều kiện trên Atlas</span>',
+    title: 'Thẩm định sâu: Đơn cổng Tri thức BO-Demego → EvidenceAtlas → RAGFlow',
+    html: `
+      <p>Gom 100% tri thức BO-Demego qua một cửa duy nhất là <strong>EvidenceAtlas</strong> giúp thống nhất chuẩn hóa đầu ra và trị tận gốc xung đột tri thức. Để mô hình này vận hành thực tế an toàn, cần hoàn thiện 4 hạng mục trên Atlas ở GĐ2:</p>
+      <ol>
+        <li><strong>Mở Feed 2 &amp; Dual-Sync tại Migration 135:</strong> Hiện tại <code>external_knowledge_sources</code> chưa có API xuất sang RAGFlow (slot 128 đã bị dùng bởi tính năng khác).</li>
+        <li><strong>Bổ sung Soi xung đột Tài liệu ↔ Tài liệu (<code>DOC ↔ DOC</code>):</strong> Hiện Atlas chỉ đối chiếu Tài liệu ↔ Mã nguồn và chặn so 2 tài liệu với nhau. Mở rộng này là trái tim để giải quyết mâu thuẫn giữa các quyết định họp BO.</li>
+        <li><strong>Tách 2 Dự án + Mở chế độ <code>KNOWLEDGE_ONLY</code>:</strong> Tách riêng Dự án Sản phẩm và Dự án Nội bộ Thần Nông để đảm bảo 0% rò rỉ nội quy công ty sang khách hàng, đồng thời cho phép Dự án Nội bộ chạy mượt mà không cần gắn kho mã nguồn Git.</li>
+        <li><strong>Khóa BO-Demego &amp; Thu hồi đường đẩy thẳng cũ:</strong> Vá 5 lỗ hổng rò rỉ/giả lập trên BO và chỉ cấp đầu vào sang Atlas.</li>
+      </ol>`
+  },
+  'atlas-req1': {
+    badge: '<span class="badge b-rose">EvidenceAtlas · Điều kiện 1</span>',
+    title: 'Triển khai Feed 2 &amp; Dual-Sync tại Migration 135_* (Hiện đang 0%)',
+    html: `
+      <p>Kiểm tra trực tiếp kho <code>EVIDENCE-ATLAS</code> cho thấy Phase 2 Dual-Sync mới nằm ở tài liệu bàn giao, chưa viết mã: bảng <code>external_knowledge_sources</code> mới chỉ nạp vào bộ tìm kiếm nội bộ cho AskAtlas, chưa có API công khai Feed 2, cột <code>effective_from/until</code> đang là cột chết, xóa bản ghi đang là xóa cứng (không có Tombstone), và bộ đẩy <code>publication-dispatcher</code> mới chỉ gửi JSON thô.</p>
+      <h4>Lưu ý kỹ thuật quan trọng</h4>
+      <p>Mã Migration <code>128</code> hiện đã bị chiếm bởi <code>128_test_scenario_verifications_caller_origin.sql</code> (bản mới nhất là <code>134</code>). Do đó toàn bộ mở rộng cho Đơn cổng bắt buộc đánh số từ <strong>Migration <code>135_*</code></strong>.</p>
+      <div class="tech-box tech-only"><div class="tech-box-title">Dẫn chứng mã nguồn</div><code>db/migrations/128..134</code>, <code>external-knowledge-source-service.ts:80-108, 921-951</code> (hard DELETE dòng 947), <code>document-pull-feed-service.ts:27-30</code>, <code>packages/connectors/src/publication-dispatcher.ts:134-252</code>.</div>`
+  },
+  'atlas-req2': {
+    badge: '<span class="badge b-rose">EvidenceAtlas · Điều kiện 2</span>',
+    title: 'Mở rộng Soi Xung Đột Tài liệu ↔ Tài liệu (DOC ↔ DOC) &amp; Hạn Hiệu Lực',
+    html: `
+      <p>Hiện tại, bộ tự động phát hiện xung đột của Atlas chỉ chạy trên tài liệu đi kèm mã nguồn (<code>REPO_DOC</code>), còn mọi tài liệu ngoài (<code>EXTERNAL_SOURCE</code>) đều được gán thẳng trạng thái <em>Khớp</em> mà không đối chiếu! Nghiêm trọng hơn, bộ AI thẩm định hai phía ở cổng C3 trả lỗi <strong>HTTP 400</strong> nếu so sánh hai mảnh tài liệu với nhau.</p>
+      <h4>Thiết kế nâng cấp ở Giai đoạn 2</h4>
+      <ul>
+        <li>Khi nạp Thẻ Tri thức mới từ BO-Demego, tự động tìm các mảnh tri thức cùng chủ đề/thực thể đang phục vụ để chạy kiểm tra mâu thuẫn <strong><code>DOC ↔ DOC</code></strong> (và <strong><code>DOC ↔ CODE</code></strong> nếu thuộc Dự án Sản phẩm).</li>
+        <li>Nếu phát hiện xung đột hoặc bản mới thay thế bản cũ, đưa vào hàng đợi C3 để người quản trị bấm 1 chạm giữ bản mới và thu hồi bản cũ (tự kích hoạt gỡ bên RAGFlow).</li>
+      </ul>
+      <div class="tech-box tech-only"><div class="tech-box-title">Dẫn chứng mã nguồn</div><code>knowledge-index-service.ts:4883-5065, 6944-7105, 7786</code>, <code>knowledge-conflict-ai-verifier.ts:110-126</code>, <code>unified-c3-queue-routes.ts:1235-1241</code> (HTTP 400 <code>INVALID_COMPARISON_SOURCE_KIND</code>).</div>`
+  },
+  'atlas-req3': {
+    badge: '<span class="badge b-amber">EvidenceAtlas · Điều kiện 3</span>',
+    title: 'Tách 2 Dự án &amp; Mở Chế độ Dự án Không Cần Mã Nguồn (KNOWLEDGE_ONLY)',
+    html: `
+      <h4>1. Vì sao bắt buộc tách 2 Dự án bên trong 1 cổng Atlas?</h4>
+      <p>Trong cùng một dự án Atlas, mọi mảnh tri thức ngoài đều mang phạm vi dùng chung toàn dự án và chưa có bộ lọc độ mật ở tầng truy vấn. Tách <strong>Dự án Sản phẩm/Ngành</strong> khỏi <strong>Dự án Nội bộ Thần Nông</strong> là hàng rào cứng đảm bảo 0% nội quy công ty có thể lọt ra trợ lý khách hàng — trong khi đội quản trị vẫn chỉ đăng nhập 1 nền tảng EvidenceAtlas duy nhất.</p>
+      <h4>2. Vì sao cần chế độ <code>KNOWLEDGE_ONLY</code>?</h4>
+      <p>Hiện tại một dự án không gắn kho mã nguồn Git sẽ vĩnh viễn nằm ở trạng thái <code>NOT_READY</code> và bị chặn <code>409 SOURCE_NOT_READY</code> ở các cổng sinh tài liệu/readiness. Thêm chế độ <code>KNOWLEDGE_ONLY</code> giúp dự án Nội bộ Thần Nông bỏ qua cổng kiểm kho Git mà vẫn dùng trọn vẹn quy trình duyệt, che PII, soi xung đột <code>DOC ↔ DOC</code> và đồng bộ Feed 2.</p>
+      <div class="tech-box tech-only"><div class="tech-box-title">Dẫn chứng mã nguồn</div><code>knowledge-index-service.ts:8545-8563, 11951, 20790</code> (<code>__project_global__</code>, <code>RAG_READY</code>), <code>index.ts:15892-15905, 16101-16158</code> (<code>409 SOURCE_NOT_READY</code>).</div>`
+  },
+  'atlas-req4': {
+    badge: '<span class="badge b-amber">BO-Demego · Điều kiện 4</span>',
+    title: '5 Lỗ hổng trên BO-Demego cần vá trước khi cấp vào Đơn cổng Atlas',
+    html: `
+      <ol>
+        <li><strong>Lộ cuộc họp riêng tư &amp; tài liệu nội bộ:</strong> Khóa hệ thống có kẽ hở trả về cả cuộc họp riêng tư khi bật <code>includePrivate=true</code>; đồng bộ tài liệu đẩy mặc định cả tệp <code>INTERNAL</code> (lương, hợp đồng, chi phí) không gắn cuộc họp.</li>
+        <li><strong>Nhiễm bản ghi âm / tóm tắt giả lập:</strong> Khi AI chuyển giọng nói bị lỗi, hệ thống tự ghi nội dung mẫu bịa sẵn (<code>local-fallback</code>) vào DB và đồng bộ không loại trừ.</li>
+        <li><strong>Đẩy ý kiến chưa chốt nhưng rơi Quyết định:</strong> Kéo cả cuộc họp chưa diễn ra và mục tồn đọng; lệch tên trường làm trống phần Quyết định &amp; Hạn chót.</li>
+        <li><strong>Nhân bản 2–3 lần:</strong> Cùng một cuộc họp vừa nằm ở Cuộc họp, vừa thành file phiên âm, vừa thành tài liệu chuyển đổi.</li>
+        <li><strong>Mồ côi ngữ cảnh:</strong> Thiếu nhãn phòng ban, dự án SaaS và khách hàng trong gói xuất.</li>
+      </ol>
+      <div class="tech-box tech-only"><div class="tech-box-title">Dẫn chứng mã nguồn</div><code>meetings.service.ts:4490,4601,4710-4773</code>, <code>documents.service.ts:5830-5920,6276-6292</code>, <code>ai-audio.service.ts:154-166,456-531</code>.</div>`
+  }
+};
+
+// ==================== RENDER FUNCTIONS ====================
+function renderConstitution() {
+  document.getElementById('constGrid').innerHTML = CONST_ARTICLES.map((a, idx) => `
+    <button class="click-card" onclick="openConstDrawer(${idx})">
+      <div>
+        <div class="click-card-top">
+          <span class="badge ${a.badge}">${a.code}</span>
+        </div>
+        <h3>${a.title}</h3>
+        <p>${a.short}</p>
+      </div>
+      <span class="card-cta">Xem quy tắc &amp; kiểm soát →</span>
+    </button>
+  `).join('');
+}
+
+function openConstDrawer(idx) {
+  const a = CONST_ARTICLES[idx];
+  showDrawerContent(`<span class="badge ${a.badge}">${a.code} · Hiến pháp Kiến trúc v2.0</span>`, a.title, `
+    <div class="callout callout-teal" style="margin-top:0;"><strong>Nội dung cốt lõi:</strong> ${a.short}</div>
+    <h4>Lý do điều khoản này là bất biến</h4>
+    <p>${a.why}</p>
+    <h4>Dấu hiệu vi phạm Hiến pháp (Cấm làm)</h4>
+    <div class="callout callout-rose">${a.violation}</div>
+    <h4>Cơ chế kiểm soát thực thi</h4>
+    <p>${a.control}</p>
+  `);
+}
+
+function renderArchInspector(key) {
+  const n = ARCH_NODES[key];
+  if (!n) return;
+  document.querySelectorAll('.arch-node').forEach(el => el.classList.toggle('selected', el.dataset.node === key));
+  document.getElementById('archInspector').innerHTML = `
+    <div>${n.badge}</div>
+    <h3>${n.title}</h3>
+    <p style="font-size:13.3px; color:var(--ink-soft); margin:0 0 11px;">${n.summary}</p>
+    <div style="font-size:12px; font-weight:800; color:var(--primary); text-transform:uppercase; letter-spacing:0.03em;">Nhiệm vụ cốt lõi</div>
+    <ul class="inspector-list">${n.doList.map(i => `<li>${i}</li>`).join('')}</ul>
+    <div style="font-size:12px; font-weight:800; color:var(--rose); text-transform:uppercase; letter-spacing:0.03em; margin-top:11px;">Ranh giới tuyệt đối không làm</div>
+    <ul class="inspector-list">${n.dontList.map(i => `<li>${i}</li>`).join('')}</ul>
+    <div class="tech-box tech-only"><div class="tech-box-title">Dẫn chứng kỹ thuật</div>${n.tech}</div>
+  `;
+}
+function selectArchNode(key) { renderArchInspector(key); }
+
+function renderRingInspector(key) {
+  const r = RINGS[key];
+  if (!r) return;
+  document.querySelectorAll('.ring-node').forEach(el => el.classList.toggle('selected', el.dataset.ring === key));
+  document.getElementById('ringInspector').innerHTML = `
+    <div>${r.badge}</div>
+    <h3>${r.title}</h3>
+    <p style="font-size:13.3px; color:var(--ink-soft); margin:0 0 11px;">${r.summary}</p>
+    <div style="font-size:12px; font-weight:800; color:var(--primary); text-transform:uppercase; letter-spacing:0.03em;">Các hạng mục đặt ở vòng này</div>
+    <ul class="inspector-list">${r.doList.map(i => `<li>${i}</li>`).join('')}</ul>
+    <div style="font-size:12px; font-weight:800; color:var(--rose); text-transform:uppercase; letter-spacing:0.03em; margin-top:11px;">Điều cấm tại vòng này</div>
+    <ul class="inspector-list">${r.dontList.map(i => `<li>${i}</li>`).join('')}</ul>
+    <div class="tech-box tech-only"><div class="tech-box-title">Chi tiết cấu trúc mã nguồn</div>${r.tech}</div>
+  `;
+}
+function selectRing(key) { renderRingInspector(key); }
+
+function renderPillars(filter = 'all') {
+  document.getElementById('readinessBars').innerHTML = PILLARS.map(p => {
+    const color = p.score >= 75 ? '#059669' : p.score >= 60 ? '#d97706' : '#e11d48';
+    return `
+      <div style="cursor:pointer;" onclick="openPillarDrawer('${p.id}')">
+        <div style="display:flex; justify-content:space-between; font-size:12.4px; font-weight:700; margin-bottom:5px;">
+          <span>${p.name}</span><span style="color:${color};">${p.score}%</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:${p.score}%; background:${color};"></div></div>
+      </div>`;
+  }).join('');
+
+  const filtered = filter === 'all' ? PILLARS : PILLARS.filter(p => p.tag === filter);
+  document.getElementById('pillarGrid').innerHTML = filtered.map(p => {
+    const color = p.score >= 75 ? '#059669' : p.score >= 60 ? '#d97706' : '#e11d48';
+    return `
+      <button class="click-card" onclick="openPillarDrawer('${p.id}')">
+        <div>
+          <div class="click-card-top">
+            <span class="badge ${p.statusCls}">${p.status}</span>
+            <strong style="font-size:16px; color:${color};">${p.score}%</strong>
+          </div>
+          <h3>${p.name}</h3>
+          <p>${p.summary}</p>
+        </div>
+        <span class="card-cta">Mở phân tích &amp; giải pháp →</span>
+      </button>`;
+  }).join('');
+}
+function filterPillars(tag, btn) {
+  document.querySelectorAll('#pillarFilter .sub-pill').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderPillars(tag);
+}
+function openPillarDrawer(id) {
+  const p = PILLARS.find(x => x.id === id);
+  if (p) showDrawerContent(p.drawer.badge, p.drawer.title, p.drawer.html);
+}
+
+function renderQA() {
+  document.getElementById('qaAccordion').innerHTML = QA_ITEMS.map((item, idx) => `
+    <div class="acc-item ${idx === 1 ? 'open' : ''}">
+      <button class="acc-trigger" type="button" onclick="this.parentElement.classList.toggle('open')">
+        <span class="acc-q-num">${item.num}</span>
+        <div class="acc-q-main">
+          <div style="margin-bottom:4px;">${item.badge}</div>
+          <p class="acc-q-title">${item.q}</p>
+          <p class="acc-q-verdict"><strong>Kết luận:</strong> ${item.verdict}</p>
+        </div>
+        <span class="acc-chevron">▾</span>
+      </button>
+      <div class="acc-body"><div class="acc-content">${item.body}</div></div>
+    </div>
+  `).join('');
+}
+function setAllAccordions(open) {
+  document.querySelectorAll('#qaAccordion .acc-item').forEach(el => el.classList.toggle('open', open));
+}
+
+function renderCouncil() {
+  document.getElementById('councilGrid').innerHTML = COUNCIL.map((c, idx) => `
+    <div class="persona-card" onclick="openCouncilDrawer(${idx})">
+      <div class="persona-head">
+        <div class="persona-avatar">${c.icon}</div>
+        <div>
+          <p class="persona-name">${c.name}</p>
+          <p class="persona-role">${c.role}</p>
+        </div>
+      </div>
+      <p class="persona-quote">${c.quote}</p>
+      <span class="card-cta">Đọc điều kiện ký duyệt →</span>
+    </div>
+  `).join('');
+}
+function openCouncilDrawer(idx) {
+  const c = COUNCIL[idx];
+  showDrawerContent(`<span class="badge b-teal">${c.icon} Hội đồng BMad · Vòng 2</span>`, `${c.name} — ${c.role}`, `
+    <div class="callout callout-teal" style="margin-top:0;"><em>${c.quote}</em></div>
+    ${c.detail}
+  `);
+}
+
+function selectWave(key, btn) {
+  if (btn) {
+    document.querySelectorAll('#waveSelector .sub-pill').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+  const w = WAVES[key];
+  document.getElementById('waveContainer').innerHTML = `
+    <div class="card" style="margin-bottom:14px;">
+      <h3 style="margin:0 0 6px; font-size:16px;">${w.title}</h3>
+      <p style="margin:0 0 10px; font-size:13.5px; color:var(--ink-soft);">${w.goal}</p>
+      <div class="callout callout-indigo" style="margin:8px 0;">${w.upstream}</div>
+      <div class="callout callout-teal" style="margin:8px 0 0;">${w.gate}</div>
+    </div>
+    <div class="wave-grid">
+      ${w.cols.map(col => `
+        <div class="wave-col">
+          <h4><span>${col.sys}</span><span class="badge ${col.badge}">${col.items.length} đầu việc</span></h4>
+          <ul>${col.items.map(it => `<li>${it}</li>`).join('')}</ul>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+// ==================== UI CONTROLLERS ====================
+function switchTab(tabId) {
+  document.querySelectorAll('.nav-tab').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabId));
+  document.querySelectorAll('.tab-panel').forEach(panel => panel.classList.toggle('active', panel.id === 'tab-' + tabId));
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+document.querySelectorAll('.nav-tab').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+
+function switchDeepPane(pane, btn) {
+  btn.parentElement.querySelectorAll('.sub-pill').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('deep-funnel').style.display = pane === 'funnel' ? 'block' : 'none';
+  document.getElementById('deep-oauth').style.display = pane === 'oauth' ? 'block' : 'none';
+}
+
+function toggleElement(id, btn, showLabel, hideLabel) {
+  const el = document.getElementById(id);
+  const willShow = el.style.display === 'none';
+  el.style.display = willShow ? 'block' : 'none';
+  btn.textContent = willShow ? hideLabel : showLabel;
+}
+
+function openDrawer(key) {
+  const d = DRAWERS[key];
+  if (d) showDrawerContent(d.badge, d.title, d.html);
+}
+function showDrawerContent(badgeHtml, title, bodyHtml) {
+  document.getElementById('drawerBadge').innerHTML = badgeHtml;
+  document.getElementById('drawerTitle').innerHTML = title;
+  document.getElementById('drawerBody').innerHTML = bodyHtml;
+  document.getElementById('drawerBackdrop').classList.add('open');
+  const dr = document.getElementById('detailDrawer');
+  dr.classList.add('open');
+  dr.setAttribute('aria-hidden', 'false');
+}
+function closeDrawer() {
+  document.getElementById('drawerBackdrop').classList.remove('open');
+  const dr = document.getElementById('detailDrawer');
+  dr.classList.remove('open');
+  dr.setAttribute('aria-hidden', 'true');
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+
+document.getElementById('techToggleBtn').addEventListener('click', function() {
+  const active = document.body.classList.toggle('show-tech');
+  this.classList.toggle('active', active);
+  document.getElementById('techToggleLabel').textContent = active
+    ? 'Đang hiện + Dẫn chứng kỹ thuật'
+    : 'Chế độ Dễ đọc (Ít kỹ thuật)';
+});
+
+// Mount
+renderConstitution();
+renderArchInspector('atlas');
+renderRingInspector('r0');
+renderPillars('all');
+renderQA();
+renderCouncil();
+selectWave('g1');
+</script>
+</body>
+</html>

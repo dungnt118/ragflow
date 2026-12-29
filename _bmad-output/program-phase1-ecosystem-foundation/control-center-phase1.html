@@ -1,0 +1,1866 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Trung Tâm Điều Phối GĐ1 — Hệ Sinh Thái Agent Widget (4 Dự Án · PA 2 LOCKED)</title>
+<style>
+  :root {
+    --bg: #f5f7fb;
+    --surface: #ffffff;
+    --surface-alt: #f8fafc;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e1;
+    --ink: #0f172a;
+    --ink-2: #334155;
+    --muted: #64748b;
+    --primary: #1d4ed8;
+    --primary-soft: #eff6ff;
+    --primary-border: #bfdbfe;
+    --emerald: #059669;
+    --emerald-soft: #ecfdf5;
+    --emerald-border: #a7f3d0;
+    --amber: #b45309;
+    --amber-soft: #fffbeb;
+    --amber-border: #fde68a;
+    --rose: #be123c;
+    --rose-soft: #fff1f2;
+    --rose-border: #fecdd3;
+    --violet: #6d28d9;
+    --violet-soft: #f5f3ff;
+    --violet-border: #ddd6fe;
+    --slate-soft: #f1f5f9;
+    --code-bg: #0f172a;
+    --code-ink: #e2e8f0;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.07);
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  /* Sticky Top Shell */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+  }
+  .topbar-inner {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 14px 20px 0 20px;
+  }
+  .brand-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 12px;
+  }
+  .brand-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand-logo {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #1e3a8a, #2563eb);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 16px;
+    letter-spacing: -0.5px;
+    flex-shrink: 0;
+  }
+  .brand-title h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 750;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .brand-sub {
+    margin: 2px 0 0 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .header-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .pill-primary { background: var(--primary-soft); color: var(--primary); border-color: var(--primary-border); }
+  .pill-emerald { background: var(--emerald-soft); color: var(--emerald); border-color: var(--emerald-border); }
+  .pill-amber { background: var(--amber-soft); color: var(--amber); border-color: var(--amber-border); }
+  .pill-rose { background: var(--rose-soft); color: var(--rose); border-color: var(--rose-border); }
+  .pill-violet { background: var(--violet-soft); color: var(--violet); border-color: var(--violet-border); }
+  .pill-slate { background: var(--slate-soft); color: var(--ink-2); border-color: var(--border); }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    padding-bottom: 0;
+    scrollbar-width: thin;
+  }
+  .tab-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 13.5px;
+    padding: 10px 16px;
+    border-bottom: 2.5px solid transparent;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .tab-btn:hover { color: var(--ink); background: var(--surface-alt); border-radius: 8px 8px 0 0; }
+  .tab-btn.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+    background: var(--primary-soft);
+    border-radius: 8px 8px 0 0;
+  }
+
+  /* Main container */
+  .container {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 20px;
+  }
+
+  /* KPI Strip */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  @media (max-width: 1080px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 680px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .kpi-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    box-shadow: var(--shadow-sm);
+  }
+  .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
+  .kpi-value { font-size: 24px; font-weight: 800; color: var(--ink); margin-top: 4px; line-height: 1.2; }
+  .kpi-note { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .progress-bar {
+    height: 7px;
+    background: var(--slate-soft);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 8px;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #1d4ed8, #059669);
+    border-radius: 999px;
+    transition: width 0.3s ease;
+  }
+
+  /* Tab panels */
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; animation: fadeIn 0.18s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Cards & Sections */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    box-shadow: var(--shadow-sm);
+    margin-bottom: 16px;
+  }
+  .card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .card-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 750;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-desc {
+    margin: 0 0 12px 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+  }
+
+  /* Banner callout */
+  .callout {
+    border-radius: var(--radius-sm);
+    padding: 12px 15px;
+    border: 1px solid var(--primary-border);
+    background: var(--primary-soft);
+    color: #1e3a8a;
+    font-size: 13.5px;
+    margin-bottom: 16px;
+  }
+  .callout-amber {
+    border-color: var(--amber-border);
+    background: var(--amber-soft);
+    color: #78350f;
+  }
+  .callout-emerald {
+    border-color: var(--emerald-border);
+    background: var(--emerald-soft);
+    color: #065f46;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink);
+    transition: all 0.15s ease;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--slate-soft); }
+  .btn-primary {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+  .btn-primary:hover { background: #1e40af; }
+  .btn-emerald {
+    background: var(--emerald);
+    border-color: var(--emerald);
+    color: #fff;
+  }
+  .btn-emerald:hover { background: #047857; }
+  .btn-sm { padding: 5px 10px; font-size: 12.5px; }
+
+  /* Filter Toolbar */
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+  }
+  .filter-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .chip {
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink-2);
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .chip:hover { background: var(--slate-soft); }
+  .chip.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+
+  /* Wave Blocks */
+  .wave-section { margin-bottom: 24px; }
+  .wave-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 16px;
+    border-radius: 10px;
+    margin-bottom: 12px;
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .wave-1 { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
+  .wave-2 { background: #f5f3ff; border: 1px solid #ddd6fe; color: #4c1d95; }
+  .wave-3 { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+
+  /* Prompt Cards */
+  .prompt-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 14px;
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+    transition: border-color 0.15s ease;
+  }
+  .prompt-card:hover { border-color: #94a3b8; }
+  .prompt-top {
+    padding: 16px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-alt);
+  }
+  .prompt-left { flex: 1; min-width: 280px; }
+  .seq-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .seq-num {
+    display: inline-grid;
+    place-items: center;
+    min-width: 30px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 7px;
+    background: var(--ink);
+    color: #fff;
+    font-weight: 800;
+    font-size: 13px;
+  }
+  .prompt-title {
+    margin: 0 0 6px 0;
+    font-size: 15.5px;
+    font-weight: 750;
+    color: var(--ink);
+  }
+  .meta-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .meta-line code {
+    background: #e2e8f0;
+    color: #0f172a;
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+  }
+  .prompt-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .prompt-body { padding: 14px 18px 18px 18px; }
+
+  /* Two-column mini details inside card */
+  .mini-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 820px) { .mini-grid { grid-template-columns: 1fr; } }
+  .mini-box {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 13px;
+    font-size: 12.8px;
+  }
+  .mini-box h4 {
+    margin: 0 0 6px 0;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  .mini-box ul { margin: 0; padding-left: 18px; }
+  .mini-box li { margin-bottom: 3px; color: var(--ink-2); }
+
+  /* Collapsible Prompt Viewer */
+  .prompt-drawer {
+    border: 1px solid #334155;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--code-bg);
+  }
+  .prompt-drawer-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #1e293b;
+    color: #cbd5e1;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .prompt-pre {
+    margin: 0;
+    padding: 14px 16px;
+    color: var(--code-ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 420px;
+    overflow-y: auto;
+  }
+  .prompt-pre.collapsed {
+    max-height: 128px;
+    position: relative;
+  }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    background: var(--surface-alt);
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  tr:hover td { background: #fafcff; }
+  code.inline {
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: #0f172a;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+  }
+
+  /* Status badges */
+  .st {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .st-READY { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+  .st-QUEUED { background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe; }
+  .st-IN_PROGRESS { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+  .st-WAITING_AUDIT { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
+  .st-DONE { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+  .st-BLOCKED { background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; }
+  .st-PENDING { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+
+  /* Interactive local status selector */
+  .status-select {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  /* SVG Box */
+  .svg-box {
+    width: 100%;
+    overflow-x: auto;
+    background: #fcfdff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+  }
+  .svg-box svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+
+  /* Audit log */
+  .timeline { border-left: 2px solid var(--primary-border); margin-left: 8px; padding-left: 16px; }
+  .tl-item { position: relative; margin-bottom: 14px; }
+  .tl-item::before {
+    content: "";
+    position: absolute;
+    left: -22px;
+    top: 5px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--primary);
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 2px var(--primary-border);
+  }
+  .tl-time { font-size: 11.5px; font-weight: 700; color: var(--primary); }
+  .tl-text { font-size: 13px; color: var(--ink-2); margin-top: 2px; }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 90;
+    background: #0f172a;
+    color: #fff;
+    padding: 11px 16px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.25);
+    opacity: 0;
+    transform: translateY(12px);
+    pointer-events: none;
+    transition: all 0.2s ease;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  /* Checklist rows */
+  .chk-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 5px 0;
+    font-size: 12.8px;
+    color: var(--ink-2);
+  }
+  .chk-row input { margin-top: 3px; cursor: pointer; }
+  .chk-row.checked span { text-decoration: line-through; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand-row">
+      <div class="brand-title">
+        <div class="brand-logo">CB</div>
+        <div>
+          <h1>Trung Tâm Điều Phối Giai Đoạn 1 — Hệ Sinh Thái Agent Widget</h1>
+          <p class="brand-sub">Control Brain: <code class="inline">RagFlowMaster</code> · 4 Dự án (RAGFlow · SAAS QLTN · DemegoBO · EvidenceAtlas) · BO Control Tower: <code class="inline">AI-105..AI-111</code></p>
+        </div>
+      </div>
+      <div class="header-badges">
+        <span class="pill pill-emerald" id="badge-decision">PA 2 LOCKED · OAuth 2.1 RFC 8693/8707</span>
+        <span class="pill pill-primary">CONTRACT-01 v1.1.0</span>
+        <span class="pill pill-slate" id="badge-updated">Cập nhật: 29/12/2026</span>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="tab-sequence">🚀 Lộ Trình &amp; Trình Tự Chạy</button>
+      <button class="tab-btn" data-tab="tab-prompts">📋 Studio Prompt Theo Dự Án (7 Gói)</button>
+      <button class="tab-btn" data-tab="tab-progress">📊 Theo Dõi Tiến Độ &amp; Kiểm Toán</button>
+      <button class="tab-btn" data-tab="tab-contracts">📜 3 Hợp Đồng &amp; Bản Đồ Cổng Local</button>
+      <button class="tab-btn" data-tab="tab-protocol">🔁 Báo Cáo Về Đầu Não</button>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+  <!-- KPI Strip -->
+  <section class="kpi-grid" id="kpi-strip"></section>
+
+  <!-- TAB 1: SEQUENCE & DAG -->
+  <section class="tab-panel active" id="tab-sequence">
+    <div class="callout callout-emerald">
+      <strong>Quyết định kiến trúc đã khóa (D12 · PA 2):</strong> Chốt chuẩn dài hạn <strong>OAuth 2.1 Token Exchange (RFC 8693 + RFC 8707 + MCP Spec)</strong> với <strong>1 nguồn phát token duy nhất (CoreAPI IdP)</strong> kế thừa <strong>ADR 07 (<code class="inline">AiDelegationTokenService</code>)</strong> — chỉ sửa 3 điểm nhỏ trong <code class="inline">Headless.Application</code> (<strong>0 dòng sửa <code class="inline">appsettings*.json</code> CoreAPI</strong>), <strong>CHỈ triển khai <code class="inline">FRONTEND/cms</code></strong> (không đụng <code class="inline">FRONTEND/admin</code>), và đồng bộ đủ 100% lớp kiểm tra sống ngang hàng PAT trong <code class="inline">Headless.UserMcp*</code> (0 dòng sửa CoreAPI theo <code class="inline">INV-UMCP-01</code>).
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Sơ Đồ Trình Tự 3 Sóng &amp; Luồng Phụ Thuộc Liên Kho (DAG)</h2>
+        <button class="btn btn-primary btn-sm" onclick="switchTab('tab-prompts')">Mở Studio Prompt Copy Nhanh →</button>
+      </div>
+      <p class="card-desc">Bốn phiên ở <strong>Sóng 1</strong> chạy <strong>song song ngay lập tức</strong> mà không xung đột file (kể cả <code class="inline">PACK-2A</code> và <code class="inline">PACK-2B-1</code> cùng nằm trên repo <code class="inline">BACKEND</code> nhưng cô lập 2 thư mục tách biệt hoàn toàn: <code class="inline">Headless.UserMcp*</code> vs <code class="inline">Headless.Application</code>).</p>
+      <div class="svg-box">
+        <svg viewBox="0 0 1160 410" width="1160" height="410" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+            </marker>
+            <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+            </marker>
+          </defs>
+
+          <!-- Column Backgrounds -->
+          <rect x="12" y="12" width="330" height="386" rx="12" fill="#eff6ff" stroke="#bfdbfe"/>
+          <text x="28" y="38" font-size="13" font-weight="800" fill="#1e3a8a">SÓNG 1 — CHẠY SONG SONG NGAY (Tuần 1–4)</text>
+
+          <rect x="368" y="12" width="360" height="386" rx="12" fill="#f5f3ff" stroke="#ddd6fe"/>
+          <text x="384" y="38" font-size="13" font-weight="800" fill="#4c1d95">SÓNG 2 — NỐI TIẾP MỞ KHÓA (Tuần 2–6)</text>
+
+          <rect x="754" y="12" width="394" height="386" rx="12" fill="#ecfdf5" stroke="#a7f3d0"/>
+          <text x="770" y="38" font-size="13" font-weight="800" fill="#065f46">SÓNG 3 — CỔNG M3 &amp; M4 (Đầu Não · Tuần 7–12)</text>
+
+          <!-- Wave 1 Cards -->
+          <g>
+            <rect x="28" y="56" width="298" height="70" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+            <text x="42" y="77" font-size="12.5" font-weight="800" fill="#1d4ed8">#1 · PACK-1A (RagFlowMaster · AI-105)</text>
+            <text x="42" y="96" font-size="11.5" fill="#334155">Dọn móng RFX-1, di dời v000002, seam ext</text>
+            <text x="42" y="113" font-size="11" fill="#64748b">Cổng M1 · Khóa trước khi viết tính năng mới</text>
+          </g>
+
+          <g>
+            <rect x="28" y="140" width="298" height="70" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+            <text x="42" y="161" font-size="12.5" font-weight="800" fill="#1d4ed8">#2 · PACK-3 (DemegoBO · AI-106)</text>
+            <text x="42" y="180" font-size="11.5" fill="#334155">Vá 5 lỗ hổng ragflow-sync &amp; dừng sync thẳng</text>
+            <text x="42" y="197" font-size="11" fill="#64748b">Cổng M1 · Docker :3050/:3051 · CONTRACT-03</text>
+          </g>
+
+          <g>
+            <rect x="28" y="224" width="298" height="70" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+            <text x="42" y="245" font-size="12.5" font-weight="800" fill="#1d4ed8">#3 · PACK-2A (QLTN UserMcp · AI-108)</text>
+            <text x="42" y="264" font-size="11.5" fill="#334155">7 chốt OAuth JWT PA 2 + Parity 100% PAT</text>
+            <text x="42" y="281" font-size="11" fill="#64748b">0 dòng CoreAPI (INV-UMCP-01) · :5050 ↔ :4004</text>
+          </g>
+
+          <g>
+            <rect x="28" y="308" width="298" height="74" rx="9" fill="#ffffff" stroke="#2563eb" stroke-width="1.5"/>
+            <text x="42" y="329" font-size="12.5" font-weight="800" fill="#1d4ed8">#4 · PACK-2B-1 (CoreAPI IdP · AI-109a)</text>
+            <text x="42" y="348" font-size="11.5" fill="#334155">3 điểm ADR 07: exchange-mcp-token + chặn aud</text>
+            <text x="42" y="365" font-size="11" fill="#64748b">0 dòng UserMcp* · 0 appsettings · ~1–2 ngày</text>
+          </g>
+
+          <!-- Wave 2 Cards -->
+          <g>
+            <rect x="386" y="64" width="324" height="84" rx="9" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+            <text x="400" y="86" font-size="12.5" font-weight="800" fill="#6d28d9">#5 · PACK-1B (RagFlowMaster · AI-107)</text>
+            <text x="400" y="105" font-size="11.5" fill="#334155">Scope lock, MCP Fallback, UPSERT_API, 429,</text>
+            <text x="400" y="121" font-size="11.5" fill="#334155">Wildcard *.qltn.vn, Mode 5 64K, AI-Hub :18000</text>
+            <text x="400" y="138" font-size="11" fill="#64748b">Mở khóa ngay sau #1 PACK-1A · :3060</text>
+          </g>
+
+          <g>
+            <rect x="386" y="176" width="324" height="84" rx="9" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+            <text x="400" y="198" font-size="12.5" font-weight="800" fill="#6d28d9">#6 · PACK-2B-2 (FRONTEND/cms · AI-109b)</text>
+            <text x="400" y="217" font-size="11.5" fill="#334155">CHỈ FRONTEND/cms (bỏ admin): Lazy exchange,</text>
+            <text x="400" y="233" font-size="11.5" fill="#334155">postMessage, refresh ngầm, Human draft confirm</text>
+            <text x="400" y="250" font-size="11" fill="#64748b">Mở khóa ngay sau #4 PACK-2B-1 · CONTRACT-01</text>
+          </g>
+
+          <g>
+            <rect x="386" y="288" width="324" height="84" rx="9" fill="#ffffff" stroke="#6d28d9" stroke-width="1.5"/>
+            <text x="400" y="310" font-size="12.5" font-weight="800" fill="#6d28d9">#7 · PACK-4 (EVIDENCE-ATLAS · AI-110)</text>
+            <text x="400" y="329" font-size="11.5" fill="#334155">Kiểm định Feed 1, Media Bridge, Tombstones,</text>
+            <text x="400" y="345" font-size="11.5" fill="#334155">RAGFLOW_FEEDBACK &amp; Tiền thiết kế Migration 135</text>
+            <text x="400" y="362" font-size="11" fill="#64748b">Docker :3071 · Có thể chạy song song từ Sóng 1</text>
+          </g>
+
+          <!-- Wave 3 Cards -->
+          <g>
+            <rect x="772" y="70" width="358" height="128" rx="10" fill="#ffffff" stroke="#059669" stroke-width="1.8"/>
+            <text x="788" y="95" font-size="13" font-weight="800" fill="#047857">CỔNG M3 — 4-STACK MESH &amp; PILOT BQL</text>
+            <text x="788" y="116" font-size="11.8" fill="#334155">• Đầu Não kiểm toán độc lập 7 Return Evidence</text>
+            <text x="788" y="134" font-size="11.8" fill="#334155">• Ghép thật :3071 → :3060 ↔ :4004/:5050 (tắt PAT)</text>
+            <text x="788" y="152" font-size="11.8" fill="#334155">• Chạy đủ 6 kịch bản liên kho X-E2E-01..06</text>
+            <text x="788" y="170" font-size="11.8" fill="#334155">• Pilot 1–2 BQL thật (Avg ≤ 15K tok, ≥ 85%)</text>
+            <text x="788" y="188" font-size="11" font-weight="700" fill="#059669">BO Task: AI-111 (Phần 1 · Tuần 7–9)</text>
+          </g>
+
+          <g>
+            <rect x="772" y="232" width="358" height="136" rx="10" fill="#ffffff" stroke="#059669" stroke-width="1.8"/>
+            <text x="788" y="257" font-size="13" font-weight="800" fill="#047857">CỔNG M4 — UPSTREAM 6 PHA &amp; RELEASE TRAIN</text>
+            <text x="788" y="278" font-size="11.8" fill="#334155">• Chạy ragflow_merge_upstream 6 pha (gỡ trùng)</text>
+            <text x="788" y="296" font-size="11.8" fill="#334155">• Xác nhận GATE-01..09 + X-E2E 0 hồi quy</text>
+            <text x="788" y="314" font-size="11.8" fill="#334155">• Release Train 1 chiều bắt buộc:</text>
+            <text x="788" y="332" font-size="11.5" font-weight="700" fill="#0f172a">  (1) DemegoBO → (2) QLTN → (3) Atlas → (4) RAGFlow</text>
+            <text x="788" y="352" font-size="11" font-weight="700" fill="#059669">BO Task: AI-111 (Phần 2 · Tuần 10–12 · Đóng GĐ1)</text>
+          </g>
+
+          <!-- Dependency Arrows -->
+          <path d="M 326 91 L 384 91" stroke="#2563eb" stroke-width="2" fill="none" marker-end="url(#arrow-blue)"/>
+          <path d="M 326 345 C 358 345, 354 218, 384 218" stroke="#2563eb" stroke-width="2" fill="none" marker-end="url(#arrow-blue)"/>
+          <path d="M 326 259 C 350 259, 348 232, 384 232" stroke="#64748b" stroke-width="1.5" stroke-dasharray="4 3" fill="none" marker-end="url(#arrow)"/>
+
+          <path d="M 710 106 L 770 118" stroke="#64748b" stroke-width="1.8" fill="none" marker-end="url(#arrow)"/>
+          <path d="M 710 218 L 770 138" stroke="#64748b" stroke-width="1.8" fill="none" marker-end="url(#arrow)"/>
+          <path d="M 710 330 L 770 158" stroke="#64748b" stroke-width="1.8" fill="none" marker-end="url(#arrow)"/>
+          <path d="M 326 175 C 365 175, 730 162, 770 148" stroke="#64748b" stroke-width="1.4" stroke-dasharray="4 3" fill="none" marker-end="url(#arrow)"/>
+
+          <path d="M 951 198 L 951 230" stroke="#059669" stroke-width="2.2" fill="none" marker-end="url(#arrow)"/>
+        </svg>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Lịch Mở Phiên AI-Agent Theo Thứ Tự Khuyến Nghị</h2>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Thứ tự</th>
+              <th>Sóng</th>
+              <th>Gói / BO Task</th>
+              <th>Thư mục mở phiên AI-Agent</th>
+              <th>Phụ thuộc trước</th>
+              <th>Trạng thái</th>
+              <th>Thao tác nhanh</th>
+            </tr>
+          </thead>
+          <tbody id="seq-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: PROMPT STUDIO -->
+  <section class="tab-panel" id="tab-prompts">
+    <div class="toolbar">
+      <div class="filter-group" id="wave-filters">
+        <span style="font-size:12.5px;font-weight:700;color:var(--muted);margin-right:4px;">Lọc theo Sóng:</span>
+        <button class="chip active" data-wave="ALL">Tất cả (8)</button>
+        <button class="chip" data-wave="1">Sóng 1 — Chạy ngay (4)</button>
+        <button class="chip" data-wave="2">Sóng 2 — Nối tiếp (3)</button>
+        <button class="chip" data-wave="3">Sóng 3 — Gate M3–M4 (1)</button>
+      </div>
+      <div class="filter-group">
+        <button class="btn btn-sm" onclick="toggleAllPrompts(false)">Mở rộng tất cả Prompt</button>
+        <button class="btn btn-sm" onclick="toggleAllPrompts(true)">Thu gọn tất cả Prompt</button>
+      </div>
+    </div>
+    <div id="prompt-list"></div>
+  </section>
+
+  <!-- TAB 3: PROGRESS TRACKER -->
+  <section class="tab-panel" id="tab-progress">
+    <div class="callout">
+      <strong>Cơ chế theo dõi tiến độ 2 lớp:</strong>
+      (1) <strong>Trạng thái chính thức</strong> nằm trong khối <code class="inline">CONTROL_STATE</code> của file này và được <strong>Phiên Đầu Não (Control Brain)</strong> cập nhật đồng bộ với BO-Demego mỗi khi anh dán Return Evidence hoặc yêu cầu báo cáo tiến độ.
+      (2) Anh có thể đánh dấu thử trạng thái/checklist tạm ngay trên trình duyệt rồi bấm <strong>"📋 Copy Snapshot Tiến Độ"</strong> gửi lại Phiên Đầu Não để ghi nhận chính thức.
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">1. Tiến Độ 8 Gói Công Việc &amp; Liên Kết BO-Demego</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="copyProgressSnapshot()">📋 Copy Snapshot Tiến Độ Gửi Đầu Não</button>
+          <button class="btn btn-sm" onclick="resetLocalOverrides()">↺ Khôi phục theo Đầu Não</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Gói</th>
+              <th>BO Task</th>
+              <th>Cổng</th>
+              <th>Tiến độ</th>
+              <th>Trạng thái (Cập nhật nhanh)</th>
+              <th>Ghi chú kiểm toán Đầu Não</th>
+            </tr>
+          </thead>
+          <tbody id="progress-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="mini-grid">
+      <div class="card" style="margin-bottom:0;">
+        <div class="card-header"><h2 class="card-title">2. Bốn Cổng Kiểm Soát Cứng (M1 → M4)</h2></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Cổng</th><th>Điều kiện PASS</th><th>Trạng thái</th></tr></thead>
+            <tbody id="gates-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:0;">
+        <div class="card-header"><h2 class="card-title">3. Sáu Kịch Bản Liên Kho (X-E2E-01..06)</h2></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Mã</th><th>Kịch bản</th><th>Trạng thái</th></tr></thead>
+            <tbody id="xe2e-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <div class="card-header"><h2 class="card-title">4. Nhật Ký Điều Phối &amp; Kiểm Toán Đầu Não (Control Brain Audit Log)</h2></div>
+      <div class="timeline" id="audit-log"></div>
+    </div>
+  </section>
+
+  <!-- TAB 4: CONTRACTS & LOCAL PORTS -->
+  <section class="tab-panel" id="tab-contracts">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Ma Trận Đồng Bộ Cổng &amp; Biến Môi Trường Local (Chống Trỏ Nhầm Sandbox)</h2>
+        <span class="pill pill-amber">BẮT BUỘC KIỂM TRA KHI TEST LOCAL</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Hệ thống</th>
+              <th>Cổng Local chuẩn</th>
+              <th>Điểm lệch cấu hình đã phát hiện &amp; Cách xử lý bắt buộc</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>QLTN CoreAPI + IdentityServer</strong><br><code class="inline">E:\HEADLESS_CORE_2025\BACKEND\api</code></td>
+              <td><code class="inline">http://localhost:4004</code><br><span style="color:var(--muted);font-size:12px;">IdP: <code class="inline">http://localhost:4004/identity</code></span></td>
+              <td><code class="inline">appsettings.Local.json</code> bật <code class="inline">EnableIdentityServer: true</code>. <strong>Cảnh báo:</strong> <code class="inline">BACKEND/docker-compose.local.yml</code> (<code class="inline">:4050</code>) đang tắt <code class="inline">EnableIdentityServer: "false"</code> → khi test OAuth JWT local phải dùng hồ sơ <code class="inline">:4004</code> có IdentityServer bật.</td>
+            </tr>
+            <tr>
+              <td><strong>QLTN Headless.UserMcp.Host</strong><br><code class="inline">api-library/Headless.UserMcp.Host</code></td>
+              <td><code class="inline">http://localhost:5050</code><br><span style="color:var(--muted);font-size:12px;">MCP: <code class="inline">/mcp/v1/user</code></span></td>
+              <td><strong>Cảnh báo:</strong> <code class="inline">docker-compose.local.yml</code> hiện đang trỏ <code class="inline">JwtAuthority</code> lên <strong>Sandbox</strong> và chưa bật <code class="inline">EnableOAuthJwt</code>! Gói <code class="inline">PACK-2A</code> phải bổ sung cấu hình local trỏ <code class="inline">http://host.docker.internal:4004/identity</code> + <code class="inline">EnableOAuthJwt=true</code> + <code class="inline">JwtRequireHttpsMetadata=false</code> (chỉ Dev).</td>
+            </tr>
+            <tr>
+              <td><strong>QLTN Web Portal CMS</strong><br><code class="inline">E:\HEADLESS_CORE_2025\FRONTEND\cms</code></td>
+              <td><code class="inline">dev-env/env_local.js</code><br><span style="color:var(--muted);font-size:12px;">Apps: <code class="inline">cms</code>, <code class="inline">qlvh</code>, <code class="inline">cdt</code></span></td>
+              <td><strong>CHỈ triển khai <code class="inline">FRONTEND/cms</code></strong> (bỏ hẳn <code class="inline">FRONTEND/admin</code> vì <code class="inline">demego.user</code> là <code class="inline">root</code>). Đồng bộ URL CoreAPI <code class="inline">:4004</code>, User-MCP <code class="inline">:5050</code>, RAGFlow Widget <code class="inline">:3060</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>RAGFlow (RagFlowMaster)</strong><br><code class="inline">d:\PROJECTS\RagFlowMaster</code></td>
+              <td><code class="inline">http://localhost:3060</code><br><span style="color:var(--muted);font-size:12px;">Mock Hub: <code class="inline">:18000</code></span></td>
+              <td>Tháng 1 test song song bằng <code class="inline">local-ai-hub :18000</code> (giả lập 401/503/timeout12s) + PAT <code class="inline">umcp_*</code>; từ Mốc M3 chuyển 100% sang OAuth JWT thật từ <code class="inline">:4004 → :5050</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>DemegoBO</strong><br><code class="inline">e:\HEADLESS_CORE_2025\DemegoBO</code></td>
+              <td>BE <code class="inline">:3050</code> · FE <code class="inline">:3051</code></td>
+              <td>Bắt buộc publish cả <code class="inline">meeting-backend</code> và <code class="inline">meeting-frontend</code> lên Docker Desktop trước khi nộp bằng chứng.</td>
+            </tr>
+            <tr>
+              <td><strong>EvidenceAtlas</strong><br><code class="inline">e:\HEADLESS_CORE_2025\EVIDENCE-ATLAS</code></td>
+              <td><code class="inline">http://localhost:3071</code></td>
+              <td>Cụm HUMAN_UAT_LIKE duy nhất. Kiểm định Feed 1, Media Bridge (200/206/403), Tombstones và <code class="inline">collect-defect-radar = 0</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Tóm Tắt 3 Hợp Đồng Đóng Băng (Frozen Contracts)</h2>
+      </div>
+      <div class="mini-grid">
+        <div class="mini-box">
+          <h4>CONTRACT-01 (v1.1.0 · PA 2 LOCKED)</h4>
+          <ul>
+            <li><strong>Endpoint:</strong> <code class="inline">POST /api/account/exchange-mcp-token</code> trên CoreAPI kế thừa ADR 07 <code class="inline">AiDelegationTokenService</code>.</li>
+            <li><strong>JWT:</strong> <code class="inline">aud="mcp:user"</code>, <code class="inline">actor_kind="ai"</code>, <code class="inline">TTL 15–30p</code>, đủ <code class="inline">regcode</code>, <code class="inline">active_role</code>, <code class="inline">permVer</code>, <code class="inline">sub_schema</code>, <code class="inline">sub_id</code>, <code class="inline">scope</code>.</li>
+            <li><strong>Chốt chặn CoreAPI:</strong> <code class="inline">MultiIssuerAccessTokenMiddleware.cs:376</code> từ chối <code class="inline">aud=="mcp:user"</code> trước Strategy 1 <code class="inline">client_id</code> → <strong>0 sửa appsettings</strong>.</li>
+            <li><strong>Parity UserMcp:</strong> Fail-closed <code class="inline">policy->none</code>, kill-switches, <code class="inline">TenantLifecycleGuard</code>, <code class="inline">permVer</code>, <code class="inline">scope</code>, <code class="inline">401 TOKEN_EXPIRED</code>.</li>
+            <li><strong>File chuẩn:</strong> <code class="inline">contracts/CONTRACT-01-qltn-ragflow-oauth-jwt-mcp.md</code></li>
+          </ul>
+        </div>
+        <div class="mini-box">
+          <h4>CONTRACT-02 (v1.0.0 · Atlas ↔ RAGFlow)</h4>
+          <ul>
+            <li><strong>Feed 1 Pull:</strong> <code class="inline">GET /api/v1/project/documents?status=APPROVED&amp;exclude_breaking_drift=true&amp;pagination=cursor</code> + <code class="inline">ETag/304</code> (giữ mở <code class="inline">?status=DRAFT</code> theo <code class="inline">INV-1</code>).</li>
+            <li><strong>Media Bridge:</strong> Ảnh tách đoạn riêng (tải vào MinIO RAGFlow); Video xuất hyperlink (không <code class="inline">!</code>) + Range <code class="inline">206</code> + thu hồi <code class="inline">403/404</code>.</li>
+            <li><strong>UPSERT_API (mới trên RAGFlow):</strong> <code class="inline">PUT/DELETE /api/v1/datasets/:id/documents/external/:source_key</code> idempotent (<code class="inline">created</code> / <code class="inline">unchanged</code> / <code class="inline">updated</code>), schema trong <code class="inline">internal/ext/schema/ensure.go</code>.</li>
+            <li><strong>File chuẩn:</strong> <code class="inline">contracts/CONTRACT-02-atlas-ragflow-feed1-and-upsert-api.md</code></li>
+          </ul>
+        </div>
+      </div>
+      <div class="mini-box">
+        <h4>CONTRACT-03 (v1.0.0 · DemegoBO Hardened Sync Boundary · DEC-03 Đơn Cổng)</h4>
+        <ul>
+          <li><strong>Dừng sync thẳng</strong> từ <code class="inline">DemegoBO</code> sang RAGFlow khách hàng; giữ ổn định endpoint làm đầu ra sạch cho Đơn cổng EvidenceAtlas (GĐ 2).</li>
+          <li><strong>5 chốt khóa bắt buộc:</strong> <code class="inline">BO-SEC-01</code> (chặn <code class="inline">includePrivate=true</code> với <code class="inline">BO_API_KEY</code>), <code class="inline">BO-SEC-02</code> (chỉ xuất tài liệu <code class="inline">isOfficial/PUBLIC</code>, chặn <code class="inline">INTERNAL</code> chưa duyệt), <code class="inline">BO-QUAL-01</code> (loại <code class="inline">local-fallback</code> &amp; họp chưa <code class="inline">COMPLETED</code>), <code class="inline">BO-QUAL-02</code> (che PII, đọc đúng <code class="inline">ai.deadline</code>, tách Quyết định khỏi Tồn đọng, thêm <code class="inline">recurringGroupId</code>), <code class="inline">BO-QUAL-03</code> (loại transcript <code class="inline">.txt</code> tự sinh gây nhân bản 2–3x).</li>
+          <li><strong>File chuẩn:</strong> <code class="inline">contracts/CONTRACT-03-demegobo-hardened-sync-boundary.md</code></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 5: PROTOCOL -->
+  <section class="tab-panel" id="tab-protocol">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title">Cách Dùng Phiên Chat Này Làm Trung Tâm Điều Phối &amp; Kiểm Toán</h2>
+        <button class="btn btn-emerald btn-sm" onclick="copyReportTemplate()">📋 Copy Mẫu Dán Bằng Chứng Về Đầu Não</button>
+      </div>
+      <ol style="padding-left:20px;color:var(--ink-2);line-height:1.75;">
+        <li><strong>Bước 1 — Khởi chạy Sóng 1:</strong> Mở tab <em>Studio Prompt Theo Dự Án</em>, bấm <strong>Copy Master Prompt</strong> cho 4 gói Sóng 1 (<code class="inline">#1 PACK-1A</code>, <code class="inline">#2 PACK-3</code>, <code class="inline">#3 PACK-2A</code>, <code class="inline">#4 PACK-2B-1</code>) và dán vào 4 phiên AI-Agent tương ứng từng kho.</li>
+        <li><strong>Bước 2 — Nộp Return Evidence về Đầu Não (chính phiên chat này):</strong> Khi bất kỳ phiên Agent nào báo xong, anh sao chép nguyên văn <strong>Return Evidence Bundle</strong> (diff, output test, curl sống) rồi dán vào chính phiên chat này kèm câu <em>"Kiểm toán PACK-..."</em>.</li>
+        <li><strong>Bước 3 — Đầu Não tự kiểm toán Zero-Trust &amp; Cập nhật 3 nơi cùng lúc:</strong>
+          <ul>
+            <li>Đối chiếu từng tiêu chí chống gian lận trong <code class="inline">RETURN_EVIDENCE_AUDIT_CHECKLIST.md</code> (phát hiện REJECT ngay nếu sót bằng chứng hoặc vi phạm ranh giới kho).</li>
+            <li>Nếu <strong>PASS</strong>: cập nhật trạng thái task <code class="inline">AI-105..AI-111</code> trên <strong>BO-Demego</strong>, cập nhật <code class="inline">CONTROL_STATE</code> ngay trong file HTML này, và báo rõ gói Sóng 2 nào vừa được mở khóa!</li>
+          </ul>
+        </li>
+        <li><strong>Bước 4 — Hỏi tình trạng bất cứ lúc nào:</strong> Chỉ cần nhắn <em>"Báo cáo tiến độ GĐ1"</em> tại phiên này — Đầu Não sẽ tổng hợp trạng thái toàn 4 dự án + điểm nghẽn + bước tiếp theo và làm mới dashboard HTML này.</li>
+      </ol>
+      <div class="prompt-drawer" style="margin-top:12px;">
+        <div class="prompt-drawer-bar">
+          <span>Mẫu nhắn gửi về Phiên Đầu Não khi có phiên con hoàn thành</span>
+          <button class="btn btn-sm" style="background:#334155;color:#fff;border-color:#475569;" onclick="copyReportTemplate()">📋 Copy Mẫu</button>
+        </div>
+        <pre class="prompt-pre" id="report-template-pre"></pre>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================================
+   AUTHORITATIVE CONTROL STATE — UPDATED BY CONTROL BRAIN (RagFlowMaster)
+   Mỗi khi có gói hoàn thành / kiểm toán xong, Đầu Não chỉ cần cập nhật khối này
+   là toàn bộ KPI, biểu đồ, trạng thái sóng và nhật ký sẽ tự đồng bộ 100%.
+   ============================================================================ */
+const CONTROL_STATE = {
+  version: "1.1.0",
+  lastUpdated: "29/12/2026 22:15 (GMT+7)",
+  lockedDecision: "PA 2 LOCKED · OAuth 2.1 RFC 8693/8707 + ADR 07 (Chỉ FRONTEND/cms)",
+  boProject: {
+    name: "AI — Đề án AI nội bộ — Bot Tri thức",
+    projectId: "6b0cdd98c1651636f6db7793",
+    decisions: ["D12 & D15 (PA 2 OK)", "D13 (Đơn cổng OK)", "D14 (RFX-2 OK)"],
+    risks: ["R14 (Score 12)", "R15 (Score 20)"]
+  },
+  gates: [
+    { id: "M1", name: "M1 · Chặng S0 (Tuần 1–2)", criteria: "3 Hợp đồng đóng băng + #1 PACK-1A (0 migration collision) + #2 PACK-3 (DemegoBO khóa 5 lỗ hổng) PASS", status: "IN_PROGRESS", signedAt: "Đang chạy (Đã khóa 3 Hợp đồng)" },
+    { id: "M2", name: "M2 · Chặng S1 (Tuần 3–6)", criteria: "Toàn bộ 7 gói (#1..#7) nộp Return Evidence Bundle & Đầu Não kiểm toán PASS 100% Local Gate", status: "PENDING", signedAt: "—" },
+    { id: "M3", name: "M3 · Chặng S2 (Tuần 7–9)", criteria: "Ghép 4-Stack Local Mesh (tắt PAT, dùng OAuth JWT thật) PASS 6/6 X-E2E + Pilot 1–2 BQL đạt KPI", status: "PENDING", signedAt: "—" },
+    { id: "M4", name: "M4 · Chặng S3 (Tuần 10–12)", criteria: "ragflow_merge_upstream 6 pha PASS + Release Train 4 bước Production Healthy + Ký Exit Gate GĐ1", status: "PENDING", signedAt: "—" }
+  ],
+  xe2e: [
+    { id: "X-E2E-01", name: "Vòng đời OAuth JWT (PA 2) & Refresh ngầm + Revoke tức thì qua permVer", status: "PENDING" },
+    { id: "X-E2E-02", name: "Zero Tenant/Role Bleed (2 tòa nhà, chống giả lọc) & 4 nhóm danh tính", status: "PENDING" },
+    { id: "X-E2E-03", name: "Chịu lỗi mềm MCP Graceful Fallback (timeout >10s / 503 → 0% crash)", status: "PENDING" },
+    { id: "X-E2E-04", name: "Kỷ luật Chi phí (Pilot ≤15K tok, Mode 5 trần 64K) & Rate Limit 429", status: "PENDING" },
+    { id: "X-E2E-05", name: "Đồng bộ Feed 1 + Media Bridge (200/206/403) + UPSERT_API idempotent", status: "PENDING" },
+    { id: "X-E2E-06", name: "Cô lập đầu nguồn DemegoBO (0% PRIVATE / INTERNAL / local-fallback)", status: "PENDING" }
+  ],
+  auditLog: [
+    { time: "29/12/2026 22:15", text: "Chốt PA 2 (90/100 điểm chuẩn OAuth 2.1 RFC 8693/8707 + ADR 07). Cập nhật CONTRACT-01 v1.1.0, PACK-2A (7 chốt parity PAT), PACK-2B (tách 2B-1 CoreAPI 3 điểm 0 appsettings & 2B-2 chỉ FRONTEND/cms bỏ admin). Đồng bộ BO-Demego (D12, AI-108, AI-109) và phát hành Control Center HTML v1.1.0." },
+    { time: "29/12/2026 18:35", text: "Khởi tạo Program Phase 1, đóng băng 3 Hợp đồng (CONTRACT-01..03), tạo 7 đầu việc AI-105..AI-111 và RAID D12..D14, R14..R15 trên BO-Demego Control Tower." },
+    { time: "29/12/2026 16:40", text: "Hoàn tất Hiến pháp Kiến trúc v2.0 (2 vòng thẩm định hội đồng 4 nền tảng) và xuất báo cáo HTML tương tác." }
+  ],
+  tracks: [
+    {
+      id: "PACK-1A",
+      order: 1,
+      wave: 1,
+      waveLabel: "SÓNG 1 · CHẠY NGAY",
+      title: "RagFlowMaster — Dọn Móng Downstream RFX-1 & Di Dời v000002",
+      repoName: "RagFlowMaster",
+      repoPath: "d:\\PROJECTS\\RagFlowMaster",
+      verifyTarget: "Local Build + audit_upstream_delta.ps1",
+      boTaskCode: "AI-105",
+      boTaskId: "6b339ae23c0e9740eae80a36",
+      gate: "M1",
+      dependsOn: "Không (Khởi chạy ngay)",
+      status: "READY",
+      progressPct: 0,
+      auditNotes: "Sẵn sàng khởi chạy Sóng 1. Hoàn thành gói này sẽ mở khóa ngay #5 PACK-1B.",
+      invariants: [
+        "0 file custom trong internal/migration/v000*.go (RFX-02)",
+        "Không thêm mã Python; dùng GORM explicit binding Where(\"id = ?\", id)",
+        "Không phá 9 cụm tính năng custom hiện có & không phá alias @/ee"
+      ],
+      deliverables: [
+        "Di dời v000002_add_llm_usage_failover_column.go sang internal/ext/schema/ensure.go (bảng custom_schema_version + external_document_sync_map)",
+        "Xóa dead code web/src/layouts/components/mobile-bottom-nav.tsx",
+        "Dựng seam internal/router/custom_routes.go (<= 1 dòng hook vào router.go) & alias @/ext/*"
+      ],
+      returnEvidence: [
+        "Output audit_upstream_delta.ps1 -SkipFetch báo 0 migration collision",
+        "git status --short & git diff --numstat chứng minh tuân thủ RFX-01..03",
+        "Output bash build.sh --test ./internal/... & ./bin/ragflow_server --help (0 panic)",
+        "Output cd web && npm run type-check && npm run build PASS"
+      ],
+      promptText: `Bạn là Coding-Agent phụ trách thực thi **PACK-1A (Giai đoạn 1 · Mốc M1: Dọn móng Downstream RFX-1 trước khi xây tính năng mới)** trực tiếp trong kho **\`d:\\PROJECTS\\RagFlowMaster\`**.
+
+### 1. Tài liệu bắt buộc đọc đầy đủ TRƯỚC KHI lập kế hoạch hoặc sửa mã
+1. \`d:\\PROJECTS\\RagFlowMaster\\_bmad-output\\program-phase1-ecosystem-foundation\\handoff-packs\\pack-1-ragflow\\SPEC.md\` (Section 1, Section 2 — Tiểu gói PACK-1A, Section 3)
+2. \`d:\\PROJECTS\\RagFlowMaster\\AGENTS.md\`
+3. \`d:\\PROJECTS\\RagFlowMaster\\docs\\architecture\\ragflow-custom-extension-architecture-and-sync-workflow.md\`
+
+### 2. Ràng buộc bất biến (Vi phạm 1 điều = REJECT)
+- **KHÔNG** giữ hoặc tạo thêm bất kỳ file custom nào trong \`internal/migration/v000xxx_*.go\` (RFX-02).
+- **KHÔNG** thêm mã Python; tuân thủ GORM explicit binding (\`Where("id = ?", id)\`); mọi file mới mang header bản quyền Apache-2.0 chuẩn.
+- Chỉ thực hiện đúng phạm vi **PACK-1A** (chưa triển khai các tính năng của PACK-1B để giữ PR gọn, sạch và chốt xong Mốc M1 nhanh nhất).
+- Bảo toàn 100% 9 cụm tính năng custom hiện có và không làm hỏng alias \`@/ee\`.
+
+### 3. Phạm vi bắt buộc (3 hạng mục trong SPEC.md — PACK-1A)
+1. **Di dời Migration Collision (\`RFX-02\`):** Gỡ \`internal/migration/v000002_add_llm_usage_failover_column.go\`; tạo \`internal/ext/schema/ensure.go\` chạy idempotent sau \`migration.Migrate(...)\` trong \`internal/dao/database.go\` (tạo bảng \`custom_schema_version\`, đảm bảo cột \`failover_from_model_id\` trên \`llm_usage_log\` và chuẩn bị bảng \`external_document_sync_map\` cho \`UPSERT_API\`).
+2. **Xóa Dead Code:** Xóa \`web/src/layouts/components/mobile-bottom-nav.tsx\` (xác nhận 0 import sites).
+3. **Tạo Seam mở rộng (\`RFX-01\`, \`RFX-03\`):** Tạo \`internal/router/custom_routes.go\` (giữ đúng 1 dòng hook \`r.registerCustomRoutes(...)\` tại \`internal/router/router.go\`); cấu hình alias \`'@/ext': path.resolve(__dirname, './src/ext')\` đặt trước \`'@'\` trong \`web/vite.config.ts\`, \`web/tsconfig.json\`, \`web/jest.config.ts\`.
+
+### 4. Kiểm chứng & Return Evidence Bundle bắt buộc nộp về Phiên Đầu Não
+Nộp nguyên văn:
+1. Output \`powershell -ExecutionPolicy Bypass -File ".agents/skills/ragflow_merge_upstream/scripts/audit_upstream_delta.ps1" -SkipFetch\` (chứng minh \`0\` file custom trong \`internal/migration/v000*.go\`).
+2. \`git status --short\` và \`git diff --numstat\`.
+3. Output \`bash build.sh --test ./internal/...\` và \`./bin/ragflow_server --help\` (0 panic).
+4. Output \`cd web && npm run type-check && npm run build\`.`
+    },
+    {
+      id: "PACK-3",
+      order: 2,
+      wave: 1,
+      waveLabel: "SÓNG 1 · CHẠY NGAY",
+      title: "DemegoBO — Vá 5 Lỗ Hổng ragflow-sync & Khóa Nguồn CONTRACT-03",
+      repoName: "DemegoBO",
+      repoPath: "e:\\HEADLESS_CORE_2025\\DemegoBO",
+      verifyTarget: "Docker Desktop :3050 & :3051 + E2E",
+      boTaskCode: "AI-106",
+      boTaskId: "6b339ae23c0e9740eae80a9b",
+      gate: "M1",
+      dependsOn: "Không (Khởi chạy ngay)",
+      status: "READY",
+      progressPct: 0,
+      auditNotes: "Sẵn sàng khởi chạy Sóng 1. Bắt buộc deploy & publish thật lên Docker Desktop :3050/:3051.",
+      invariants: [
+        "Tuân thủ DemegoBO/AGENTS.md: không viết mới role === 'ADMIN'",
+        "Bắt buộc deploy & verify sống cả meeting-backend (:3050) & meeting-frontend (:3051) trên Docker Desktop",
+        "0% cuộc họp PRIVATE, tài liệu INTERNAL chưa duyệt, hoặc local-fallback lọt ra sync"
+      ],
+      deliverables: [
+        "BO-SEC-01 & 02: Chặn includePrivate=true với BO_API_KEY; lọc chỉ isOfficial/PUBLIC",
+        "BO-QUAL-01: Dừng lưu local-fallback là COMPLETED; lọc cứng status=COMPLETED",
+        "BO-QUAL-02 & 03: Che PII, đọc đúng ai.deadline, tách Quyết định khỏi Tồn đọng, thêm recurringGroupId, loại transcript .txt trùng lặp"
+      ],
+      returnEvidence: [
+        "git diff --numstat & kết quả kiểm duyệt QA theo quy chuẩn DemegoBO",
+        "Output npm run build + npm run test:e2e (ragflow-sync.e2e-spec.ts mở rộng) + FE type-check/build",
+        "docker compose ps (Up) + logs sạch + HTTP 200 trên :3050 & :3051",
+        "Output curl sống chứng minh 0% PRIVATE / INTERNAL / local-fallback lọt"
+      ],
+      promptText: `Bạn là Coding-Agent phụ trách thực thi **PACK-3 (Giai đoạn 1 · Mốc M1: Vá 5 lỗ hổng bảo mật & chất lượng trên đường đồng bộ tri thức \`ragflow-sync\` và khóa nguồn theo \`CONTRACT-03\`)** trực tiếp trong kho **\`e:\\HEADLESS_CORE_2025\\DemegoBO\`**.
+
+### 1. Tài liệu bắt buộc đọc đầy đủ TRƯỚC KHI lập kế hoạch hoặc sửa mã
+1. \`d:\\PROJECTS\\RagFlowMaster\\_bmad-output\\program-phase1-ecosystem-foundation\\handoff-packs\\pack-3-demegobo\\SPEC.md\`
+2. \`d:\\PROJECTS\\RagFlowMaster\\_bmad-output\\program-phase1-ecosystem-foundation\\contracts\\CONTRACT-03-demegobo-hardened-sync-boundary.md\`
+3. \`e:\\HEADLESS_CORE_2025\\DemegoBO\\AGENTS.md\` và \`e:\\HEADLESS_CORE_2025\\DemegoBO\\GEMINI.md\`
+4. Đọc trực tiếp các file hiện hành trước khi sửa:
+   - \`apps/backend/src/modules/meetings/meetings.controller.ts\` & \`meetings.service.ts\` (~1330-1384, ~4441-4864)
+   - \`apps/backend/src/modules/documents/documents.controller.ts\` & \`documents.service.ts\` (~5830-5920, ~6203-6373)
+   - \`apps/backend/src/modules/ai/ai-audio.service.ts\` (~150-170, ~450-535)
+   - \`apps/backend/test/ragflow-sync.e2e-spec.ts\`
+
+### 2. Ràng buộc bất biến
+- Tuân thủ tuyệt đối \`DemegoBO/AGENTS.md\`: không viết mới kiểm tra cứng \`role === 'ADMIN'\`; chạy QA critique nếu sửa đổi schema/DTO/UI; **BẮT BUỘC deploy & publish đầy đủ cả \`meeting-backend\` và \`meeting-frontend\` lên Docker Desktop (\`:3050\` & \`:3051\`)** trước khi hoàn thành.
+- Không phá vỡ luồng họp/tài liệu hiện hữu của nhân viên trên Web BO.
+
+### 3. Phạm vi bắt buộc (5 yêu cầu trong \`SPEC.md\` Section 2)
+1. **\`BO-SEC-01\`:** Chặn cứng \`includePrivate=true\` khi gọi bằng \`BO_API_KEY\` trên cả \`meetings/ragflow-sync\` và \`documents/ragflow-sync\`; sửa fallback \`visibility\` về \`PRIVATE\`.
+2. **\`BO-SEC-02\`:** Chỉ xuất tài liệu thỏa \`isOfficial === true\` hoặc \`visibility === PUBLIC\` (không tự động xuất tệp \`INTERNAL\` độc lập chưa duyệt).
+3. **\`BO-QUAL-01\`:** Dừng sinh dữ liệu giả lập \`local-fallback\` dưới trạng thái \`COMPLETED\` trong \`AiAudioService\`; lọc cứng \`status === 'COMPLETED'\`, \`summary.status === 'COMPLETED'\` và loại \`local-fallback\` ở \`syncMeetingsForRagflow\`.
+4. **\`BO-QUAL-02\`:** Che PII (email/SĐT) trong payload sync; sửa đọc đúng \`ai.deadline\`; trích sạch phần Quyết định (tách khỏi Mục IV tồn đọng chưa chốt); bổ sung \`recurringGroupId\`, \`recurrenceIndex\`, \`linkedProjects\` vào \`metadata\`.
+5. **\`BO-QUAL-03\`:** Loại trừ tệp phiên âm \`.txt\` tự sinh (\`phiên-âm-ai\` / \`transcript\`) khỏi \`documents/ragflow-sync\`; cập nhật ghi chú hướng dẫn trong \`apps/frontend/src/data/guide-data.ts\` về mô hình Đơn cổng EvidenceAtlas.
+
+### 4. Kiểm chứng & Return Evidence Bundle bắt buộc nộp về Đầu Não
+Mở rộng & chạy PASS \`apps/backend/test/ragflow-sync.e2e-spec.ts\`, chạy build BE & FE (\`npm run type-check && npm run build\`), deploy thật lên Docker Desktop \`:3050/:3051\`, và nộp nguyên văn đủ 4 mục bằng chứng theo Section 3 của \`SPEC.md\`.`
+    },
+    {
+      id: "PACK-2A",
+      order: 3,
+      wave: 1,
+      waveLabel: "SÓNG 1 · CHẠY NGAY",
+      title: "QLTN Headless.UserMcp — 7 Chốt OAuth JWT PA 2 & Parity 100% PAT",
+      repoName: "QLTN BACKEND (Chỉ Headless.UserMcp*)",
+      repoPath: "E:\\HEADLESS_CORE_2025\\BACKEND",
+      verifyTarget: "dotnet test + Host :5050 ↔ :4004/identity",
+      boTaskCode: "AI-108",
+      boTaskId: "6b339ae23c0e9740eae80b68",
+      gate: "M2",
+      dependsOn: "Không (Chạy song song #4 PACK-2B-1, không đụng file nhau)",
+      status: "READY",
+      progressPct: 0,
+      auditNotes: "Đã cập nhật lên PA 2 (CONTRACT-01 v1.1.0): 7 chốt parity đầy đủ với PAT + local env :4004↔:5050. 0 dòng sửa CoreAPI.",
+      invariants: [
+        "INV-UMCP-01: 0 DÒNG SỬA ngoài api-library/Headless.UserMcp* (tuyệt đối không chạm Headless.Application/ISCore)",
+        "Giữ nguyên RequiredOAuthAudience = \"mcp:user\" (PA 2 đã khóa)",
+        "Bảo toàn 100% tương thích ngược nhánh PAT (umcp_*) & R-AI-2"
+      ],
+      deliverables: [
+        "Vá fail-open policy -> none & kiểm actor_kind == 'ai' tại UserMcpAuthMiddleware",
+        "Đồng bộ 100% check sống từ PAT: GlobalKillSwitch, TenantKillSwitch, OAuthGrantRevoked, accountState, membershipRevoked, permVer, TenantLifecycleGuard",
+        "Cưỡng chế scope mcp:*, nạp sub_schema/sub_id/activeRole, phân loại 401 TOKEN_EXPIRED, CORS whitelist, local env trỏ :4004/identity & 9 test case"
+      ],
+      returnEvidence: [
+        "git status --short & git diff --numstat chứng minh 0 file sửa ngoài api-library/Headless.UserMcp*",
+        "Output dotnet test Headless.UserMcp.Tests PASS đủ 9 test OAuth JWT + 100% test PAT cũ",
+        "Output curl local :5050 kiểm chứng RFC 9728 metadata, TOKEN_EXPIRED, INVALID_OAUTH_AUDIENCE & PAT"
+      ],
+      promptText: `Bạn là Coding-Agent phụ trách thực thi **PACK-2A (Vá 7 chốt bảo mật OAuth JWT Phase 4 theo PA 2 — Parity 100% với nhánh PAT & Bộ test tự động trong \`Headless.UserMcp*\`)** tại kho **\`E:\\HEADLESS_CORE_2025\\BACKEND\`**.
+
+### 1. Tài liệu bắt buộc đọc đầy đủ TRƯỚC KHI lập kế hoạch hoặc sửa mã
+1. \`E:\\HEADLESS_CORE_2025\\BACKEND\\api-library\\Headless.UserMcp\\AGENTS.md\` (BẮT BUỘC tuân thủ tuyệt đối \`INV-UMCP-01 .. INV-UMCP-06\`)
+2. \`d:\\PROJECTS\\RagFlowMaster\\_bmad-output\\program-phase1-ecosystem-foundation\\handoff-packs\\pack-2a-qltn-user-mcp\\SPEC.md\`
+3. \`d:\\PROJECTS\\RagFlowMaster\\_bmad-output\\program-phase1-ecosystem-foundation\\contracts\\CONTRACT-01-qltn-ragflow-oauth-jwt-mcp.md\` (v1.1.0 — Chốt PA 2)
+4. Đọc trực tiếp các file hiện hành trước khi sửa:
+   - \`api-library/Headless.UserMcp/Configuration/UserMcpOptions.cs\`
+   - \`api-library/Headless.UserMcp/Middleware/UserMcpAuthMiddleware.cs\`
+   - \`api-library/Headless.UserMcp/Security/UserMcpPatAuthenticator.cs\`
+   - \`api-library/Headless.UserMcp/Endpoints/UserMcpPatController.cs\`
+   - \`api-library/Headless.UserMcp/Execution/UserMcpExecutionPipeline.cs\`
+   - \`api-library/Headless.UserMcp/Catalog/UserMcpToolRegistry.cs\`
+   - \`api-library/Headless.UserMcp.Host/Program.cs\`
+   - \`api-library/Headless.UserMcp.Host/docker-compose.local.yml\`
+
+### 2. Ràng buộc bất biến (Vi phạm 1 điều = REJECT)
+- **\`INV-UMCP-01\` — 0 DÒNG SỬA NGOÀI \`api-library/Headless.UserMcp*\`:** Tuyệt đối KHÔNG đụng \`Headless.ISCore\`, \`Headless.Application\`, \`api/\` hay bất kỳ project CoreAPI nào. (Luồng phát JWT nằm ở gói \`PACK-2B-1\` riêng.)
+- **KHÔNG** hạ \`RequiredOAuthAudience\` khỏi \`"mcp:user"\` (PA 2 đã khóa).
+- **KHÔNG** hardcode tên tool/role/tenant (\`INV-UMCP-02\`).
+- Bảo toàn 100% tương thích ngược cho nhánh PAT (\`umcp_*\`) và \`R-AI-2\` (\`admin -> staff\`, chặn \`root\`/\`resident\`).
+
+### 3. Phạm vi bắt buộc (7 hạng mục trong \`SPEC.md\` Section 2)
+1. Sửa lỗi Fail-Open \`policy\` tại \`UserMcpAuthMiddleware.cs:157-160\` về \`AuthorizationPolicy.none\` và kiểm tra claim \`actor_kind == "ai"\`.
+2. Đồng bộ 100% kiểm soát sống ngang hàng \`UserMcpPatAuthenticator.cs\`: \`GlobalKillSwitch\` (\`503\`), \`TenantKillSwitch\` (\`403\`), \`OAuthGrantRevoked\` (\`401\`), \`GlobalUser.accountState\`, \`membershipRevoked\`, đối chiếu \`token.permVer == live.AuthorizedUser.permVer\` (\`401 CREDENTIAL_REVOKED\`), và \`ITenantLifecycleGuard\` ngay tại cửa auth middleware.
+3. Cưỡng chế thực sự \`scope\` (\`mcp:read\`, \`mcp:write_light\`, \`mcp:draft\`) từ \`UserMcpAmbientContext.GetTokenScopes\` trong \`UserMcpExecutionPipeline\` & \`UserMcpToolRegistry\` (trả \`403 INSUFFICIENT_SCOPE\`).
+4. Điền đủ \`sub_schema\`, \`sub_id\` và \`activeRole\` vào \`UserSessionContext\` ở nhánh OAuth JWT ngang hàng nhánh PAT.
+5. Cấu hình \`JwtBearerEvents.OnAuthenticationFailed\` trả chính xác \`401 TOKEN_EXPIRED\` khi JWT hết hạn (giữ nguyên \`WWW-Authenticate\` RFC 9728 và \`503 AUTH_INFRASTRUCTURE_UNAVAILABLE\`).
+6. Bổ sung cấu hình CORS whitelist tùy chọn (\`AllowedCorsOrigins\`) trong \`Headless.UserMcp.Host/Program.cs\` phục vụ \`FRONTEND/cms\` gọi Human-Only Confirm Draft.
+7. Chuẩn hóa cấu hình local (\`Headless.UserMcp.Host/docker-compose.local.yml\` hoặc override) để dễ dàng trỏ về CoreAPI local \`:4004/identity\` với \`EnableOAuthJwt=true\` thay vì chỉ trỏ Sandbox.
+
+### 4. Kiểm chứng & Return Evidence Bundle bắt buộc nộp về Đầu Não
+Viết và chạy PASS đủ 9 test case OAuth JWT (cùng toàn bộ test PAT cũ) trong \`Headless.UserMcp.Tests\`, kiểm thử local \`:5050\`, và nộp nguyên văn đủ 3 mục bằng chứng tại Section 3 của \`SPEC.md\` (đặc biệt \`git diff --numstat\` chứng minh 0 dòng sửa CoreAPI).`
+    },
+    {
+      id: "PACK-2B-1",
+      order: 4,
+      wave: 1,
+      waveLabel: "SÓNG 1 · CHẠY NGAY (~1–2 NGÀY)",
+      title: "QLTN CoreAPI IdP — 3 Điểm Sửa ADR 07 Mở exchange-mcp-token (0 appsettings)",
+      repoName: "QLTN BACKEND (Chỉ Headless.Application)",
+      repoPath: "E:\\HEADLESS_CORE_2025\\BACKEND",
+      verifyTarget: "CoreAPI Local :4004 + dotnet test",
+      boTaskCode: "AI-109 [1/2]",
+      boTaskId: "6b339ae23c0e9740eae80bce",
+      gate: "M2",
+      dependsOn: "Không (Mở khóa ngay #6 PACK-2B-2 khi hoàn tất)",
+      status: "READY",
+      progressPct: 0,
+      auditNotes: "PA 2 siêu gọn (~50–80 dòng) kế thừa ADR 07 AiDelegationTokenService đã có sẵn. 0 sửa Headless.UserMcp*, 0 sửa appsettings.",
+      invariants: [
+        "0 DÒNG SỬA trong api-library/Headless.UserMcp* (đang do #3 PACK-2A chạy song song)",
+        "0 DÒNG SỬA file cấu hình appsettings*.json của CoreAPI",
+        "JWT aud='mcp:user' khi gọi ngược vào CoreAPI BẮT BUỘC bị từ chối 401"
+      ],
+      deliverables: [
+        "Điểm 1: AppTokenIssuer.cs thêm audienceOverride='mcp:user' + actor_kind='ai' (TTL 15–30p, 0 refresh_token)",
+        "Điểm 2: MultiIssuerAccessTokenMiddleware.cs:376 chặn aud=='mcp:user' ngay đầu AudienceValidator (trước Strategy 1 client_id)",
+        "Điểm 3: AccountApiV2Controller.cs mở POST /api/account/exchange-mcp-token kế thừa PrepareExchangeAsync + kiểm permVer"
+      ],
+      returnEvidence: [
+        "git diff --numstat (0 file Headless.UserMcp*, 0 file appsettings CoreAPI)",
+        "Output dotnet build + unit/integration test đủ 4 ca (BQL 200; gọi ngược CoreAPI 401; Cư dân/Root/AI token 403; payload khớp CONTRACT-01 v1.1.0)",
+        "Payload JWT giải mã (đã ẩn chữ ký) khớp đủ claim bắt buộc"
+      ],
+      promptText: `Bạn là Coding-Agent phụ trách thực thi **PACK-2B-1 (CoreAPI IdP — Mở \`POST /api/account/exchange-mcp-token\` theo PA 2 / RFC 8693 + RFC 8707 kế thừa ADR 07)** tại kho **\`E:\\HEADLESS_CORE_2025\\BACKEND\`**.
+
+### 1. Tài liệu bắt buộc đọc đầy đủ TRƯỚC KHI lập kế hoạch hoặc sửa mã
+1. \`d:\\PROJECTS\\RagFlowMaster\\_bmad-output\\program-phase1-ecosystem-foundation\\handoff-packs\\pack-2b-qltn-identity-portal\\SPEC.md\` (Section 1 & 3)
+2. \`d:\\PROJECTS\\RagFlowMaster\\_bmad-output\\program-phase1-ecosystem-foundation\\contracts\\CONTRACT-01-qltn-ragflow-oauth-jwt-mcp.md\` (v1.1.0 — Chốt PA 2)
+3. Đọc trực tiếp 4 file hiện hành (nền ADR 07 đã có sẵn — KHÔNG viết lại từ đầu):
+   - \`api-library/Headless.Application/Services/AI/Assistant/AiDelegationTokenService.cs\`
+   - \`api-library/Headless.Application/Services/Identity/AppTokenIssuer.cs\`
+   - \`api-library/Headless.Application/Middleware/MultiIssuerAccessTokenMiddleware.cs\` (đặc biệt dòng 360–440)
+   - \`api-library/Headless.Application/Controllers/Apis/AccountApiV2Controller.cs\` (xem mẫu \`exchange-tenant-token\` ~1808–1875)
+
+### 2. Ràng buộc bất biến (Vi phạm 1 điều = REJECT)
+- **0 DÒNG SỬA trong \`api-library/Headless.UserMcp*\`** (đang do phiên \`PACK-2A\` chạy song song).
+- **0 DÒNG SỬA cấu hình \`appsettings*.json\` của CoreAPI** — CoreAPI phải TỪ CHỐI token \`aud="mcp:user"\`, không cần cấu hình chấp nhận.
+- Không sửa flow đăng nhập Web CMS bình thường (\`tenant.employee.web\` / \`org.portal\`).
+- Từ chối cứng \`403\` nếu token đầu vào đã có \`actor_kind="ai"\`, hoặc là \`resident\`/\`customer\`, \`root\`/\`system\`, \`global_user\`, hoặc rỗng \`regcode\`.
+
+### 3. Phạm vi bắt buộc (Đúng 3 điểm sửa khép kín trong \`Headless.Application\`)
+1. **\`AppTokenIssuer.cs\`:** Bổ sung tham số tùy chọn \`audienceOverride\` cho \`IssueCoreAsync\` (dòng 321) và method cấp MCP delegation token mang \`aud="mcp:user"\`, \`actor_kind="ai"\`, \`actor_client="ragflow-widget"\`, \`ai_profile="mcp:user"\`, \`TTL=15–30 phút\` (không refresh_token), đủ claims canonical \`sub\`, \`gid\`, \`auid\`, \`regcode\`, \`policy\`, \`active_role\`, \`permVer\`, \`sub_schema\`, \`sub_id\`, \`scope\` (\`mcp:read mcp:draft\`), \`jti\`.
+2. **\`MultiIssuerAccessTokenMiddleware.cs\` (dòng 376–386):** Thêm chốt kiểm tra ngay ĐẦU \`AudienceValidator\` — nếu token có \`aud == "mcp:user"\` thì \`return false\` ngay lập tức (chặn trước Strategy 1 \`client_id\`) để bảo đảm token MCP tuyệt đối không gọi ngược được vào CoreAPI \`/graphql\` hay \`/api/*\`.
+3. **\`AccountApiV2Controller.cs\`:** Mở endpoint \`[HttpPost("exchange-mcp-token")]\` kế thừa \`ICanonicalUserTokenFlowService.PrepareExchangeAsync\` + \`ValidateTokenPermVersionAsync\` (tương tự \`AiDelegationTokenService.cs\`) trả đúng JSON response của \`CONTRACT-01 v1.1.0\` Section 2.1; xác nhận luồng logout/đổi quyền có bump \`permVer\`.
+
+### 4. Kiểm chứng & Return Evidence Bundle bắt buộc nộp về Đầu Não
+Nộp nguyên văn: \`git diff --numstat\` (0 file ngoài \`Headless.Application\` & test tương ứng, 0 file \`Headless.UserMcp*\`, 0 \`appsettings\`), output \`dotnet build\` + unit/integration test chứng minh cả 4 ca (BQL nhận JWT \`aud="mcp:user"\` hợp lệ; dùng JWT đó gọi ngược CoreAPI bị chặn \`401\`; Cư dân/Root/AI token bị chặn \`403\`; payload giải mã đã che chữ ký khớp 100% \`CONTRACT-01 v1.1.0\`).`
+    },
+    {
+      id: "PACK-1B",
+      order: 5,
+      wave: 2,
+      waveLabel: "SÓNG 2 · SAU #1 PACK-1A",
+      title: "RagFlowMaster — Scope Lock, MCP Fallback, UPSERT_API, Rate Limit & *.qltn.vn",
+      repoName: "RagFlowMaster",
+      repoPath: "d:\\PROJECTS\\RagFlowMaster",
+      verifyTarget: "Docker Desktop :3060 + AI-Hub :18000",
+      boTaskCode: "AI-107",
+      boTaskId: "6b339ae23c0e9740eae80b01",
+      gate: "M2",
+      dependsOn: "#1 PACK-1A (AI-105)",
+      status: "QUEUED",
+      progressPct: 0,
+      auditNotes: "Chờ #1 PACK-1A chốt xong nền RFX-1 (0 migration collision) để bắt đầu triển khai.",
+      invariants: [
+        "Cô lập logic mới vào internal/ext/<domain>/ và web/src/ext/ (<= 3 dòng hook ở tệp lõi)",
+        "Không tạo v000xxx_*.go; không xây Widget v2 UI hay Video Parser trong GĐ1",
+        "Không log/lưu X-MCP-Authorization xuống DB, file log hay T0 Cache"
+      ],
+      deliverables: [
+        "Vá withAgentEnforcedDocScope (agent.go) cấm client ghi đè locked_meta_data_filter",
+        "Bọc MCP Graceful Fallback (timeout/5xx -> KB, 401 TOKEN_EXPIRED -> phát tín hiệu refresh)",
+        "Xây PUT/DELETE .../documents/external/:source_key (UPSERT_API idempotent CONTRACT-02)",
+        "Rate Limit 429 + Wildcard Origin *.qltn.vn (Chatbot & Agentbot) + Mode 5 budget 64K + nâng cấp local-ai-hub :18000"
+      ],
+      returnEvidence: [
+        "audit_upstream_delta.ps1 (0 migration collision) & git diff --numstat tuân thủ RFX-01..05",
+        "bash build.sh --test ./internal/... + ragflow_server --help + web type-check/build",
+        "Kiểm chứng sống trên :3060 + :18000 đủ 6 kịch bản (anti-scope-tamper, 503/timeout fallback, 401 refresh signal, 429 rate limit, *.qltn.vn wildcard, UPSERT_API created->unchanged + DELETE)",
+        "Xác nhận GATE-01..09 không hồi quy"
+      ],
+      promptText: `Bạn là Coding-Agent phụ trách thực thi **PACK-1B (Giai đoạn 1 · Mốc M2: Vá Scope Lock, MCP Graceful Fallback, UPSERT_API, Rate Limit 429, Wildcard Origin \`*.qltn.vn\` & Trần Mode 5 64K)** trực tiếp trong kho **\`d:\\PROJECTS\\RagFlowMaster\`** *(chạy ngay sau khi \`PACK-1A\` đã hoàn tất)*.
+
+### 1. Tài liệu bắt buộc đọc đầy đủ TRƯỚC KHI lập kế hoạch hoặc sửa mã
+1. \`d:\\PROJECTS\\RagFlowMaster\\_bmad-output\\program-phase1-ecosystem-foundation\\handoff-packs\\pack-1-ragflow\\SPEC.md\` (Section 1, Section 2 — Tiểu gói PACK-1B, Section 3)
+2. \`d:\\PROJECTS\\RagFlowMaster\\_bmad-output\\program-phase1-ecosystem-foundation\\contracts\\CONTRACT-01-qltn-ragflow-oauth-jwt-mcp.md\` (v1.1.0)
+3. \`d:\\PROJECTS\\RagFlowMaster\\_bmad-output\\program-phase1-ecosystem-foundation\\contracts\\CONTRACT-02-atlas-ragflow-feed1-and-upsert-api.md\`
+4. \`d:\\PROJECTS\\RagFlowMaster\\AGENTS.md\`
+
+### 2. Ràng buộc bất biến (Vi phạm 1 điều = REJECT)
+- **KHÔNG** tạo file \`internal/migration/v000xxx_*.go\` (mọi schema bổ sung đặt trong \`internal/ext/schema/ensure.go\`).
+- **KHÔNG** sửa chen > 15 dòng vào giữa hàm lõi upstream; cô lập tối đa vào \`internal/ext/<domain>/\`, \`internal/router/custom_routes.go\` và \`web/src/ext/\`.
+- **KHÔNG** ghi/log \`X-MCP-Authorization\` xuống DB, log, hay T0 Cache; không mở rộng sang Widget v2 UI (GĐ2).
+
+### 3. Phạm vi bắt buộc (5 hạng mục trong SPEC.md — PACK-1B)
+1. **Vá \`withAgentEnforcedDocScope\` (\`internal/service/agent.go\`):** Khóa cứng \`locked_doc_ids\` và \`locked_meta_data_filter\` từ cấu hình Canvas server-side, cấm tuyệt đối \`userInput\` trình duyệt ghi đè/nới rộng.
+2. **Bọc \`MCP Graceful Fallback\` (\`internal/ext/mcp/\`):** Chống sập Eino \`ToolsNode\` khi MCP timeout (>10s) / 5xx / 503 \`AUTH_INFRASTRUCTURE_UNAVAILABLE\`; chuyển lỗi thành tool-text có cấu trúc (đã redact token) để LLM trả lời bằng KB; khi gặp \`401 TOKEN_EXPIRED\` phát tín hiệu \`RAGFLOW_WIDGET_AUTH_EXPIRED\` (tối đa 1 retry/turn) theo \`CONTRACT-01 v1.1.0\`.
+3. **Mở \`UPSERT_API\` (\`internal/ext/sync/\` & \`custom_routes.go\`):** \`PUT/DELETE /api/v1/datasets/:dataset_id/documents/external/:source_key\` idempotent đúng 5 quy tắc \`CONTRACT-02\` Section 2 (\`created\` / \`unchanged\` 0 re-embed / \`updated\` / \`not_found_idempotent\`).
+4. **Rate Limit & Wildcard Origin (\`internal/ext/gateway/\`):** Bảo vệ endpoint công cộng (\`HTTP 429\` + \`Retry-After\`); bỏ trần 20 origins, hỗ trợ wildcard \`https://*.qltn.vn\` áp đồng bộ cho cả Chatbot và Agentbot.
+5. **Trần Mode 5 & Mock Hub:** Hạ \`defaultAgenticTokenBudget\` tại \`internal/service/agentic_pipeline.go:76\` từ \`500_000\` về \`64_000\`; nâng cấp \`tools/local-ai-hub/main.go\` giả lập \`401 TOKEN_EXPIRED\`, \`503\`, \`timeout 12s\`.
+
+### 4. Kiểm chứng & Return Evidence Bundle bắt buộc nộp về Đầu Não
+Chạy build & kiểm thử thật (\`bash build.sh --test ./internal/...\`, \`./bin/ragflow_server --help\`, \`web/\` \`type-check\` + \`build\`, triển khai & kiểm chứng sống trên Docker Desktop \`http://localhost:3060\` + \`local-ai-hub :18000\`) và nộp nguyên văn đủ 5 mục bằng chứng tại Section 3 của \`SPEC.md\`.`
+    },
+    {
+      id: "PACK-2B-2",
+      order: 6,
+      wave: 2,
+      waveLabel: "SÓNG 2 · SAU #4 PACK-2B-1",
+      title: "QLTN Web Portal — Cầu Nối postMessage & Lazy Refresh trên FRONTEND/cms (Bỏ admin)",
+      repoName: "QLTN FRONTEND/cms (KHÔNG đụng admin)",
+      repoPath: "E:\\HEADLESS_CORE_2025\\FRONTEND\\cms",
+      verifyTarget: "type-check + build + Browser E2E :3060/:4004/:5050",
+      boTaskCode: "AI-109 [2/2]",
+      boTaskId: "6b339ae23c0e9740eae80bce",
+      gate: "M2",
+      dependsOn: "#4 PACK-2B-1 (AI-109a) & #3 PACK-2A (AI-108)",
+      status: "QUEUED",
+      progressPct: 0,
+      auditNotes: "Đã loại bỏ hoàn toàn FRONTEND/admin theo chỉ đạo. Chỉ làm trên monorepo FRONTEND/cms (apps/cms, qlvh, cdt).",
+      invariants: [
+        "0 DÒNG SỬA trong E:\\HEADLESS_CORE_2025\\FRONTEND\\admin",
+        "Lazy Exchange: chỉ gọi exchange-mcp-token khi mở Chat & đúng Nhóm 1 (staff/admin, isRoot=false, có regcode)",
+        "Khóa chặt targetOrigin (cấm '*'); 0 MCP JWT trên URL hay localStorage/sessionStorage"
+      ],
+      deliverables: [
+        "Handshake postMessage: READY -> POST /api/account/exchange-mcp-token -> SET_AUTH -> ACK",
+        "Proactive Refresh (trước exp - 90s) + Reactive Refresh khi nhận AUTH_EXPIRED (max 1 retry/turn + backoff)",
+        "CLEAR_AUTH tức thì khi logout, chuyển regcode dự án, hoặc chuyển activeRole",
+        "Human-Only Confirm Draft gọi từ Parent CMS bằng Token A + đồng bộ dev-env/env_local.js (:4004↔:5050↔:3060)"
+      ],
+      returnEvidence: [
+        "git diff --numstat trong FRONTEND/cms (xác nhận 0 file FRONTEND/admin)",
+        "Output type-check & build PASS của FRONTEND/cms",
+        "Bằng chứng trình duyệt đủ 4 luồng (handshake, proactive refresh, reactive refresh, clear on logout/switch) & 0 token rò trên URL/localStorage"
+      ],
+      promptText: `Bạn là Coding-Agent phụ trách thực thi **PACK-2B-2 (Cầu nối \`postMessage\` cấp Lazy Exchange & làm mới ngầm OAuth MCP JWT trên \`FRONTEND/cms\`)** tại kho **\`E:\\HEADLESS_CORE_2025\\FRONTEND\\cms\`**.
+
+### 1. Tài liệu bắt buộc đọc đầy đủ TRƯỚC KHI lập kế hoạch hoặc sửa mã
+1. \`d:\\PROJECTS\\RagFlowMaster\\_bmad-output\\program-phase1-ecosystem-foundation\\handoff-packs\\pack-2b-qltn-identity-portal\\SPEC.md\` (Section 2 & 3)
+2. \`d:\\PROJECTS\\RagFlowMaster\\_bmad-output\\program-phase1-ecosystem-foundation\\contracts\\CONTRACT-01-qltn-ragflow-oauth-jwt-mcp.md\` (v1.1.0 — Section 1, 4 & 5)
+3. Khảo sát cấu trúc monorepo \`FRONTEND/cms\` (\`apps/cms\`, \`qlvh\`, \`cdt\`, \`dev-env/env_local.js\`, module auth/token hiện hành).
+
+### 2. Ràng buộc bất biến (Vi phạm 1 điều = REJECT)
+- **TUYỆT ĐỐI KHÔNG đụng \`E:\\HEADLESS_CORE_2025\\FRONTEND\\admin\`** (chỉ triển khai trên monorepo \`FRONTEND/cms\`).
+- **Lazy Exchange:** Chỉ gọi \`POST /api/account/exchange-mcp-token\` khi người dùng mở khung Chat Widget VÀ là Nhân sự BQL/Tổ chức (\`policy ∈ {staff, admin}\`, \`isRoot === false\`) đã có \`regcode\`; **KHÔNG** gọi cho Cư dân, Root, hay phiên chưa chọn dự án.
+- Khóa chặt \`targetOrigin\` khi gọi \`postMessage\` (cấm \`'*'\`).
+- Cấm tuyệt đối đưa MCP JWT lên URL query string, cấm lưu \`refresh_token\`/\`client_secret\` trong iframe, cấm lưu MCP JWT vào \`localStorage\`/\`sessionStorage\` (chỉ giữ trong RAM/closure).
+- Nếu có hành động xác nhận bản nháp (\`POST /api/user-mcp/drafts/{id}/confirm\`), phải gọi từ phía Parent CMS bằng **Human Token A**, tuyệt đối không dùng MCP JWT.
+
+### 3. Phạm vi bắt buộc
+1. Tích hợp vòng đời \`postMessage\` đầy đủ 4 sự kiện theo \`CONTRACT-01 v1.1.0\`:
+   - \`RAGFLOW_WIDGET_AUTH_READY\` → gọi \`POST /api/account/exchange-mcp-token\` → \`RAGFLOW_WIDGET_SET_AUTH\` (\`Bearer <mcp_jwt>\`, \`expiresAt\`).
+   - Proactive Refresh trước \`expiresAt - 90_000ms\` khi chat đang mở.
+   - Reactive Refresh khi nhận \`RAGFLOW_WIDGET_AUTH_EXPIRED\` (giới hạn 1 retry/turn + backoff).
+   - \`RAGFLOW_WIDGET_CLEAR_AUTH\` ngay khi logout, chuyển \`regcode\` dự án, hoặc chuyển \`activeRole\`.
+2. Đồng bộ \`dev-env/env_local.js\` cho chạy tích hợp local \`:4004 ↔ :5050 ↔ :3060\`.
+
+### 4. Kiểm chứng & Return Evidence Bundle bắt buộc nộp về Đầu Não
+Nộp nguyên văn: \`git diff --numstat\` (0 file trong \`FRONTEND/admin\`), output \`type-check\` + \`build\`, và bằng chứng test trình duyệt cho cả 4 luồng (handshake, proactive refresh, reactive refresh, clear on logout/switch tenant/role, xác nhận 0 MCP JWT trên URL/localStorage).`
+    },
+    {
+      id: "PACK-4",
+      order: 7,
+      wave: 2,
+      waveLabel: "SÓNG 2 · ĐỘC LẬP (CÓ THỂ CHẠY NGAY TỪ SÓNG 1)",
+      title: "EVIDENCE-ATLAS — Kiểm Định Feed 1/Media (:3071) & Tiền Thiết Kế Migration 135",
+      repoName: "EVIDENCE-ATLAS",
+      repoPath: "e:\\HEADLESS_CORE_2025\\EVIDENCE-ATLAS",
+      verifyTarget: "Docker Desktop :3071 (HUMAN_UAT_LIKE)",
+      boTaskCode: "AI-110",
+      boTaskId: "6b339ae23c0e9740eae80c32",
+      gate: "M2",
+      dependsOn: "Độc lập hoàn toàn (khuyên chạy đầu Sóng 2 hoặc song song Sóng 1)",
+      status: "READY",
+      progressPct: 0,
+      auditNotes: "Gói độc lập nhẹ, có thể chạy bất cứ lúc nào trước Mốc M2. Không tạo sớm file .sql Migration 135.",
+      invariants: [
+        "Tuân thủ EDSEA-CHARTER-2026-V1, AD-10 (packages/contracts deletions === 0), verify:disciplines = 0",
+        "Bảo toàn ?status=DRAFT|ALL (INV-1); không sửa migration cũ 001..134",
+        "KHÔNG tạo sớm file .sql Migration 135 trong GĐ1 (chỉ xuất biên bản tiền thiết kế cho GĐ2)"
+      ],
+      deliverables: [
+        "Kiểm định sống trên :3071: Feed 1 cursor + ETag/304, ?status=DRAFT 200, Media Bridge 200/206/403, SHA-256 bất biến, /tombstones",
+        "Xác nhận độ sẵn sàng của luồng RAGFLOW_FEEDBACK (ingest/scan/approve) phục vụ Pilot BQL M3",
+        "Xuất Biên bản Tiền Thiết Kế Migration 135_* (Feed 2 UPSERT_API, KNOWLEDGE_ONLY, DOC↔DOC) khớp 100% CONTRACT-02"
+      ],
+      returnEvidence: [
+        "Output npm run verify:disciplines (0 vi phạm) & git diff --numstat -- packages/contracts (deletions === 0)",
+        "Output collect-defect-radar --since <iso> (0 lỗi mới) trên :3071",
+        "Output curl sống Feed 1 (2 trang + 304), DRAFT (200), Media (200/206/403), SHA-256 & Tombstones",
+        "Link file Biên bản Tiền Thiết Kế Migration 135_* trong _bmad-output/"
+      ],
+      promptText: `Bạn là Coding/QA-Agent phụ trách thực thi **PACK-4 (Giai đoạn 1 · Mốc M2: Kiểm định & Ổn định Feed 1, Media Bridge, Tombstones, Vòng phản hồi RAGFlow trên \`:3071\` & Chốt Tiền Thiết Kế Migration \`135_*\` cho GĐ2)** trực tiếp trong kho **\`e:\\HEADLESS_CORE_2025\\EVIDENCE-ATLAS\`**.
+
+### 1. Tài liệu bắt buộc đọc đầy đủ TRƯỚC KHI thực hiện
+1. \`d:\\PROJECTS\\RagFlowMaster\\_bmad-output\\program-phase1-ecosystem-foundation\\handoff-packs\\pack-4-evidence-atlas\\SPEC.md\`
+2. \`d:\\PROJECTS\\RagFlowMaster\\_bmad-output\\program-phase1-ecosystem-foundation\\contracts\\CONTRACT-02-atlas-ragflow-feed1-and-upsert-api.md\`
+3. \`e:\\HEADLESS_CORE_2025\\EVIDENCE-ATLAS\\AGENTS.md\`, \`.agents/rules/ai-agent-zero-hardcode-principle.md\`, và \`.agents/skills/atlas-human-uat-like/SKILL.md\`.
+
+### 2. Ràng buộc bất biến
+- Tuân thủ tuyệt đối \`EDSEA-CHARTER-2026-V1\`, \`D1–D11\`, \`AD-10\` (\`packages/contracts\` \`deletions === 0\`), không sửa migration cũ \`001..134\`, và **KHÔNG** tạo sớm file \`.sql\` Migration \`135\` trong GĐ1 (chỉ xuất tài liệu tiền thiết kế cho GĐ2).
+- Bảo toàn nguyên vẹn \`?status=DRAFT|ALL\` (\`INV-1\`).
+
+### 3. Phạm vi bắt buộc (3 hạng mục trong \`SPEC.md\` Section 2)
+1. Kiểm định sống toàn diện trên cụm Docker Desktop \`http://localhost:3071\`: Feed 1 (\`?status=APPROVED&exclude_breaking_drift=true&pagination=cursor\` + \`ETag/304\`), \`?status=DRAFT\` trả \`200\`, Media Bridge (\`200\` ảnh / \`206\` video Range / \`403\` sai chữ ký hoặc sau archive-delete), \`SHA-256\` bất biến 2 lần gọi, và \`/tombstones\`. Vá tận gốc ngay nếu phát hiện lỗi thực tế.
+2. Kiểm tra tính sẵn sàng của luồng \`RAGFLOW_FEEDBACK\` (\`ingest\`/\`scan\`/\`approve\`) phục vụ Pilot BQL ở Mốc M3.
+3. Soạn Biên bản Tiền Thiết Kế Migration \`135_*\` (trong \`_bmad-output/\`) xác nhận khớp 100% \`CONTRACT-02\` mục 2 (\`UPSERT_API\`), chế độ dự án \`KNOWLEDGE_ONLY\` và kiểm chéo xung đột \`DOC ↔ DOC\` để sẵn sàng khởi động GĐ2.
+
+### 4. Return Evidence Bundle bắt buộc nộp về Đầu Não
+Nộp nguyên văn đủ 4 mục bằng chứng theo Section 3 của \`SPEC.md\` (\`verify:disciplines = 0\`, \`AD-10 deletions = 0\`, \`curl\` sống trên \`:3071\`, \`collect-defect-radar = 0\`, và link Biên bản Tiền Thiết Kế Migration \`135_*\`).`
+    },
+    {
+      id: "GATE-M3-M4",
+      order: 8,
+      wave: 3,
+      waveLabel: "SÓNG 3 · CHẠY TẠI PHIÊN ĐẦU NÃO NÀY",
+      title: "Control Brain — Ghép 4-Stack Mesh (X-E2E-01..06), Upstream 6 Pha & Release Train",
+      repoName: "Control Brain (Phiên hiện tại · RagFlowMaster)",
+      repoPath: "d:\\PROJECTS\\RagFlowMaster",
+      verifyTarget: "4-Stack Mesh (:3071→:3060↔:4004/:5050 + :3050/:3051)",
+      boTaskCode: "AI-111",
+      boTaskId: "6b339af33c0e9740eae80c97",
+      gate: "M3–M4",
+      dependsOn: "Tất cả #1..#7 đã PASS kiểm toán Return Evidence",
+      status: "PENDING",
+      progressPct: 0,
+      auditNotes: "Đang chờ kết quả Sóng 1 & Sóng 2. Copy prompt bên dưới dán vào chính phiên chat này khi sẵn sàng mở Cổng M3.",
+      invariants: [
+        "Tắt PAT trên Pilot BQL từ M3, 100% chạy OAuth JWT PA 2 thật",
+        "PASS 6/6 X-E2E-01..06 + Pilot BQL Avg ≤ 15K tok/lượt & chất lượng ≥ 85%",
+        "Release Train 1 chiều: (1) DemegoBO → (2) SAAS QLTN → (3) EvidenceAtlas → (4) RagFlowMaster"
+      ],
+      deliverables: [
+        "Kiểm toán Zero-Trust 7 Return Evidence Bundle & ký đóng Cổng M2",
+        "Ghép thật 4-Stack Mesh, chạy 6 kịch bản X-E2E-01..06 và Pilot 1–2 BQL thật (Cổng M3)",
+        "Chạy ragflow_merge_upstream 6 pha (gỡ mã trùng Upstream, giảm xâm lấn về quỹ đạo <20%) & Release Train 4 bước (Cổng M4)"
+      ],
+      returnEvidence: [
+        "Biên bản PASS 6/6 X-E2E-01..06 có log/curl/trình duyệt thực thi",
+        "Báo cáo Pilot BQL (token trung bình, độ chính xác, 0% rò chéo, 0% crash)",
+        "Output audit_upstream_delta.ps1 sau 6 pha + GATE-01..09 PASS + Production 4 hệ thống Up/Healthy"
+      ],
+      promptText: `Tất cả các gói Sóng 1 và Sóng 2 (#1..#7) đã vượt kiểm toán Return Evidence.
+Hãy kích hoạt **Cổng M3–M4 (AI-111)** tại Phiên Đầu Não này theo đúng trình tự:
+1. Kiểm tra lại trạng thái tất cả 7 gói trong \`control-center-phase1.html\` và BO-Demego (\`AI-105..AI-110\`).
+2. Dựng kịch bản ghép nối **4-Stack Local Mesh** (\`:3071 → :3060 ↔ :4004/:5050\` bằng OAuth JWT PA 2 thật, tắt PAT + cách ly \`:3050/:3051\`) và thực thi kiểm chứng đủ **6 kịch bản \`X-E2E-01..06\`**.
+3. Sau khi PASS M3 + Pilot BQL, kích hoạt quy trình \`ragflow_merge_upstream\` 6 pha trên nhánh mới, kiểm chứng \`GATE-01..09\` + \`X-E2E\` 0 hồi quy, và lập Checklist **Release Train 4 bước** để ký đóng Giai đoạn 1.`
+    }
+  ]
+};
+
+const REPORT_TEMPLATE = `Báo cáo hoàn thành gói: [ĐIỀN MÃ GÓI: PACK-1A / PACK-3 / PACK-2A / PACK-2B-1 / PACK-1B / PACK-2B-2 / PACK-4]
+Trạng thái đề nghị kiểm toán: WAITING_AUDIT
+
+--- RETURN EVIDENCE BUNDLE (DÁN NGUYÊN VĂN TỪ PHIÊN AGENT CON) ---
+1. git status --short & git diff --numstat:
+[dán nguyên văn]
+
+2. Output build / type-check / automated tests:
+[dán nguyên văn]
+
+3. Bằng chứng chạy sống trên Docker / Local / Browser:
+[dán nguyên văn]
+
+--- YÊU CẦU ĐẦU NÃO ---
+Hãy kiểm toán Zero-Trust theo RETURN_EVIDENCE_AUDIT_CHECKLIST.md, báo rõ PASS hay REJECT (nếu thiếu mục nào chỉ rõ để quay lại bổ sung), sau đó cập nhật đồng bộ BO-Demego và control-center-phase1.html.`;
+
+/* ============================================================================
+   LOCAL INTERACTIVE OVERRIDE LAYER (Preview on Browser + Reset to Brain)
+   ============================================================================ */
+const STORAGE_KEY = "ragflow_phase1_cc_overrides_v1_1";
+let localOverrides = {};
+try {
+  localOverrides = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+} catch (e) { localOverrides = {}; }
+
+function saveOverrides() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(localOverrides)); } catch (e) {}
+}
+
+function getEffectiveTrack(t) {
+  const ov = localOverrides.tracks && localOverrides.tracks[t.id];
+  if (!ov) return t;
+  return Object.assign({}, t, ov);
+}
+
+function getCheckedEvidence(trackId, idx) {
+  return !!(localOverrides.checks && localOverrides.checks[trackId + ":" + idx]);
+}
+
+function toggleEvidenceCheck(trackId, idx, checked) {
+  if (!localOverrides.checks) localOverrides.checks = {};
+  localOverrides.checks[trackId + ":" + idx] = checked;
+  saveOverrides();
+  renderAll();
+}
+
+function updateLocalTrackStatus(trackId, newStatus) {
+  if (!localOverrides.tracks) localOverrides.tracks = {};
+  const pctMap = { READY: 0, QUEUED: 0, PENDING: 0, IN_PROGRESS: 40, WAITING_AUDIT: 85, DONE: 100, BLOCKED: 25 };
+  localOverrides.tracks[trackId] = { status: newStatus, progressPct: pctMap[newStatus] ?? 0 };
+  saveOverrides();
+  renderAll();
+  showToast("Đã cập nhật trạng thái xem trước cho " + trackId + " → " + newStatus);
+}
+
+function resetLocalOverrides() {
+  localOverrides = {};
+  try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+  renderAll();
+  showToast("Đã khôi phục toàn bộ trạng thái khớp 100% với Đầu Não.");
+}
+
+/* ============================================================================
+   CLIPBOARD WITH RELIABLE file:// FALLBACK
+   ============================================================================ */
+function copyText(text, label) {
+  const onOk = () => showToast("✓ Đã copy " + label + " vào clipboard!");
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(onOk).catch(() => fallbackCopy(text, onOk));
+  } else {
+    fallbackCopy(text, onOk);
+  }
+}
+
+function fallbackCopy(text, cb) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.left = "-9999px";
+  ta.style.top = "0";
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  try {
+    document.execCommand("copy");
+    if (cb) cb();
+  } catch (err) {
+    showToast("Không thể tự copy — hãy bôi đen trong khung code để sao chép.");
+  }
+  document.body.removeChild(ta);
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+/* ============================================================================
+   RENDERERS
+   ============================================================================ */
+let activeWaveFilter = "ALL";
+let collapsedState = {};
+
+function esc(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function statusLabel(st) {
+  const map = {
+    READY: "SẴN SÀNG CHẠY",
+    QUEUED: "CHỜ MỞ KHÓA",
+    IN_PROGRESS: "ĐANG THI CÔNG",
+    WAITING_AUDIT: "CHỜ KIỂM TOÁN",
+    DONE: "ĐÃ NGHIỆM THU",
+    BLOCKED: "BỊ CHẶN",
+    PENDING: "CHƯA TỚI CỔNG"
+  };
+  return map[st] || st;
+}
+
+function renderKPIs() {
+  const tracks = CONTROL_STATE.tracks.map(getEffectiveTrack);
+  const doneCount = tracks.filter(t => t.status === "DONE").length;
+  const activeCount = tracks.filter(t => t.status === "IN_PROGRESS" || t.status === "WAITING_AUDIT").length;
+  const readyWave1 = tracks.filter(t => t.wave === 1 && t.status === "READY").length;
+  const avgPct = Math.round(tracks.reduce((a, b) => a + (b.progressPct || 0), 0) / tracks.length);
+  const xe2ePass = CONTROL_STATE.xe2e.filter(x => x.status === "DONE").length;
+
+  document.getElementById("badge-updated").textContent = "Cập nhật: " + CONTROL_STATE.lastUpdated;
+  document.getElementById("badge-decision").textContent = CONTROL_STATE.lockedDecision;
+
+  document.getElementById("kpi-strip").innerHTML = `
+    <div class="kpi-card">
+      <div class="kpi-label">Tiến độ Tổng thể GĐ1</div>
+      <div class="kpi-value">${avgPct}%</div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${avgPct}%"></div></div>
+      <div class="kpi-note">${doneCount}/${tracks.length} gói đã nghiệm thu</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Sóng 1 · Chạy ngay</div>
+      <div class="kpi-value">${readyWave1} / 4</div>
+      <div class="kpi-note">PACK-1A, 3, 2A, 2B-1 (0 đụng file)</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Đang thi công / Chờ audit</div>
+      <div class="kpi-value">${activeCount}</div>
+      <div class="kpi-note">Gửi Return Evidence về phiên này</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Kịch bản liên kho X-E2E</div>
+      <div class="kpi-value">${xe2ePass} / ${CONTROL_STATE.xe2e.length}</div>
+      <div class="kpi-note">Khóa trước Cổng M3 &amp; Pilot BQL</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">BO-Demego Control Tower</div>
+      <div class="kpi-value">7 Tasks</div>
+      <div class="kpi-note">AI-105..AI-111 · RAID D12–D15 OK</div>
+    </div>
+  `;
+}
+
+function renderSequenceTable() {
+  const tbody = document.getElementById("seq-table-body");
+  tbody.innerHTML = CONTROL_STATE.tracks.map(raw => {
+    const t = getEffectiveTrack(raw);
+    return `
+      <tr>
+        <td><span class="seq-num">#${t.order}</span></td>
+        <td><span class="pill ${t.wave === 1 ? "pill-primary" : t.wave === 2 ? "pill-violet" : "pill-emerald"}">Sóng ${t.wave}</span></td>
+        <td><strong>${esc(t.id)}</strong><br><span style="font-size:12px;color:var(--muted);">${esc(t.boTaskCode)} · ${esc(t.gate)}</span></td>
+        <td><strong>${esc(t.repoName)}</strong><br><code class="inline">${esc(t.repoPath)}</code></td>
+        <td style="font-size:12.5px;color:var(--ink-2);">${esc(t.dependsOn)}</td>
+        <td><span class="st st-${t.status}">${statusLabel(t.status)}</span></td>
+        <td>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" onclick="copyTrackPrompt('${t.id}')">📋 Copy Prompt</button>
+            <button class="btn btn-sm" onclick="jumpToPrompt('${t.id}')">Xem chi tiết</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function renderPromptStudio() {
+  const root = document.getElementById("prompt-list");
+  const filtered = CONTROL_STATE.tracks
+    .map(getEffectiveTrack)
+    .filter(t => activeWaveFilter === "ALL" || String(t.wave) === activeWaveFilter);
+
+  const waveMeta = {
+    1: { cls: "wave-1", title: "SÓNG 1 — CHẠY SONG SONG NGAY LẬP TỨC (4 phiên độc lập, 0 xung đột file)", sub: "Khởi chạy đồng thời: #1 PACK-1A · #2 PACK-3 · #3 PACK-2A · #4 PACK-2B-1" },
+    2: { cls: "wave-2", title: "SÓNG 2 — NỐI TIẾP MỞ KHÓA (3 phiên độc lập)", sub: "#5 PACK-1B (sau #1) · #6 PACK-2B-2 FRONTEND/cms (sau #4) · #7 PACK-4 Atlas (độc lập)" },
+    3: { cls: "wave-3", title: "SÓNG 3 — CỔNG M3 & M4 (Chạy tại chính Phiên Đầu Não này)", sub: "Kiểm toán 7 Return Evidence, ghép 4-Stack Mesh (X-E2E-01..06), Upstream 6 pha & Release Train" }
+  };
+
+  let html = "";
+  [1, 2, 3].forEach(w => {
+    const items = filtered.filter(t => t.wave === w);
+    if (!items.length) return;
+    html += `<div class="wave-section">
+      <div class="wave-banner ${waveMeta[w].cls}">
+        <span>${waveMeta[w].title}</span>
+        <span style="font-weight:500;font-size:12.5px;">${waveMeta[w].sub}</span>
+      </div>`;
+
+    items.forEach(t => {
+      const isCol = collapsedState[t.id] !== undefined ? collapsedState[t.id] : true;
+      html += `
+        <article class="prompt-card" id="card-${t.id}">
+          <div class="prompt-top">
+            <div class="prompt-left">
+              <div class="seq-row">
+                <span class="seq-num">#${t.order}</span>
+                <span class="pill ${t.wave === 1 ? "pill-primary" : t.wave === 2 ? "pill-violet" : "pill-emerald"}">${esc(t.waveLabel)}</span>
+                <span class="st st-${t.status}">${statusLabel(t.status)}</span>
+                <span class="pill pill-slate">BO: ${esc(t.boTaskCode)}</span>
+                <span class="pill pill-slate">Cổng ${esc(t.gate)}</span>
+              </div>
+              <h3 class="prompt-title">${esc(t.id)} — ${esc(t.title)}</h3>
+              <div class="meta-line">
+                <span>📁 Kho mở phiên: <code>${esc(t.repoPath)}</code></span>
+                <span>🧪 Kiểm chứng: <code>${esc(t.verifyTarget)}</code></span>
+                <span>🔗 Phụ thuộc: <strong>${esc(t.dependsOn)}</strong></span>
+              </div>
+            </div>
+            <div class="prompt-actions">
+              <button class="btn btn-primary" onclick="copyTrackPrompt('${t.id}')">📋 Copy Master Prompt</button>
+              <button class="btn" onclick="togglePrompt('${t.id}')">${isCol ? "Mở rộng Prompt" : "Thu gọn"}</button>
+            </div>
+          </div>
+
+          <div class="prompt-body">
+            <div class="mini-grid">
+              <div class="mini-box">
+                <h4>🔒 Bất biến cấm vi phạm (Vi phạm = REJECT)</h4>
+                <ul>${t.invariants.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+              </div>
+              <div class="mini-box">
+                <h4>✅ Bằng chứng bắt buộc nộp về Đầu Não (Checklist)</h4>
+                <div>
+                  ${t.returnEvidence.map((x, idx) => {
+                    const ck = getCheckedEvidence(t.id, idx);
+                    return `<label class="chk-row ${ck ? "checked" : ""}">
+                      <input type="checkbox" ${ck ? "checked" : ""} onchange="toggleEvidenceCheck('${t.id}', ${idx}, this.checked)"/>
+                      <span>${esc(x)}</span>
+                    </label>`;
+                  }).join("")}
+                </div>
+              </div>
+            </div>
+
+            <div class="prompt-drawer">
+              <div class="prompt-drawer-bar">
+                <span>Master Prompt chuẩn (sao chép nguyên văn dán vào phiên AI-Agent tại ${esc(t.repoPath)})</span>
+                <div style="display:flex;gap:6px;">
+                  <button class="btn btn-sm" style="background:#334155;color:#fff;border-color:#475569;" onclick="togglePrompt('${t.id}')">${isCol ? "Xem toàn bộ" : "Thu gọn"}</button>
+                  <button class="btn btn-sm btn-emerald" onclick="copyTrackPrompt('${t.id}')">📋 Copy Nhanh</button>
+                </div>
+              </div>
+              <pre class="prompt-pre ${isCol ? "collapsed" : ""}" id="pre-${t.id}">${esc(t.promptText)}</pre>
+            </div>
+          </div>
+        </article>
+      `;
+    });
+    html += `</div>`;
+  });
+
+  root.innerHTML = html;
+}
+
+function renderProgressTab() {
+  const tbody = document.getElementById("progress-table-body");
+  tbody.innerHTML = CONTROL_STATE.tracks.map(raw => {
+    const t = getEffectiveTrack(raw);
+    const opts = ["READY", "QUEUED", "PENDING", "IN_PROGRESS", "WAITING_AUDIT", "DONE", "BLOCKED"];
+    return `
+      <tr>
+        <td><strong>#${t.order}</strong></td>
+        <td><strong>${esc(t.id)}</strong><br><span style="font-size:12px;color:var(--muted);">${esc(t.repoName)}</span></td>
+        <td><code class="inline">${esc(t.boTaskCode)}</code></td>
+        <td><strong>${esc(t.gate)}</strong></td>
+        <td style="min-width:120px;">
+          <div style="font-weight:700;font-size:12.5px;">${t.progressPct}%</div>
+          <div class="progress-bar"><div class="progress-fill" style="width:${t.progressPct}%"></div></div>
+        </td>
+        <td>
+          <select class="status-select" onchange="updateLocalTrackStatus('${t.id}', this.value)">
+            ${opts.map(o => `<option value="${o}" ${t.status === o ? "selected" : ""}>${statusLabel(o)}</option>`).join("")}
+          </select>
+        </td>
+        <td style="font-size:12.5px;color:var(--ink-2);">${esc(t.auditNotes)}</td>
+      </tr>
+    `;
+  }).join("");
+
+  document.getElementById("gates-table-body").innerHTML = CONTROL_STATE.gates.map(g => `
+    <tr>
+      <td><strong>${esc(g.id)}</strong><br><span style="font-size:11.5px;color:var(--muted);">${esc(g.signedAt)}</span></td>
+      <td style="font-size:12.5px;">${esc(g.criteria)}</td>
+      <td><span class="st st-${g.status}">${statusLabel(g.status)}</span></td>
+    </tr>
+  `).join("");
+
+  document.getElementById("xe2e-table-body").innerHTML = CONTROL_STATE.xe2e.map(x => `
+    <tr>
+      <td><code class="inline">${esc(x.id)}</code></td>
+      <td style="font-size:12.5px;">${esc(x.name)}</td>
+      <td><span class="st st-${x.status}">${statusLabel(x.status)}</span></td>
+    </tr>
+  `).join("");
+
+  document.getElementById("audit-log").innerHTML = CONTROL_STATE.auditLog.map(item => `
+    <div class="tl-item">
+      <div class="tl-time">${esc(item.time)}</div>
+      <div class="tl-text">${esc(item.text)}</div>
+    </div>
+  `).join("");
+}
+
+/* ============================================================================
+   ACTIONS & NAVIGATION
+   ============================================================================ */
+function switchTab(tabId) {
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
+  document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === tabId));
+}
+
+function copyTrackPrompt(trackId) {
+  const t = CONTROL_STATE.tracks.find(x => x.id === trackId);
+  if (!t) return;
+  copyText(t.promptText, "Master Prompt " + t.id);
+}
+
+function jumpToPrompt(trackId) {
+  activeWaveFilter = "ALL";
+  document.querySelectorAll("#wave-filters .chip").forEach(c => c.classList.toggle("active", c.dataset.wave === "ALL"));
+  collapsedState[trackId] = false;
+  switchTab("tab-prompts");
+  renderPromptStudio();
+  setTimeout(() => {
+    const el = document.getElementById("card-" + trackId);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, 40);
+}
+
+function togglePrompt(trackId) {
+  const cur = collapsedState[trackId] !== undefined ? collapsedState[trackId] : true;
+  collapsedState[trackId] = !cur;
+  const pre = document.getElementById("pre-" + trackId);
+  if (pre) pre.classList.toggle("collapsed", collapsedState[trackId]);
+  renderPromptStudio();
+}
+
+function toggleAllPrompts(collapse) {
+  CONTROL_STATE.tracks.forEach(t => { collapsedState[t.id] = collapse; });
+  renderPromptStudio();
+}
+
+function copyReportTemplate() {
+  copyText(REPORT_TEMPLATE, "Mẫu báo cáo Return Evidence về Đầu Não");
+}
+
+function copyProgressSnapshot() {
+  const lines = [
+    "=== SNAPSHOT TIẾN ĐỘ GIAI ĐOẠN 1 (GỬI PHIÊN ĐẦU NÃO CẬP NHẬT) ===",
+    "Quyết định khóa: " + CONTROL_STATE.lockedDecision,
+    ""
+  ];
+  CONTROL_STATE.tracks.map(getEffectiveTrack).forEach(t => {
+    lines.push(`#${t.order} [${t.id}] (${t.boTaskCode}) · ${t.status} (${t.progressPct}%) — ${t.repoName}`);
+  });
+  lines.push("", "Hãy đồng bộ trạng thái trên vào CONTROL_STATE của control-center-phase1.html và BO-Demego.");
+  copyText(lines.join("\n"), "Snapshot Tiến Độ GĐ1");
+}
+
+function renderAll() {
+  renderKPIs();
+  renderSequenceTable();
+  renderPromptStudio();
+  renderProgressTab();
+  document.getElementById("report-template-pre").textContent = REPORT_TEMPLATE;
+}
+
+/* Init Listeners */
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+document.querySelectorAll("#wave-filters .chip").forEach(chip => {
+  chip.addEventListener("click", () => {
+    activeWaveFilter = chip.dataset.wave;
+    document.querySelectorAll("#wave-filters .chip").forEach(c => c.classList.toggle("active", c === chip));
+    renderPromptStudio();
+  });
+});
+
+renderAll();
+</script>
+</body>
+</html>

@@ -1,0 +1,157 @@
+# Program: Giai đoạn 1 (Tháng 1–3 · 12 Tuần) — Xây Móng Hiến pháp & Kiểm soát Thống nhất 4 Dự án
+# Control Brain Repo: d:/PROJECTS/RagFlowMaster
+next_id = 9
+
+[[entry]]
+id = 1
+type = "story"
+title = "[AI-CODING · PACK-1A · RagFlowMaster · M1] Dọn móng Downstream RFX-1 (di dời v000002, seam router/ext, xóa dead code)"
+description = "Chuyển internal/migration/v000002_add_llm_usage_failover_column.go sang internal/ext/schema/ensure.go (bảng custom_schema_version), xóa dead code MobileBottomNav, tạo seam internal/router/custom_routes.go và alias @/ext/* theo chuẩn RFX-01..06."
+verify = "audit_upstream_delta.ps1 báo 0 custom file trong internal/migration/v000*.go; bash build.sh --test ./... & web npm run type-check && npm run build PASS; ragflow_server --help không panic."
+covers = ["CONST-03", "DEC-04", "RFX-01", "RFX-02", "RFX-03"]
+invariants = ["CONST-03", "RFX-02"]
+context = [
+  "_bmad-output/program-phase1-ecosystem-foundation/program-phase1-ecosystem-foundation.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-1-ragflow/SPEC.md",
+  "docs/architecture/ragflow-custom-extension-architecture-and-sync-workflow.md",
+]
+after = []
+blocks = [2, 7, 8]
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "[AI-CODING · PACK-1B · RagFlowMaster · M2] Vá withAgentEnforcedDocScope, MCP Graceful Fallback, UPSERT_API, Rate Limit & Wildcard Origin"
+description = "Triển khai đúng kiến trúc 3 Vòng RFX-2: vá lỗi trình duyệt ghi đè locked_meta_data_filter, bọc MCP Graceful Fallback (timeout/5xx chuyển sang KB, xử lý 401 TOKEN_EXPIRED theo CONTRACT-01), xây PUT/DELETE /api/v1/datasets/:id/documents/external/:source_key theo CONTRACT-02, bật Rate Limit công cộng + Wildcard Origin *.qltn.vn cho cả Chatbot & Agentbot, hạ trần Mode 5 về 64K và bật Rerank."
+verify = "Return Evidence Bundle từ PACK-1 chứng minh PASS Go unit tests + Docker Desktop :3060 + local-ai-hub :18000 giả lập 401/503/timeout10s + test 0% rò lọc từ client + test 429 rate limit + test UPSERT_API idempotent 2 lần chạy."
+covers = ["CONTRACT-01", "CONTRACT-02", "CONST-03", "CONST-06", "CONST-07"]
+invariants = ["CONST-03", "CONST-06", "CONST-07"]
+context = [
+  "_bmad-output/program-phase1-ecosystem-foundation/contracts/CONTRACT-01-qltn-ragflow-oauth-jwt-mcp.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/contracts/CONTRACT-02-atlas-ragflow-feed1-and-upsert-api.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-1-ragflow/SPEC.md",
+]
+after = [1]
+blocks = [7, 8]
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "[AI-CODING · PACK-2A · QLTN Headless.UserMcp · M2] Vá 7 chốt bảo mật OAuth JWT Phase 4 (PA 2 — Parity đầy đủ PAT) & Local Env :4004↔:5050 (0 dòng CoreAPI)"
+description = "Cô lập 100% trong api-library/Headless.UserMcp* (giữ nguyên INV-UMCP-01..06): sửa fail-open policy -> none, kiểm actor_kind='ai', GlobalKillSwitch, TenantKillSwitch, OAuthGrantRevoked, permVer/accountState/membershipRevoked/TenantLifecycleGuard tại cửa auth, cưỡng chế scope mcp:*, nạp sub_schema/sub_id/activeRole, phân loại 401 TOKEN_EXPIRED qua JwtBearerEvents, CORS whitelist, chuẩn hóa local docker-compose trỏ :4004/identity và 9 test case EnableOAuthJwt=true."
+verify = "git diff --numstat chứng minh 0 dòng sửa ngoài Headless.UserMcp*; dotnet test Headless.UserMcp.Tests PASS 100% gồm đủ 9 test OAuth JWT (valid, expired -> TOKEN_EXPIRED, revoked permVer, kill-switch/terminated, bad audience -> 403, missing policy -> fail-closed, resident/root/ai-confirm -> 403, scope enforcement) + 100% PAT cũ."
+covers = ["CONTRACT-01", "DEC-01", "DEC-02", "CONST-04"]
+invariants = ["INV-UMCP-01", "INV-UMCP-06", "CONST-04"]
+context = [
+  "_bmad-output/program-phase1-ecosystem-foundation/contracts/CONTRACT-01-qltn-ragflow-oauth-jwt-mcp.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-2a-qltn-user-mcp/SPEC.md",
+]
+after = []
+blocks = [7, 8]
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "[AI-CODING · PACK-2B · QLTN CoreAPI IdP (2B-1) & FRONTEND/cms (2B-2) · M2] Chốt PA 2: exchange-mcp-token ADR 07 (0 appsettings) & Làm mới ngầm trên FRONTEND/cms (bỏ admin)"
+description = "Tách 2 gói nối tiếp rõ kho: (2B-1 Sóng 1 trong BACKEND/Headless.Application) chỉ sửa 3 điểm kế thừa ADR 07 AiDelegationTokenService: thêm audienceOverride='mcp:user' ở AppTokenIssuer, chặn aud=='mcp:user' ở đầu AudienceValidator trong MultiIssuerAccessTokenMiddleware (0 dòng sửa appsettings CoreAPI), mở POST /api/account/exchange-mcp-token trong AccountApiV2Controller; (2B-2 Sóng 2 CHỈ trong FRONTEND/cms: apps/cms, qlvh, cdt; KHÔNG đụng FRONTEND/admin) tích hợp lazy exchange + postMessage khóa origin + refresh ngầm + Human-only confirm draft."
+verify = "Return Evidence Bundle chứng minh: (2B-1) 0 file Headless.UserMcp* & 0 appsettings CoreAPI, JWT aud='mcp:user' bị CoreAPI chặn 401 khi gọi ngược nhưng xác thực 200 trên User-MCP :5050; (2B-2) 0 file trong FRONTEND/admin, handshake + proactive/reactive refresh + clear on logout/switch regcode/role, 0 token trên URL/localStorage."
+covers = ["CONTRACT-01", "DEC-01", "DEC-02", "CONST-04"]
+invariants = ["CONST-04", "CONST-05"]
+context = [
+  "_bmad-output/program-phase1-ecosystem-foundation/contracts/CONTRACT-01-qltn-ragflow-oauth-jwt-mcp.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-2b-qltn-identity-portal/SPEC.md",
+]
+after = []
+blocks = [7, 8]
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = true
+
+[[entry]]
+id = 5
+type = "story"
+title = "[AI-CODING · PACK-3 · DemegoBO · M1] Vá 5 lỗ hổng ragflow-sync (includePrivate, INTERNAL, local-fallback, PII, decisions/deadline) & Dừng sync thẳng"
+description = "Thực thi trọn vẹn CONTRACT-03 trên e:/HEADLESS_CORE_2025/DemegoBO: chặn includePrivate với BO_API_KEY, lọc chặt tài liệu INTERNAL chưa duyệt, loại bỏ dữ liệu giả lập local-fallback và cuộc họp chưa hoàn tất, che PII email/SĐT, sửa lỗi đọc deadline & tách Quyết định khỏi Tồn đọng, loại trừ transcript .txt trùng lặp, kiểm thử E2E & deploy Docker Desktop :3050/:3051."
+verify = "npm run build + npm run test:e2e (ragflow-sync.e2e-spec.ts mở rộng) + FE type-check/build PASS; Docker :3050/:3051 Up/200; Return Evidence Bundle chứng minh 0% cuộc họp PRIVATE / local-fallback / INTERNAL chưa duyệt lọt ra."
+covers = ["CONTRACT-03", "DEC-03", "CONST-02"]
+invariants = ["CONST-02"]
+context = [
+  "_bmad-output/program-phase1-ecosystem-foundation/contracts/CONTRACT-03-demegobo-hardened-sync-boundary.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-3-demegobo/SPEC.md",
+]
+after = []
+blocks = [7, 8]
+hitl = false
+risk = "medium"
+refine = true
+plan_checkpoint = true
+
+[[entry]]
+id = 6
+type = "story"
+title = "[AI-CODING · PACK-4 · EVIDENCE-ATLAS · M2] Chuẩn hóa Vận hành Feed 1 + Media Bridge trên :3071 & Ký Tiền Thiết Kế Migration 135 cho GĐ2"
+description = "Kiểm định toàn diện độ ổn định Feed 1 (?status=APPROVED&exclude_breaking_drift=true&pagination=cursor), Media Bridge (ảnh 200 / video Range 206 / thu hồi 403) và Tombstones trên :3071 theo CONTRACT-02; rà soát đối chiếu sẵn đặc tả Migration 135_* (Feed 2 + KNOWLEDGE_ONLY + DOC↔DOC) chuẩn bị cho GĐ2 mà không thay đổi schema sớm."
+verify = "Return Evidence Bundle từ :3071 chứng minh verify:disciplines=0, AD-10 deletions=0, collect-defect-radar=0, curl Feed 1/Media/Tombstones PASS 100%, và biên bản xác nhận khớp CONTRACT-02 mục 2 (UPSERT_API)."
+covers = ["CONTRACT-02", "DEC-03", "CONST-02"]
+invariants = ["CONST-01", "CONST-02"]
+context = [
+  "_bmad-output/program-phase1-ecosystem-foundation/contracts/CONTRACT-02-atlas-ragflow-feed1-and-upsert-api.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/handoff-packs/pack-4-evidence-atlas/SPEC.md",
+]
+after = []
+blocks = [7, 8]
+hitl = false
+risk = "low"
+refine = true
+plan_checkpoint = false
+
+[[entry]]
+id = 7
+type = "story"
+title = "[AI-QA · Control Brain · M3] Ghép 4-Stack Local Mesh, Chạy 6 Kịch Bản X-E2E-01..06 & Pilot Kiểm Soát 1–2 BQL"
+description = "Sau khi cả 5 Gói Bàn Giao vượt M2, Đầu não thẩm định độc lập 5 Return Evidence Bundle, ghép thật 4 hệ thống (Atlas :3071 -> RAGFlow :3060 <-> QLTN User-MCP OAuth JWT thật, tắt PAT + cách ly BO :3050), chạy đủ X-E2E-01..06 và nghiệm thu Pilot BQL."
+verify = "PASS 6/6 X-E2E-01..06 với bằng chứng định lượng; Pilot BQL đạt Avg <= 15K tok/lượt, chất lượng >= 85%, 0% rò chéo 2 tòa nhà, 0% sập phiên khi ngắt MCP."
+covers = ["X-E2E-01", "X-E2E-02", "X-E2E-03", "X-E2E-04", "X-E2E-05", "X-E2E-06"]
+invariants = ["CONST-01", "CONST-02", "CONST-04", "CONST-06", "CONST-07"]
+context = [
+  "_bmad-output/program-phase1-ecosystem-foundation/program-phase1-ecosystem-foundation.md",
+  "_bmad-output/program-phase1-ecosystem-foundation/RETURN_EVIDENCE_AUDIT_CHECKLIST.md",
+]
+after = [1, 2, 3, 4, 5, 6]
+blocks = [8]
+hitl = false
+risk = "high"
+refine = true
+plan_checkpoint = true
+
+[[entry]]
+id = 8
+type = "story"
+title = "[AI-OPS + HUMAN · Control Brain · M4] Đồng Bộ Upstream RAGFlow 6 Pha & Thực Thi Release Train 4 Bước (Đóng GĐ1)"
+description = "Chạy quy trình ragflow_merge_upstream 6 pha trên nhánh mới (gỡ mã custom trùng Upstream, nhận bản vá ACL/PDF/TableChunker mới, xác nhận GATE-01..09 + X-E2E 0 hồi quy), sau đó thực thi Release Train 1 chiều: (1) DemegoBO -> (2) SAAS QLTN -> (3) EvidenceAtlas -> (4) RagFlowMaster và ký biên bản Exit Gate GĐ1."
+verify = "audit_upstream_delta.ps1 cho thấy 0 migration collision và tỷ lệ xâm lấn giảm về quỹ đạo <20%; 4 hệ thống Production Up/Healthy; biên bản G1 Exit Gate đã ký."
+covers = ["CONST-03", "CONST-08", "DEC-04"]
+invariants = ["CONST-03", "CONST-08"]
+context = [
+  "_bmad-output/program-phase1-ecosystem-foundation/program-phase1-ecosystem-foundation.md",
+  ".agents/skills/ragflow_merge_upstream/SKILL.md",
+]
+after = [7]
+blocks = []
+hitl = true
+risk = "high"
+refine = true
+plan_checkpoint = true

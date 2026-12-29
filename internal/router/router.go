@@ -204,13 +204,11 @@ func (r *Router) Setup(engine *gin.Engine) {
 		chatBotGroup := apiBetaAuth.Group("/chatbots")
 		chatBotGroup.POST("/:dialog_id/completions", r.botHandler.ChatbotCompletion)
 		chatBotGroup.GET("/:dialog_id/info", r.botHandler.ChatbotInfo)
-		chatBotGroup.PUT("/:dialog_id/sessions/:session_id/messages/:msg_id/feedback", r.botHandler.ChatbotFeedback)
 
 		agentBotGroup := apiBetaAuth.Group("/agentbots")
 		agentBotGroup.POST("/:agent_id/completions", handler.MCPDynamicAuthMiddleware(), r.botHandler.AgentbotCompletion)
 		agentBotGroup.GET("/:agent_id/inputs", r.botHandler.AgentbotInputs)
 		agentBotGroup.GET("/:agent_id/logs/:message_id", r.botHandler.GetAgentbotLogs)
-		agentBotGroup.PUT("/:agent_id/sessions/:session_id/messages/:msg_id/feedback", r.botHandler.AgentbotFeedback)
 
 		// Public bot endpoints (authenticated with an SDK beta token, not a session).
 		// The image/thumbnail routes accept the beta token like Python's
@@ -318,13 +316,6 @@ func (r *Router) Setup(engine *gin.Engine) {
 				chats.PATCH("/:chat_id/sessions/:session_id", r.chatSessionHandler.UpdateSession)
 				chats.DELETE("/:chat_id/sessions/:session_id/messages/:msg_id", r.chatSessionHandler.DeleteSessionMessage)
 				chats.PUT("/:chat_id/sessions/:session_id/messages/:msg_id/feedback", r.chatSessionHandler.UpdateMessageFeedback)
-				chats.GET("/:chat_id/feedback-sessions", r.chatSessionHandler.ListChatFeedbackSessions)
-			}
-
-			// Unified Feedback Audit routes (supports both Chat Assistant & Agent sessions)
-			feedbackGroup := v1.Group("/feedback")
-			{
-				feedbackGroup.GET("/sessions", r.chatSessionHandler.ListUnifiedFeedbackSessions)
 			}
 
 			chat := v1.Group("/chat", ToggleChat())
@@ -343,20 +334,15 @@ func (r *Router) Setup(engine *gin.Engine) {
 			{
 				datasets.GET("", r.datasetsHandler.ListDatasets)
 				datasets.GET("/tags/aggregation", r.datasetsHandler.AggregateTags)
-				datasets.GET("/embd-migration/inspect", r.datasetsHandler.InspectLegacyEmbdIDs)
-				datasets.POST("/embd-migration/apply", r.datasetsHandler.ApplyLegacyEmbdMigration)
 				datasets.GET("/:dataset_id", r.datasetsHandler.GetDataset)
 				datasets.PUT("/:dataset_id", r.datasetsHandler.UpdateDataset)
 				datasets.GET("/:dataset_id/graph", r.datasetsHandler.GetKnowledgeGraph)
 				datasets.POST("/:dataset_id/embedding/check", r.datasetsHandler.CheckEmbedding)
 				datasets.POST("/:dataset_id/documents/batch-update-status", r.documentHandler.BatchUpdateDocumentStatus)
-				datasets.POST("/:dataset_id/documents/resync", r.documentHandler.ResyncDataset)
 				datasets.POST("/:dataset_id/documents/apply-parser-config", r.documentHandler.ApplyDatasetParserConfig)
 				// Scheduler compile-status contract; replaces the retired
 				// RunIndex/TraceIndex/DeleteIndex /index routes.
 				datasets.GET("/:dataset_id/compilation/status", r.datasetsHandler.GetCompilationStatus)
-				datasets.POST("/:dataset_id/compilation/pause", r.datasetsHandler.PauseCompilation)
-				datasets.POST("/:dataset_id/compilation/resume", r.datasetsHandler.ResumeCompilation)
 
 				// Knowledge-compilation wiki artifacts
 				datasets.HEAD("/:dataset_id/artifacts", r.datasetArtifactHandler.AnyArtifact)
@@ -444,7 +430,6 @@ func (r *Router) Setup(engine *gin.Engine) {
 				files.GET("", r.fileHandler.ListFiles)
 				files.DELETE("", r.fileHandler.DeleteFiles)
 				files.POST("/move", r.fileHandler.MoveFiles)
-				files.POST("/download", r.fileHandler.BatchDownload)
 				files.POST("/link-to-datasets", r.fileHandler.LinkToDatasets)
 				files.GET("/:id/ancestors", r.fileHandler.GetFileAncestors)
 				files.GET("/:id/parent", r.fileHandler.GetParentFolder)
@@ -545,10 +530,6 @@ func (r *Router) Setup(engine *gin.Engine) {
 				model.GET("/default", r.tenantHandler.GetDefaultModels)
 				model.PATCH("/default", r.tenantHandler.SetDefaultModels)
 
-				model.GET("/failover", r.tenantHandler.GetModelFailover)
-				model.PUT("/failover", r.tenantHandler.UpdateModelFailover)
-				model.POST("/failover/reset", r.tenantHandler.ResetModelFailover)
-
 				model.POST("/groups", r.providerHandler.CreateModelGroup)                // CREATE MODEL GROUP
 				model.GET("/groups", r.providerHandler.ListModelGroups)                  // LIST MODEL GROUPS
 				model.GET("/groups/:group_id", r.providerHandler.ShowModelGroup)         // SHOW MODEL GROUP
@@ -561,12 +542,6 @@ func (r *Router) Setup(engine *gin.Engine) {
 			{
 				allModels.GET("", r.modelHandler.ListAllModels)
 				allModels.GET("/:model_name", r.modelHandler.ShowModel)
-			}
-
-			t0Cache := v1.Group("/cache/t0")
-			{
-				t0Cache.GET("/stats", r.tenantHandler.GetT0CacheStats)
-				t0Cache.POST("/flush", r.tenantHandler.FlushT0Cache)
 			}
 
 			// Agent routes
@@ -652,16 +627,6 @@ func (r *Router) Setup(engine *gin.Engine) {
 				system.GET("/stats/group", r.statsHandler.GetGroupStats)
 				system.GET("/stats/model", r.statsHandler.GetModelStats)
 
-				tokenUsage := system.Group("/token-usage")
-				{
-					tokenUsage.GET("/dashboard", r.statsHandler.GetTokenUsageDashboard)
-					tokenUsage.GET("/logs", r.statsHandler.ListTokenUsageLogs)
-					tokenUsage.GET("/pricing", r.statsHandler.GetTokenPricingAndBudgets)
-					tokenUsage.PUT("/pricing", r.statsHandler.SaveTokenPricing)
-					tokenUsage.DELETE("/pricing/:id", r.statsHandler.DeleteTokenPricing)
-					tokenUsage.PUT("/budget", r.statsHandler.SaveTokenBudget)
-				}
-
 				config := system.Group("/config")
 				{
 					config.GET("/log", r.systemHandler.GetLogLevel)
@@ -728,6 +693,8 @@ func (r *Router) Setup(engine *gin.Engine) {
 				dify.POST("/retrieval", r.difyRetrievalHandler.Retrieval)
 				dify.GET("/retrieval", r.difyRetrievalHandler.Retrieval)
 			}
+
+			r.registerCustomRoutes(apiBetaAuth, v1)
 		}
 	}
 

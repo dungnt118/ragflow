@@ -9,6 +9,7 @@ module.exports = {
     './src/components/**/*.tsx',
     './src/layouts/**/*.tsx',
     './src/ee-stub/**/*.{ts,tsx}',
+    './src/ext/**/*.{ts,tsx}',
   ],
   theme: {
     container: {

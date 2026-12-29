@@ -16,6 +16,7 @@ companions:
 after: []
 refined: true
 risk: high
+status: done
 ---
 
 # PACK-1A (Giai đoạn 1 · Mốc M1): Dọn móng Downstream RFX-1, Seam Mở Rộng & Kiểm Chứng Sống Docker :3060

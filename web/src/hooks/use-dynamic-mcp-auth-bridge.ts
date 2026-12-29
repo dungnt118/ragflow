@@ -14,60 +14,42 @@
  *  limitations under the License.
  */
 
+import {
+  createMcpAuthRefreshCoordinator,
+  DefaultAuthRefreshTimeoutMs,
+  FreshAuthWaitResult,
+  HeaderMcpAuthorization,
+  MaxMcpAuthorizationHeaderBytes,
+  McpAuthEventMeta,
+  parseAuthExpiresAt,
+  validateDynamicAuthHeaderValue,
+  WidgetAuthEventType,
+} from '@/ext/mcp-auth-bridge';
+import {
+  extractNormalizedOrigin,
+  isAllowedParentOrigin,
+  resolveSafeParentOrigin,
+  resolveSafeReadyTargets,
+} from '@/ext/origin-matcher';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export const HEADER_MCP_AUTHORIZATION = 'X-MCP-Authorization';
-export const MAX_MCP_AUTHORIZATION_HEADER_BYTES = 16384;
+export const HEADER_MCP_AUTHORIZATION = HeaderMcpAuthorization;
+export const MAX_MCP_AUTHORIZATION_HEADER_BYTES =
+  MaxMcpAuthorizationHeaderBytes;
 
-export const WIDGET_AUTH_READY_EVENT = 'RAGFLOW_WIDGET_AUTH_READY';
-export const WIDGET_SET_AUTH_EVENT = 'RAGFLOW_WIDGET_SET_AUTH';
-export const WIDGET_CLEAR_AUTH_EVENT = 'RAGFLOW_WIDGET_CLEAR_AUTH';
-export const WIDGET_AUTH_ACK_EVENT = 'RAGFLOW_WIDGET_AUTH_ACK';
+export const WIDGET_AUTH_READY_EVENT = WidgetAuthEventType.AuthReady;
+export const WIDGET_SET_AUTH_EVENT = WidgetAuthEventType.SetAuth;
+export const WIDGET_CLEAR_AUTH_EVENT = WidgetAuthEventType.ClearAuth;
+export const WIDGET_AUTH_ACK_EVENT = WidgetAuthEventType.AuthAck;
+export const WIDGET_AUTH_EXPIRED_EVENT = WidgetAuthEventType.AuthExpired;
+export const WIDGET_AUTH_CLEARED_EVENT = WidgetAuthEventType.AuthCleared;
+
+export { isAllowedParentOrigin, validateDynamicAuthHeaderValue };
 
 interface PendingAuthFrame {
   origin: string;
   authorization: unknown;
-}
-
-function byteLengthUTF8(value: string): number {
-  if (typeof TextEncoder !== 'undefined') {
-    return new TextEncoder().encode(value).length;
-  }
-  return value.length;
-}
-
-export function validateDynamicAuthHeaderValue(
-  raw: unknown,
-): { ok: true; value: string } | { ok: false; reason: string } {
-  if (typeof raw !== 'string') {
-    return { ok: false, reason: 'non_string' };
-  }
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return { ok: false, reason: 'empty' };
-  }
-  if (byteLengthUTF8(trimmed) > MAX_MCP_AUTHORIZATION_HEADER_BYTES) {
-    return { ok: false, reason: 'too_large' };
-  }
-  for (let i = 0; i < trimmed.length; i += 1) {
-    const code = trimmed.charCodeAt(i);
-    if (code < 0x20 || code === 0x7f) {
-      return { ok: false, reason: 'control_char' };
-    }
-  }
-  return { ok: true, value: trimmed };
-}
-
-export function isAllowedParentOrigin(
-  origin: string,
-  allowedOrigins?: string[] | null,
-): boolean {
-  if (!allowedOrigins || allowedOrigins.length === 0) {
-    return true;
-  }
-  return allowedOrigins.some(
-    (item) => item === '*' || item.replace(/\/+$/, '') === origin,
-  );
+  expiresAt?: unknown;
 }
 
 export interface UseDynamicMcpAuthBridgeOptions {
@@ -91,8 +73,9 @@ export function useDynamicMcpAuthBridge({
   configLoaded,
   onClearAuth,
 }: UseDynamicMcpAuthBridgeOptions) {
-  const authTokenRef = useRef<string | null>(null);
+  const coordinatorRef = useRef(createMcpAuthRefreshCoordinator());
   const pendingFrameRef = useRef<PendingAuthFrame | null>(null);
+  const lastVerifiedParentOriginRef = useRef<string | null>(null);
   const readyEmittedRef = useRef(false);
 
   const [hasAuth, setHasAuth] = useState(false);
@@ -107,29 +90,78 @@ export function useDynamicMcpAuthBridge({
   allowedOriginsRef.current = allowedParentOrigins;
   onClearAuthRef.current = onClearAuth;
 
-  const postAck = useCallback(
-    (targetOrigin: string, ok: boolean, reason?: string) => {
+  useEffect(() => {
+    const coordinator = coordinatorRef.current;
+    return () => {
+      coordinator.dispose();
+    };
+  }, []);
+
+  const postToParent = useCallback(
+    (payload: Record<string, unknown>, targetOrigin: string) => {
       try {
-        if (window.parent && window.parent !== window) {
-          window.parent.postMessage(
-            {
-              type: WIDGET_AUTH_ACK_EVENT,
-              ok,
-              ...(reason ? { reason } : {}),
-              agentId: agentId ?? undefined,
-            },
-            targetOrigin || '*',
-          );
+        if (
+          typeof window !== 'undefined' &&
+          window.parent &&
+          window.parent !== window
+        ) {
+          window.parent.postMessage(payload, targetOrigin);
         }
       } catch {
         // Ignore cross-window postMessage errors in restricted embeds.
       }
     },
-    [agentId],
+    [],
+  );
+
+  const postAck = useCallback(
+    (targetOrigin: string, ok: boolean, reason?: string) => {
+      let resolvedTarget: string | null = null;
+      if (targetOrigin === '*') {
+        resolvedTarget = '*';
+      } else {
+        const parsed = extractNormalizedOrigin(targetOrigin);
+        resolvedTarget = parsed.ok ? parsed.value : null;
+      }
+      if (!resolvedTarget) {
+        return;
+      }
+      postToParent(
+        {
+          type: WidgetAuthEventType.AuthAck,
+          ok,
+          ...(reason ? { reason } : {}),
+          agentId: agentId ?? undefined,
+        },
+        resolvedTarget,
+      );
+    },
+    [agentId, postToParent],
+  );
+
+  const postAuthCleared = useCallback(
+    (targetOrigin: string, meta?: McpAuthEventMeta & { reason?: string }) => {
+      postToParent(
+        {
+          type: WidgetAuthEventType.AuthCleared,
+          ...(meta?.reason ? { reason: meta.reason } : {}),
+          ...(meta?.errorCode ? { errorCode: meta.errorCode } : {}),
+          ...(meta?.tool ? { tool: meta.tool } : {}),
+          agentId: agentId ?? undefined,
+        },
+        targetOrigin,
+      );
+    },
+    [agentId, postToParent],
   );
 
   const applyFrame = useCallback(
-    (frameType: string, origin: string, rawAuthorization: unknown) => {
+    (
+      frameType: string,
+      origin: string,
+      rawAuthorization: unknown,
+      rawExpiresAt?: unknown,
+    ) => {
       if (!enabledRef.current) {
         return;
       }
@@ -137,11 +169,19 @@ export function useDynamicMcpAuthBridge({
         postAck(origin, false, 'origin_not_allowed');
         return;
       }
-      if (frameType === WIDGET_CLEAR_AUTH_EVENT) {
-        authTokenRef.current = null;
+      const normalizedOrigin = extractNormalizedOrigin(origin);
+      const pinnedOrigin = normalizedOrigin.ok ? normalizedOrigin.value : null;
+      if (pinnedOrigin) {
+        lastVerifiedParentOriginRef.current = pinnedOrigin;
+      }
+      const replyTarget = pinnedOrigin ?? '*';
+
+      if (frameType === WidgetAuthEventType.ClearAuth) {
+        coordinatorRef.current.clearToken();
         pendingFrameRef.current = null;
         setHasAuth(false);
-        postAck(origin, true, 'cleared');
+        postAuthCleared(replyTarget, { reason: 'cleared' });
+        postAck(replyTarget, true, 'cleared');
         onClearAuthRef.current?.();
         return;
       }
@@ -151,14 +191,17 @@ export function useDynamicMcpAuthBridge({
           '[RAGFlow Widget] Ignored invalid X-MCP-Authorization header:',
           checked.reason,
         );
-        postAck(origin, false, checked.reason);
+        postAck(replyTarget, false, checked.reason);
         return;
       }
-      authTokenRef.current = checked.value;
+      coordinatorRef.current.setToken(
+        checked.value,
+        parseAuthExpiresAt(rawExpiresAt),
+      );
       setHasAuth(true);
-      postAck(origin, true);
+      postAck(replyTarget, true);
     },
-    [postAck],
+    [postAck, postAuthCleared],
   );
 
   // Mount-early listener captures SET_AUTH messages sent right as parent finishes rendering iframe.
@@ -178,15 +221,15 @@ export function useDynamicMcpAuthBridge({
       }
       const msgType = (payload as { type?: unknown }).type;
       if (
-        msgType !== WIDGET_SET_AUTH_EVENT &&
-        msgType !== WIDGET_CLEAR_AUTH_EVENT
+        msgType !== WidgetAuthEventType.SetAuth &&
+        msgType !== WidgetAuthEventType.ClearAuth
       ) {
         return;
       }
 
       if (!configLoadedRef.current) {
-        if (msgType === WIDGET_CLEAR_AUTH_EVENT) {
-          authTokenRef.current = null;
+        if (msgType === WidgetAuthEventType.ClearAuth) {
+          coordinatorRef.current.clearToken();
           pendingFrameRef.current = null;
           setHasAuth(false);
           onClearAuthRef.current?.();
@@ -195,6 +238,7 @@ export function useDynamicMcpAuthBridge({
         pendingFrameRef.current = {
           origin: event.origin,
           authorization: (payload as { authorization?: unknown }).authorization,
+          expiresAt: (payload as { expiresAt?: unknown }).expiresAt,
         };
         return;
       }
@@ -203,6 +247,7 @@ export function useDynamicMcpAuthBridge({
         msgType,
         event.origin,
         (payload as { authorization?: unknown }).authorization,
+        (payload as { expiresAt?: unknown }).expiresAt,
       );
     };
 
@@ -219,14 +264,19 @@ export function useDynamicMcpAuthBridge({
     }
     if (!enabled) {
       pendingFrameRef.current = null;
-      authTokenRef.current = null;
+      coordinatorRef.current.clearToken();
       setHasAuth(false);
       return;
     }
     if (pendingFrameRef.current) {
       const pending = pendingFrameRef.current;
       pendingFrameRef.current = null;
-      applyFrame(WIDGET_SET_AUTH_EVENT, pending.origin, pending.authorization);
+      applyFrame(
+        WidgetAuthEventType.SetAuth,
+        pending.origin,
+        pending.authorization,
+        pending.expiresAt,
+      );
     }
     if (
       !readyEmittedRef.current &&
@@ -235,26 +285,23 @@ export function useDynamicMcpAuthBridge({
       window.parent !== window
     ) {
       readyEmittedRef.current = true;
-      const targets =
-        allowedOriginsRef.current && allowedOriginsRef.current.length > 0
-          ? allowedOriginsRef.current
-          : ['*'];
+      const targets = resolveSafeReadyTargets({
+        allowedOrigins: allowedOriginsRef.current,
+        lastVerifiedOrigin: lastVerifiedParentOriginRef.current,
+        referrer: typeof document !== 'undefined' ? document.referrer : '',
+      });
       for (const target of targets) {
-        try {
-          window.parent.postMessage(
-            {
-              type: WIDGET_AUTH_READY_EVENT,
-              protocolVersion: 1,
-              agentId: agentId ?? undefined,
-            },
-            target,
-          );
-        } catch {
-          // Ignore single-origin target failures.
-        }
+        postToParent(
+          {
+            type: WidgetAuthEventType.AuthReady,
+            protocolVersion: 1,
+            agentId: agentId ?? undefined,
+          },
+          target,
+        );
       }
     }
-  }, [agentId, applyFrame, configLoaded, enabled]);
+  }, [agentId, applyFrame, configLoaded, enabled, postToParent]);
 
   const setManualAuth = useCallback(
     (raw: string): { ok: true } | { ok: false; reason: string } => {
@@ -265,7 +312,7 @@ export function useDynamicMcpAuthBridge({
       if (!checked.ok) {
         return { ok: false, reason: checked.reason };
       }
-      authTokenRef.current = checked.value;
+      coordinatorRef.current.setToken(checked.value, null);
       setHasAuth(true);
       return { ok: true };
     },
@@ -273,7 +320,7 @@ export function useDynamicMcpAuthBridge({
   );
 
   const clearManualAuth = useCallback(() => {
-    authTokenRef.current = null;
+    coordinatorRef.current.clearToken();
     pendingFrameRef.current = null;
     setHasAuth(false);
     onClearAuthRef.current?.();
@@ -282,16 +329,89 @@ export function useDynamicMcpAuthBridge({
   const getExtraHeaders = useCallback(():
     | Record<string, string>
     | undefined => {
-    if (!enabledRef.current || !authTokenRef.current) {
+    const token = coordinatorRef.current.getToken();
+    if (!enabledRef.current || !token) {
       return undefined;
     }
-    return { [HEADER_MCP_AUTHORIZATION]: authTokenRef.current };
+    return { [HeaderMcpAuthorization]: token };
   }, []);
+
+  const getAuthExpiresAt = useCallback(
+    () => coordinatorRef.current.getExpiresAt(),
+    [],
+  );
+
+  const waitForFreshAuth = useCallback(
+    (
+      timeoutMs = DefaultAuthRefreshTimeoutMs,
+      baselineVersion?: number,
+    ): Promise<FreshAuthWaitResult> =>
+      coordinatorRef.current.waitForFreshAuth(timeoutMs, baselineVersion),
+    [],
+  );
+
+  const requestAuthRefresh = useCallback(
+    (
+      meta: McpAuthEventMeta = {},
+      timeoutMs = DefaultAuthRefreshTimeoutMs,
+    ): Promise<FreshAuthWaitResult> => {
+      if (!enabledRef.current) {
+        return Promise.resolve({ ok: false, reason: 'aborted' });
+      }
+      const baselineVersion = coordinatorRef.current.getVersion();
+      const target = resolveSafeParentOrigin({
+        allowedOrigins: allowedOriginsRef.current,
+        lastVerifiedOrigin: lastVerifiedParentOriginRef.current,
+        referrer: typeof document !== 'undefined' ? document.referrer : '',
+      });
+      if (target) {
+        postToParent(
+          {
+            type: WidgetAuthEventType.AuthExpired,
+            ...(meta.errorCode ? { errorCode: meta.errorCode } : {}),
+            ...(meta.tool ? { tool: meta.tool } : {}),
+            agentId: agentId ?? undefined,
+          },
+          target,
+        );
+      }
+      return coordinatorRef.current.waitForFreshAuth(
+        timeoutMs,
+        baselineVersion,
+      );
+    },
+    [agentId, postToParent],
+  );
+
+  const handleSseAuthCleared = useCallback(
+    (meta: McpAuthEventMeta = {}) => {
+      coordinatorRef.current.clearToken();
+      pendingFrameRef.current = null;
+      setHasAuth(false);
+      const target = resolveSafeParentOrigin({
+        allowedOrigins: allowedOriginsRef.current,
+        lastVerifiedOrigin: lastVerifiedParentOriginRef.current,
+        referrer: typeof document !== 'undefined' ? document.referrer : '',
+      });
+      if (target) {
+        postAuthCleared(target, {
+          reason: meta.errorCode ?? 'mcp_auth_cleared',
+          errorCode: meta.errorCode,
+          tool: meta.tool,
+        });
+      }
+    },
+    [postAuthCleared],
+  );
 
   return {
     getExtraHeaders,
+    getAuthExpiresAt,
     hasAuth,
     setManualAuth,
     clearManualAuth,
+    waitForFreshAuth,
+    requestAuthRefresh,
+    handleSseAuthCleared,
   };
 }

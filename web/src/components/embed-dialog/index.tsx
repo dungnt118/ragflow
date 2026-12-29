@@ -40,6 +40,10 @@ import {
   LanguageAbbreviationMap,
   ThemeEnum,
 } from '@/constants/common';
+import {
+  MaxAllowedParentOrigins,
+  parseAllowedParentOrigins,
+} from '@/ext/origin-matcher';
 import { IModalProps } from '@/interfaces/common';
 import { Routes } from '@/routes';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -62,68 +66,8 @@ import { Textarea } from '../ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 
 const MAX_EMBED_USER_ID_LENGTH = 255;
-const MAX_ALLOWED_PARENT_ORIGINS = 20;
 
-export function parseAllowedParentOrigins(raw: string | undefined): {
-  origins: string[];
-  error?: string;
-} {
-  const entries = (raw || '')
-    .split(/[\n,]/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (entries.length === 0) {
-    return { origins: [] };
-  }
-  const hasWildcard = entries.some((entry) => entry === '*');
-  const explicitEntries = entries.filter((entry) => entry !== '*');
-  if (hasWildcard && explicitEntries.length > 0) {
-    return {
-      origins: [],
-      error: "Cannot mix '*' with explicit parent origins.",
-    };
-  }
-  if (hasWildcard) {
-    return { origins: [] };
-  }
-  const normalized: string[] = [];
-  const seen = new Set<string>();
-  for (const item of explicitEntries) {
-    try {
-      const parsed = new URL(item);
-      if (
-        (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
-        (parsed.pathname !== '' && parsed.pathname !== '/') ||
-        parsed.search ||
-        parsed.hash ||
-        parsed.username ||
-        parsed.password
-      ) {
-        return {
-          origins: [],
-          error: `Invalid origin "${item}". Expected http(s)://host[:port].`,
-        };
-      }
-      const clean = parsed.origin;
-      if (!seen.has(clean)) {
-        seen.add(clean);
-        normalized.push(clean);
-      }
-    } catch {
-      return {
-        origins: [],
-        error: `Invalid origin "${item}". Expected http(s)://host[:port].`,
-      };
-    }
-  }
-  if (normalized.length > MAX_ALLOWED_PARENT_ORIGINS) {
-    return {
-      origins: [],
-      error: `At most ${MAX_ALLOWED_PARENT_ORIGINS} explicit origins allowed.`,
-    };
-  }
-  return { origins: normalized };
-}
+export { parseAllowedParentOrigins };
 
 const FormSchema = z
   .object({
@@ -603,15 +547,17 @@ window.addEventListener('message',e=>{
                                 <TooltipContent className="max-w-xs text-xs">
                                   Leave empty (or enter *) to allow any
                                   embedding origin for frictionless testing. For
-                                  stricter lockdown later, list up to 20 origins
-                                  (e.g. https://erp.company.local).
+                                  stricter lockdown later, list up to{' '}
+                                  {MaxAllowedParentOrigins} origins or
+                                  single-label wildcards (e.g.
+                                  https://erp.company.local, https://*.qltn.vn).
                                 </TooltipContent>
                               </Tooltip>
                             </div>
                             <FormControl>
                               <Textarea
                                 rows={2}
-                                placeholder="* (empty = Allow-All) or one http(s)://host[:port] per line"
+                                placeholder="* (empty = Allow-All) or one http(s)://[*.]host[:port] per line"
                                 {...field}
                               />
                             </FormControl>

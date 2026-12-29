@@ -28,7 +28,7 @@ jest.mock('react-syntax-highlighter/dist/esm/styles/prism', () => ({
   oneLight: {},
 }));
 
-import EmbedDialog from '..';
+import EmbedDialog, { parseAllowedParentOrigins } from '..';
 
 const renderAgentEmbedDialog = (props: Record<string, unknown> = {}) =>
   render(
@@ -84,5 +84,53 @@ describe('EmbedDialog widget settings persistence', () => {
 
     expect(screen.getByRole('radio', { name: 'chat.dark' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'chat.light' })).not.toBeChecked();
+  });
+
+  it('[GW-02] accepts 500 origins including https://*.qltn.vn and rejects 501 or invalid wildcards', async () => {
+    const valid500 = [
+      'https://*.qltn.vn',
+      ...Array.from(
+        { length: 499 },
+        (_, idx) => `https://b-${idx + 1}.qltn.vn`,
+      ),
+    ].join('\n');
+    expect(parseAllowedParentOrigins(valid500).origins).toHaveLength(500);
+    expect(
+      parseAllowedParentOrigins(`${valid500}\nhttps://b-500.qltn.vn`).error,
+    ).toContain('500');
+    expect(parseAllowedParentOrigins('https://*.com').error).toBeDefined();
+
+    const onSaveWidgetSettings = jest.fn().mockResolvedValue(undefined);
+    renderAgentEmbedDialog({
+      onSaveWidgetSettings,
+      initialWidgetSettings: {
+        strictOriginCheck: true,
+        allowedParentOriginsText: valid500,
+      },
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'flow.save widget settings' }),
+    );
+    await waitFor(() => expect(onSaveWidgetSettings).toHaveBeenCalledTimes(1));
+
+    // Invalid wildcard https://*.com blocks saving.
+    const onSaveInvalid = jest.fn().mockResolvedValue(undefined);
+    renderAgentEmbedDialog({
+      onSaveWidgetSettings: onSaveInvalid,
+      initialWidgetSettings: {
+        allowedParentOriginsText: 'https://*.com',
+      },
+    });
+    const saveButtons = screen.getAllByRole('button', {
+      name: 'flow.save widget settings',
+    });
+    fireEvent.click(saveButtons[saveButtons.length - 1]);
+    await waitFor(() =>
+      expect(
+        screen.getByText(/single-label TLD wildcard is not allowed/i),
+      ).toBeInTheDocument(),
+    );
+    expect(onSaveInvalid).not.toHaveBeenCalled();
   });
 });

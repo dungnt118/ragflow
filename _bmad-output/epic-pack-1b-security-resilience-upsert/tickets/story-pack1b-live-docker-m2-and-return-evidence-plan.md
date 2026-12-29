@@ -3,7 +3,7 @@ title: '[PACK-1B · LIVE GATE M2] Backup MySQL, Full Build/Test, Deploy :3060 + 
 type: chore
 ticket: 7
 created: '2026-12-30'
-status: built
+status: done
 baseline_revision: '9940f511f6effb7ce73378439b0e19f183c9d5fb'
 route: full
 route_source: pinned

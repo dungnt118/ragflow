@@ -1127,6 +1127,9 @@ func validatePromptConfigParameters(promptConfig map[string]interface{}) error {
 	if _, err := agentic_rag.ParseOverride(promptConfig["agentic_rag"]); err != nil {
 		return err
 	}
+	if err := validatePromptConfigWidgetAuth(promptConfig); err != nil {
+		return err
+	}
 	parameters, ok := promptConfig["parameters"].([]interface{})
 	if !ok {
 		return nil
@@ -1313,7 +1316,7 @@ func mergeJSONMap(base entity.JSONMap, patch map[string]interface{}) entity.JSON
 	}
 	for key, value := range patch {
 		// Agentic RAG overrides replace the whole override so omitted keys inherit defaults.
-		if object, ok := mapFromValue(value); ok && key != "agentic_rag" {
+		if object, ok := mapFromValue(value); ok && key != "agentic_rag" && key != "widget_auth_config" {
 			if previous, ok := mapFromValue(merged[key]); ok {
 				value = mergeJSONMap(entity.JSONMap(previous), object)
 			}

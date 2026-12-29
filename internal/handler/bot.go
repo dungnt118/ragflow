@@ -76,6 +76,9 @@ func (h *BotHandler) ChatbotInfo(c *gin.Context) {
 		common.RespondError(c, common.CodeArgumentError, "`dialog_id` is required.")
 		return
 	}
+	if !h.enforceBotGate(c, dialogID, false) {
+		return
+	}
 	title, avatar, prologue, llmID, hasWebSearch, ec, err := h.botService.ChatbotInfo(
 		c.Request.Context(), dialogID)
 	if err != nil {
@@ -268,6 +271,9 @@ func (h *BotHandler) ChatbotCompletion(c *gin.Context) {
 		common.RespondError(c, common.CodeArgumentError, "`dialog_id` is required.")
 		return
 	}
+	if !h.enforceBotGate(c, dialogID, false) {
+		return
+	}
 	var body service.ChatbotCompletionRequest
 	// ContentLength != 0 (not > 0) so chunked requests carrying a
 	// valid JSON body with ContentLength == -1 still bind. The old
@@ -328,7 +334,7 @@ func (h *BotHandler) GetAgentbotLogs(c *gin.Context) {
 	// A beta token with DialogID is restricted to that agent. Tokens without
 	// DialogID remain tenant-scoped and are checked by AgentbotLogs through
 	// the existing Canvas access guard.
-	if !enforceBotScope(c, agentIDStr) {
+	if !h.enforceBotGate(c, agentIDStr, true) {
 		return
 	}
 	data, ec, err := h.botService.AgentbotLogs(c.Request.Context(), agentIDStr, messageID)
@@ -385,7 +391,7 @@ func (h *BotHandler) ChatbotFeedback(c *gin.Context) {
 		common.RespondError(c, common.CodeArgumentError, "`dialog_id`, `session_id`, and `msg_id` are required.")
 		return
 	}
-	if !enforceBotScope(c, dialogID) {
+	if !h.enforceBotGate(c, dialogID, false) {
 		return
 	}
 	fbSvc, ok := h.botService.(botFeedbackService)
@@ -435,7 +441,7 @@ func (h *BotHandler) AgentbotFeedback(c *gin.Context) {
 		common.RespondError(c, common.CodeArgumentError, "`agent_id`, `session_id`, and `msg_id` are required.")
 		return
 	}
-	if !enforceBotScope(c, agentID) {
+	if !h.enforceBotGate(c, agentID, true) {
 		return
 	}
 	fbSvc, ok := h.botService.(botFeedbackService)
@@ -466,6 +472,11 @@ func (h *BotHandler) AgentbotFeedback(c *gin.Context) {
 		return
 	}
 	common.RespondSuccess(c, data, "success")
+}
+
+func (h *BotHandler) enforceBotGate(c *gin.Context, id string, isAgent bool) bool {
+	svc, ok := h.botService.(interface{ BotWidgetAuthConfig(context.Context, string, bool, string) *entity.WidgetAuthConfig })
+	return enforceBotScope(c, id) && (!ok || enforceWidgetOrigin(c, svc.BotWidgetAuthConfig(c.Request.Context(), id, isAgent, c.Query("release"))))
 }
 
 func enforceWidgetOrigin(c *gin.Context, cfg *entity.WidgetAuthConfig) bool {

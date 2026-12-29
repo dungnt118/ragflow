@@ -22,19 +22,21 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+
+	"ragflow/internal/ext/gateway"
 )
 
 const (
 	corsAllowMethods  = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
 	corsAllowHeaders  = "Authorization, Content-Type, X-MCP-Authorization"
-	corsExposeHeaders = "X-RAGFlow-Error-Scope"
+	corsExposeHeaders = "X-RAGFlow-Error-Scope, Retry-After"
 	corsMaxAge        = "86400"
 )
 
 type corsPolicy struct {
 	disabled bool
 	allowAll bool
-	allowed  map[string]struct{}
+	allowed  []string
 }
 
 func resolveCORSPolicy() corsPolicy {
@@ -49,18 +51,22 @@ func resolveCORSPolicy() corsPolicy {
 	if trimmed == "*" {
 		return corsPolicy{allowAll: true}
 	}
-	allowed := make(map[string]struct{})
+	allowed := make([]string, 0)
+	hasEntries := false
 	for _, part := range strings.Split(trimmed, ",") {
 		origin := strings.TrimRight(strings.TrimSpace(part), "/")
 		if origin == "" {
 			continue
 		}
+		hasEntries = true
 		if origin == "*" {
 			return corsPolicy{allowAll: true}
 		}
-		allowed[origin] = struct{}{}
+		if normalized, err := gateway.NormalizeOriginPattern(origin); err == nil {
+			allowed = append(allowed, normalized)
+		}
 	}
-	if len(allowed) == 0 {
+	if !hasEntries {
 		return corsPolicy{disabled: true}
 	}
 	return corsPolicy{allowed: allowed}
@@ -101,7 +107,7 @@ func CORSMiddleware() gin.HandlerFunc {
 			c.Writer.Header().Add("Vary", "Access-Control-Request-Method")
 			c.Writer.Header().Add("Vary", "Access-Control-Request-Headers")
 		}
-		_, originMatched := policy.allowed[reqOrigin]
+		originMatched := gateway.MatchStrictOriginList(policy.allowed, reqOrigin)
 		if originMatched {
 			c.Header("Access-Control-Allow-Origin", reqOrigin)
 			c.Header("Access-Control-Allow-Methods", corsAllowMethods)

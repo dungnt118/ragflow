@@ -18,6 +18,7 @@ package entity
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -82,5 +83,91 @@ func TestWidgetAuthConfig_StrictOriginValidationAndEnforcement(t *testing.T) {
 	}
 	if ok, _ := IsOriginAllowed(DefaultWidgetAuthConfig(), "https://anything.example"); !ok {
 		t.Fatal("non-strict config should allow origins by default")
+	}
+}
+
+func TestWidgetAuthConfig_WildcardAndMax500Origins_GW01_GW02(t *testing.T) {
+	if MaxWidgetAllowedParentOrigins != 500 {
+		t.Fatalf("MaxWidgetAllowedParentOrigins = %d, want 500", MaxWidgetAllowedParentOrigins)
+	}
+
+	// GW-01: Single-label wildcard normalizes, dedupes, and satisfies strict_origin_check.
+	cfg, err := ValidateWidgetAuthConfig(&WidgetAuthConfig{
+		DynamicMCPAuthEnabled: true,
+		StrictOriginCheck:     true,
+		AllowedParentOrigins:  []string{"HTTPS://*.QLTN.VN", "https://*.qltn.vn"},
+	})
+	if err != nil {
+		t.Fatalf("ValidateWidgetAuthConfig wildcard failed: %v", err)
+	}
+	if len(cfg.AllowedParentOrigins) != 1 || cfg.AllowedParentOrigins[0] != "https://*.qltn.vn" {
+		t.Fatalf("unexpected normalized wildcard origins: %+v", cfg.AllowedParentOrigins)
+	}
+
+	for _, allowed := range []string{
+		"https://toa-nha-25.qltn.vn",
+		"HTTPS://TOA-NHA-25.QLTN.VN",
+		"https://toa-nha-25.qltn.vn/embed/chat?id=1",
+	} {
+		if ok, reason := IsOriginAllowed(cfg, allowed); !ok {
+			t.Fatalf("expected %q to be allowed, rejected: %s", allowed, reason)
+		}
+	}
+	for _, rejected := range []string{
+		"http://toa-nha-25.qltn.vn",
+		"https://qltn.vn",
+		"https://a.b.qltn.vn",
+		"https://evil-qltn.vn",
+		"https://qltn.vn.evil.com",
+		"https://toa-nha-25.qltn.vn:8443",
+		"https://*.qltn.vn",
+	} {
+		if ok, _ := IsOriginAllowed(cfg, rejected); ok {
+			t.Fatalf("expected %q to be rejected by https://*.qltn.vn", rejected)
+		}
+	}
+
+	for _, badPattern := range []string{
+		"https://*",
+		"https://*.com",
+		"https://*.*.qltn.vn",
+		"https://foo*.qltn.vn",
+		"https://*.168.1.1",
+		"https://*.qltn.vn/path",
+		"https://user@*.qltn.vn",
+	} {
+		if _, err := ValidateWidgetAuthConfig(&WidgetAuthConfig{
+			AllowedParentOrigins: []string{badPattern},
+		}); !errors.Is(err, ErrInvalidWidgetAuthConfig) {
+			t.Fatalf("pattern %q expected ErrInvalidWidgetAuthConfig, got %v", badPattern, err)
+		}
+	}
+
+	// Mixing '*' with wildcard or explicit origin must be rejected.
+	if _, err := ValidateWidgetAuthConfig(&WidgetAuthConfig{
+		AllowedParentOrigins: []string{"*", "https://*.qltn.vn"},
+	}); !errors.Is(err, ErrInvalidWidgetAuthConfig) {
+		t.Fatalf("mixing '*' with wildcard expected ErrInvalidWidgetAuthConfig, got %v", err)
+	}
+
+	// GW-02: 500 origins PASS, 501 origins REJECT.
+	origins500 := make([]string, 500)
+	for i := range origins500 {
+		origins500[i] = fmt.Sprintf("https://toa-nha-%d.qltn.vn", i+1)
+	}
+	validated500, err := ValidateWidgetAuthConfig(&WidgetAuthConfig{
+		StrictOriginCheck:    true,
+		AllowedParentOrigins: origins500,
+	})
+	if err != nil || len(validated500.AllowedParentOrigins) != 500 {
+		t.Fatalf("500 origins should pass: len=%d err=%v", len(validated500.AllowedParentOrigins), err)
+	}
+
+	origins501 := append(append([]string{}, origins500...), "https://toa-nha-501.qltn.vn")
+	if _, err := ValidateWidgetAuthConfig(&WidgetAuthConfig{
+		StrictOriginCheck:    true,
+		AllowedParentOrigins: origins501,
+	}); !errors.Is(err, ErrInvalidWidgetAuthConfig) {
+		t.Fatalf("501 origins expected ErrInvalidWidgetAuthConfig, got %v", err)
 	}
 }

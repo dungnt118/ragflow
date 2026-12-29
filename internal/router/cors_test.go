@@ -219,3 +219,130 @@ func TestMCPDynamicAuthMiddleware_RoutesAndValidation(t *testing.T) {
 		}
 	})
 }
+
+func TestCORSMiddleware_WildcardSubdomainOrigin_GW04(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	newTestEngine := func() *gin.Engine {
+		e := gin.New()
+		e.Use(CORSMiddleware())
+		e.POST("/api/v1/chatbots/d1/completions", func(c *gin.Context) {
+			c.Status(http.StatusOK)
+		})
+		return e
+	}
+
+	t.Setenv("RAGFLOW_CORS_ALLOWED_ORIGINS", "https://*.qltn.vn, https://portal.demego.vn/")
+	e := newTestEngine()
+
+	// Matching single-label subdomain preflight & actual request
+	for _, origin := range []string{"https://toa-nha-25.qltn.vn", "https://TOA-NHA-25.QLTN.VN", "https://portal.demego.vn"} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodOptions, "/api/v1/chatbots/d1/completions", nil)
+		req.Header.Set("Origin", origin)
+		e.ServeHTTP(w, req)
+		if w.Code != http.StatusNoContent {
+			t.Fatalf("OPTIONS origin %q status = %d, want 204", origin, w.Code)
+		}
+		if got := w.Header().Get("Access-Control-Allow-Origin"); got != origin {
+			t.Fatalf("OPTIONS origin %q ACAO = %q, want %q", origin, got, origin)
+		}
+		if got := w.Header().Get("Vary"); got != "Origin" {
+			t.Fatalf("OPTIONS origin %q Vary = %q, want Origin", origin, got)
+		}
+		if !strings.Contains(w.Header().Get("Access-Control-Expose-Headers"), "Retry-After") {
+			t.Fatalf("Expose-Headers missing Retry-After: %q", w.Header().Get("Access-Control-Expose-Headers"))
+		}
+	}
+
+	// Disallowed origins: apex, multi-label, wrong scheme, spoofed domain, wrong port, malformed path/query/wildcard
+	for _, badOrigin := range []string{
+		"https://qltn.vn",
+		"https://a.b.qltn.vn",
+		"http://toa-nha-25.qltn.vn",
+		"https://evil-qltn.vn",
+		"https://qltn.vn.evil.com",
+		"https://toa-nha-25.qltn.vn:8443",
+		"https://toa-nha-25.qltn.vn/evil",
+		"https://toa-nha-25.qltn.vn?x=1",
+		"https://*.qltn.vn",
+		"https://evil.com",
+	} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodOptions, "/api/v1/chatbots/d1/completions", nil)
+		req.Header.Set("Origin", badOrigin)
+		e.ServeHTTP(w, req)
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("OPTIONS bad origin %q status = %d, want 403", badOrigin, w.Code)
+		}
+		if got := w.Header().Get("Access-Control-Allow-Origin"); got != "" {
+			t.Fatalf("OPTIONS bad origin %q must not emit ACAO, got %q", badOrigin, got)
+		}
+	}
+
+	// Invalid wildcard patterns in env fail closed with 403 + Vary: Origin (not disabled).
+	t.Setenv("RAGFLOW_CORS_ALLOWED_ORIGINS", "https://*.com, https://*")
+	wFailClosed := httptest.NewRecorder()
+	reqFailClosed := httptest.NewRequest(http.MethodOptions, "/api/v1/chatbots/d1/completions", nil)
+	reqFailClosed.Header.Set("Origin", "https://example.com")
+	e.ServeHTTP(wFailClosed, reqFailClosed)
+	if wFailClosed.Code != http.StatusForbidden {
+		t.Fatalf("invalid wildcard env must fail closed with 403, got %d", wFailClosed.Code)
+	}
+	if wFailClosed.Header().Get("Vary") != "Origin" {
+		t.Fatalf("invalid wildcard env must emit Vary: Origin, got %q", wFailClosed.Header().Get("Vary"))
+	}
+	if wFailClosed.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("invalid wildcard env must not emit ACAO, got %q", wFailClosed.Header().Get("Access-Control-Allow-Origin"))
+	}
+}
+
+func TestRouterSetup_PublicCompletionRateLimitWired_GW05(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	eng := gin.New()
+	var matchedHandlers []string
+	eng.Use(func(c *gin.Context) {
+		matchedHandlers = append([]string(nil), c.HandlerNames()...)
+		c.AbortWithStatus(http.StatusTeapot)
+	})
+	r := &Router{
+		authHandler:       handler.NewAuthHandler(),
+		botHandler:        handler.NewBotHandler(nil),
+		openaiChatHandler: &handler.OpenAIChatHandler{},
+	}
+	r.Setup(eng)
+
+	cases := []struct {
+		path     string
+		wantMCP  bool
+	}{
+		{path: "/api/v1/chatbots/dlg-1/completions", wantMCP: false},
+		{path: "/api/v1/agentbots/agt-1/completions", wantMCP: true},
+		{path: "/api/v1/openai/chat-1/chat/completions", wantMCP: false},
+	}
+	for _, tc := range cases {
+		matchedHandlers = nil
+		w := httptest.NewRecorder()
+		eng.ServeHTTP(w, httptest.NewRequest(http.MethodPost, tc.path, nil))
+		if w.Code != http.StatusTeapot {
+			t.Fatalf("POST %s expected observer abort 418, got %d (route missing?)", tc.path, w.Code)
+		}
+		hasRL := false
+		hasMCP := false
+		for _, name := range matchedHandlers {
+			if strings.Contains(name, "PublicCompletionRateLimitMiddleware") || strings.Contains(name, "newPublicCompletionRateLimitMiddleware") {
+				hasRL = true
+			}
+			if strings.Contains(name, "MCPDynamicAuthMiddleware") {
+				hasMCP = true
+			}
+		}
+		if !hasRL {
+			t.Fatalf("POST %s handler chain=%v missing PublicCompletionRateLimitMiddleware", tc.path, matchedHandlers)
+		}
+		if tc.wantMCP && !hasMCP {
+			t.Fatalf("POST %s handler chain=%v missing MCPDynamicAuthMiddleware", tc.path, matchedHandlers)
+		}
+	}
+}

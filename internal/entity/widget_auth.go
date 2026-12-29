@@ -20,13 +20,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"unicode/utf8"
+
+	"ragflow/internal/ext/gateway"
 )
 
 const (
-	MaxWidgetAllowedParentOrigins = 20
+	MaxWidgetAllowedParentOrigins = gateway.MaxAllowedParentOrigins
 	MaxToolNarrationPromptLength  = 2000
 )
 
@@ -107,7 +108,7 @@ func ValidateWidgetAuthConfig(cfg *WidgetAuthConfig) (*WidgetAuthConfig, error) 
 			hasWildcard = true
 			continue
 		}
-		origin, err := normalizeStrictOrigin(trimmed)
+		origin, err := gateway.NormalizeOriginPattern(trimmed)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrInvalidWidgetAuthConfig, err)
 		}
@@ -191,63 +192,12 @@ func IsOriginAllowed(cfg *WidgetAuthConfig, rawOrigin string) (bool, string) {
 	if trimmed == "" {
 		return false, "missing Origin/Referer header"
 	}
-	origin, err := extractNormalizedOrigin(trimmed)
+	origin, err := gateway.ExtractNormalizedOrigin(trimmed)
 	if err != nil {
 		return false, err.Error()
 	}
-	for _, allowed := range cfg.AllowedParentOrigins {
-		if strings.EqualFold(strings.TrimSpace(allowed), origin) {
-			return true, ""
-		}
+	if gateway.MatchOriginList(cfg.AllowedParentOrigins, origin) {
+		return true, ""
 	}
 	return false, fmt.Sprintf("origin %q is not in allowed_parent_origins", origin)
-}
-
-func extractNormalizedOrigin(raw string) (string, error) {
-	parsed, err := url.Parse(raw)
-	if err != nil || parsed == nil {
-		return "", fmt.Errorf("malformed origin %q", raw)
-	}
-	scheme := strings.ToLower(parsed.Scheme)
-	if scheme != "http" && scheme != "https" {
-		return "", fmt.Errorf("origin %q must use http:// or https://", raw)
-	}
-	if parsed.User != nil {
-		return "", fmt.Errorf("origin %q must not contain credentials", raw)
-	}
-	host := strings.TrimSpace(parsed.Hostname())
-	if host == "" {
-		return "", fmt.Errorf("origin %q missing host", raw)
-	}
-	port := parsed.Port()
-	if port != "" {
-		return fmt.Sprintf("%s://%s:%s", scheme, strings.ToLower(host), port), nil
-	}
-	return fmt.Sprintf("%s://%s", scheme, strings.ToLower(host)), nil
-}
-
-func normalizeStrictOrigin(raw string) (string, error) {
-	parsed, err := url.Parse(raw)
-	if err != nil || parsed == nil {
-		return "", fmt.Errorf("malformed origin %q", raw)
-	}
-	scheme := strings.ToLower(parsed.Scheme)
-	if scheme != "http" && scheme != "https" {
-		return "", fmt.Errorf("origin %q must use http:// or https://", raw)
-	}
-	if parsed.User != nil {
-		return "", fmt.Errorf("origin %q must not contain credentials", raw)
-	}
-	host := strings.TrimSpace(parsed.Hostname())
-	if host == "" {
-		return "", fmt.Errorf("origin %q missing host", raw)
-	}
-	if parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
-		return "", fmt.Errorf("origin %q must contain only scheme://host[:port] without path, query, or fragment", raw)
-	}
-	port := parsed.Port()
-	if port != "" {
-		return fmt.Sprintf("%s://%s:%s", scheme, strings.ToLower(host), port), nil
-	}
-	return fmt.Sprintf("%s://%s", scheme, strings.ToLower(host)), nil
 }

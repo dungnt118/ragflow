@@ -171,6 +171,8 @@ func TestCustomV1RoutesRegisteredWithAuthAndToggleMiddleware(t *testing.T) {
 		{http.MethodGet, "/api/v1/datasets/embd-migration/inspect", "/api/v1/datasets/embd-migration/inspect", ".InspectLegacyEmbdIDs-fm", ToggleDataset},
 		{http.MethodPost, "/api/v1/datasets/embd-migration/apply", "/api/v1/datasets/embd-migration/apply", ".ApplyLegacyEmbdMigration-fm", ToggleDataset},
 		{http.MethodPost, "/api/v1/datasets/:dataset_id/documents/resync", "/api/v1/datasets/ds-1/documents/resync", ".ResyncDataset-fm", ToggleDataset},
+		{http.MethodPut, "/api/v1/datasets/:dataset_id/documents/external/:source_key", "/api/v1/datasets/ds-1/documents/external/src-key-1", ".UpsertExternalDocument-fm", ToggleDataset},
+		{http.MethodDelete, "/api/v1/datasets/:dataset_id/documents/external/:source_key", "/api/v1/datasets/ds-1/documents/external/src-key-1", ".DeleteExternalDocument-fm", ToggleDataset},
 		{http.MethodPost, "/api/v1/datasets/:dataset_id/compilation/pause", "/api/v1/datasets/ds-1/compilation/pause", ".PauseCompilation-fm", ToggleDataset},
 		{http.MethodPost, "/api/v1/datasets/:dataset_id/compilation/resume", "/api/v1/datasets/ds-1/compilation/resume", ".ResumeCompilation-fm", ToggleDataset},
 		{http.MethodPost, "/api/v1/files/download", "/api/v1/files/download", ".BatchDownload-fm", ToggleFile},
@@ -295,15 +297,44 @@ func TestCustomRoutesNilSafety(t *testing.T) {
 }
 
 func TestPack1BUpsertAPINotRegisteredAndUpstreamRoutesPreserved(t *testing.T) {
-	engine, matchedHandlers, _, _ := newTestRouterEngine(t)
+	engine, matchedHandlers, matchedFullPath, matchedHandler := newTestRouterEngine(t)
 
-	// INV-2: UPSERT_API endpoints belong to PACK-1B and must NOT be registered in PACK-1A.
-	for _, method := range []string{http.MethodPut, http.MethodDelete} {
+	// PACK-1B: UPSERT_API PUT/DELETE endpoints are registered with AuthMiddleware + ToggleDataset,
+	// while GET/POST on the same external path must remain 404.
+	toggleName := handlerFuncName(ToggleDataset())
+	for _, tc := range []struct {
+		method        string
+		handlerSuffix string
+	}{
+		{http.MethodPut, ".UpsertExternalDocument-fm"},
+		{http.MethodDelete, ".DeleteExternalDocument-fm"},
+	} {
+		resp := httptest.NewRecorder()
+		req := httptest.NewRequest(tc.method, "/api/v1/datasets/ds-1/documents/external/src-key-1", nil)
+		engine.ServeHTTP(resp, req)
+		if resp.Code != http.StatusUnauthorized {
+			t.Fatalf("%s /api/v1/datasets/ds-1/documents/external/src-key-1 returned %d, want 401 from AuthMiddleware", tc.method, resp.Code)
+		}
+		if *matchedFullPath != "/api/v1/datasets/:dataset_id/documents/external/:source_key" {
+			t.Fatalf("%s matched fullPath=%q, want /api/v1/datasets/:dataset_id/documents/external/:source_key", tc.method, *matchedFullPath)
+		}
+		if !strings.HasSuffix(*matchedHandler, tc.handlerSuffix) {
+			t.Fatalf("%s matched handler=%q, want suffix %q", tc.method, *matchedHandler, tc.handlerSuffix)
+		}
+		if !containsSubstring(*matchedHandlers, "AuthMiddleware") {
+			t.Fatalf("%s middleware chain=%v missing AuthMiddleware", tc.method, *matchedHandlers)
+		}
+		if !containsSubstring(*matchedHandlers, toggleName) {
+			t.Fatalf("%s middleware chain=%v missing ToggleDataset (%q)", tc.method, *matchedHandlers, toggleName)
+		}
+	}
+
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
 		resp := httptest.NewRecorder()
 		req := httptest.NewRequest(method, "/api/v1/datasets/ds-1/documents/external/src-key-1", nil)
 		engine.ServeHTTP(resp, req)
 		if resp.Code != http.StatusNotFound {
-			t.Fatalf("%s /api/v1/datasets/ds-1/documents/external/src-key-1 returned %d, want 404 (PACK-1B must not leak into PACK-1A)", method, resp.Code)
+			t.Fatalf("%s /api/v1/datasets/ds-1/documents/external/src-key-1 returned %d, want 404", method, resp.Code)
 		}
 	}
 

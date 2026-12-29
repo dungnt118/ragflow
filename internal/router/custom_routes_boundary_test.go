@@ -29,8 +29,8 @@ import (
 // TestRouterSetupHasNoDuplicateMethodPathRoutesAndRegistersAll25CustomRoutes [P0]
 // guards the RFX-1 thin-seam extraction across router.go, agent_routes.go, and
 // custom_routes.go: no (Method, Path) pair may be registered twice across the
-// entire Gin engine, and all 25 extracted custom routes (2 beta-auth + 19 v1 +
-// 4 agent) must exist in the compiled route table.
+// entire Gin engine, and all 27 extracted custom routes (2 beta-auth + 21 v1 +
+// 4 agent, including PACK-1B UPSERT_API PUT/DELETE) must exist in the compiled route table.
 func TestRouterSetupHasNoDuplicateMethodPathRoutesAndRegistersAll25CustomRoutes(t *testing.T) {
 	engine, _, _, _ := newTestRouterEngine(t)
 
@@ -43,16 +43,18 @@ func TestRouterSetupHasNoDuplicateMethodPathRoutesAndRegistersAll25CustomRoutes(
 		seen[key] = rt.Handler
 	}
 
-	expectedCustom25 := []string{
+	expectedCustom27 := []string{
 		// 2 beta-auth custom routes
 		"PUT /api/v1/chatbots/:dialog_id/sessions/:session_id/messages/:msg_id/feedback",
 		"PUT /api/v1/agentbots/:agent_id/sessions/:session_id/messages/:msg_id/feedback",
-		// 19 v1 custom routes
+		// 21 v1 custom routes
 		"GET /api/v1/chats/:chat_id/feedback-sessions",
 		"GET /api/v1/feedback/sessions",
 		"GET /api/v1/datasets/embd-migration/inspect",
 		"POST /api/v1/datasets/embd-migration/apply",
 		"POST /api/v1/datasets/:dataset_id/documents/resync",
+		"PUT /api/v1/datasets/:dataset_id/documents/external/:source_key",
+		"DELETE /api/v1/datasets/:dataset_id/documents/external/:source_key",
 		"POST /api/v1/datasets/:dataset_id/compilation/pause",
 		"POST /api/v1/datasets/:dataset_id/compilation/resume",
 		"POST /api/v1/files/download",
@@ -74,10 +76,10 @@ func TestRouterSetupHasNoDuplicateMethodPathRoutesAndRegistersAll25CustomRoutes(
 		"PUT /api/v1/agents/:canvas_id/sessions/:session_id/messages/:msg_id/feedback",
 	}
 
-	if len(expectedCustom25) != 25 {
-		t.Fatalf("expectedCustom25 invariant broken: len=%d", len(expectedCustom25))
+	if len(expectedCustom27) != 27 {
+		t.Fatalf("expectedCustom27 invariant broken: len=%d", len(expectedCustom27))
 	}
-	for _, key := range expectedCustom25 {
+	for _, key := range expectedCustom27 {
 		if _, ok := seen[key]; !ok {
 			t.Fatalf("custom route %s missing from engine.Routes()", key)
 		}
@@ -147,6 +149,38 @@ func TestCustomRoutesStaticVsParamSiblingPrecedence(t *testing.T) {
 			wantHandler:  ".CreateModelGroup-fm",
 			wantHTTPCode: http.StatusUnauthorized,
 		},
+		{
+			name:         "custom external document upsert PUT",
+			method:       http.MethodPut,
+			requestPath:  "/api/v1/datasets/ds-1/documents/external/src-key-1",
+			wantPattern:  "/api/v1/datasets/:dataset_id/documents/external/:source_key",
+			wantHandler:  ".UpsertExternalDocument-fm",
+			wantHTTPCode: http.StatusUnauthorized,
+		},
+		{
+			name:         "core param document metadata config PUT stays unshadowed",
+			method:       http.MethodPut,
+			requestPath:  "/api/v1/datasets/ds-1/documents/doc-1/metadata/config",
+			wantPattern:  "/api/v1/datasets/:dataset_id/documents/:document_id/metadata/config",
+			wantHandler:  ".UpdateDocumentMetadataConfig-fm",
+			wantHTTPCode: http.StatusUnauthorized,
+		},
+		{
+			name:         "custom external document delete DELETE",
+			method:       http.MethodDelete,
+			requestPath:  "/api/v1/datasets/ds-1/documents/external/src-key-1",
+			wantPattern:  "/api/v1/datasets/:dataset_id/documents/external/:source_key",
+			wantHandler:  ".DeleteExternalDocument-fm",
+			wantHTTPCode: http.StatusUnauthorized,
+		},
+		{
+			name:         "core param document chunks DELETE stays unshadowed",
+			method:       http.MethodDelete,
+			requestPath:  "/api/v1/datasets/ds-1/documents/doc-1/chunks",
+			wantPattern:  "/api/v1/datasets/:dataset_id/documents/:document_id/chunks",
+			wantHandler:  ".RemoveChunks-fm",
+			wantHTTPCode: http.StatusUnauthorized,
+		},
 	}
 
 	for _, tc := range cases {
@@ -169,10 +203,11 @@ func TestCustomRoutesStaticVsParamSiblingPrecedence(t *testing.T) {
 }
 
 // TestCustomRoutesWrongMethodsAndPack1BReturnJSON404 [P1] verifies that wrong
-// HTTP verbs on custom routes and PACK-1B UPSERT_API endpoints fall through to
-// handler.HandleNoRoute with structured JSON HTTP 404.
+// HTTP verbs on custom routes (including GET/POST on PACK-1B UPSERT_API path)
+// fall through to handler.HandleNoRoute with structured JSON HTTP 404, while
+// PUT/DELETE on UPSERT_API are registered behind AuthMiddleware + ToggleDataset.
 func TestCustomRoutesWrongMethodsAndPack1BReturnJSON404(t *testing.T) {
-	engine, _, _, _ := newTestRouterEngine(t)
+	engine, matchedHandlers, _, _ := newTestRouterEngine(t)
 
 	cases := []struct {
 		method string
@@ -185,10 +220,9 @@ func TestCustomRoutesWrongMethodsAndPack1BReturnJSON404(t *testing.T) {
 		{http.MethodPatch, "/api/v1/agents/generate-by-ai"},
 		{http.MethodDelete, "/api/v1/models/failover"},
 		{http.MethodPost, "/api/v1/feedback/sessions"},
-		// PACK-1B UPSERT_API boundary must remain unregistered in PACK-1A
+		// Wrong methods on PACK-1B UPSERT_API path must return JSON 404
 		{http.MethodGet, "/api/v1/datasets/ds-1/documents/external/src-key-1"},
-		{http.MethodPut, "/api/v1/datasets/ds-1/documents/external/src-key-1"},
-		{http.MethodDelete, "/api/v1/datasets/ds-1/documents/external/src-key-1"},
+		{http.MethodPost, "/api/v1/datasets/ds-1/documents/external/src-key-1"},
 	}
 
 	for _, tc := range cases {
@@ -211,6 +245,23 @@ func TestCustomRoutesWrongMethodsAndPack1BReturnJSON404(t *testing.T) {
 				t.Fatalf("unexpected 404 payload: %+v", body)
 			}
 		})
+	}
+
+	// PUT and DELETE on PACK-1B UPSERT_API must be registered with AuthMiddleware + ToggleDataset.
+	toggleName := handlerFuncName(ToggleDataset())
+	for _, method := range []string{http.MethodPut, http.MethodDelete} {
+		resp := httptest.NewRecorder()
+		req := httptest.NewRequest(method, "/api/v1/datasets/ds-1/documents/external/src-key-1", nil)
+		engine.ServeHTTP(resp, req)
+		if resp.Code != http.StatusUnauthorized {
+			t.Fatalf("%s /api/v1/datasets/ds-1/documents/external/src-key-1 status=%d body=%s, want 401", method, resp.Code, resp.Body.String())
+		}
+		if !containsSubstring(*matchedHandlers, "AuthMiddleware") {
+			t.Fatalf("%s middleware chain=%v missing AuthMiddleware", method, *matchedHandlers)
+		}
+		if !containsSubstring(*matchedHandlers, toggleName) {
+			t.Fatalf("%s middleware chain=%v missing ToggleDataset (%q)", method, *matchedHandlers, toggleName)
+		}
 	}
 }
 

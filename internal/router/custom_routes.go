@@ -19,6 +19,7 @@ package router
 import (
 	"github.com/gin-gonic/gin"
 
+	extsync "ragflow/internal/ext/sync"
 	"ragflow/internal/handler"
 )
 
@@ -53,11 +54,14 @@ func (r *Router) registerCustomRoutes(apiBetaAuth, v1 *gin.RouterGroup) {
 		feedbackGroup.GET("/sessions", r.chatSessionHandler.ListUnifiedFeedbackSessions)
 	}
 
+	extSyncHandler := extsync.NewDefaultHandler()
 	datasets := v1.Group("/datasets", ToggleDataset())
 	{
 		datasets.GET("/embd-migration/inspect", r.datasetsHandler.InspectLegacyEmbdIDs)
 		datasets.POST("/embd-migration/apply", r.datasetsHandler.ApplyLegacyEmbdMigration)
 		datasets.POST("/:dataset_id/documents/resync", r.documentHandler.ResyncDataset)
+		datasets.PUT("/:dataset_id/documents/external/:source_key", extSyncHandler.UpsertExternalDocument)
+		datasets.DELETE("/:dataset_id/documents/external/:source_key", extSyncHandler.DeleteExternalDocument)
 		datasets.POST("/:dataset_id/compilation/pause", r.datasetsHandler.PauseCompilation)
 		datasets.POST("/:dataset_id/compilation/resume", r.datasetsHandler.ResumeCompilation)
 	}

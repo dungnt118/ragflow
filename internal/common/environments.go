@@ -574,11 +574,8 @@ const (
 	// calls have spent this many tokens, the run stops and answers from the
 	// evidence it already has. 0 disables it.
 	//
-	// The default is 500k because that is the gap the measurements show: across
-	// the recorded runs an ordinary question spends 84-229k, while a runaway one
-	// spends 1.4-2.2M for the same single answer. 500k sits above every ordinary
-	// question and below every runaway one, so it bounds the tail without
-	// touching the body of the distribution.
+	// The default is 64k (common.DefaultAgenticTokenBudget) to cap per-turn
+	// Mode 5 reasoning cost unless explicitly overridden via this variable.
 	EnvAgenticTokenBudget = "RAGFLOW_AGENTIC_TOKEN_BUDGET"
 
 	// EnvCompiledServe switches the corpus-passage SERVE PATH: after a locate

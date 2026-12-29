@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,28 +22,36 @@ import (
 )
 
 type hubCounters struct {
-	Rerank  atomic.Int64 `json:"rerank"`
-	Embed   atomic.Int64 `json:"embed"`
-	Chat    atomic.Int64 `json:"chat"`
-	MCP     atomic.Int64 `json:"mcp"`
-	Sitemap atomic.Int64 `json:"sitemap"`
-	Webhook atomic.Int64 `json:"webhook"`
+	Rerank    atomic.Int64 `json:"rerank"`
+	Embed     atomic.Int64 `json:"embed"`
+	Chat      atomic.Int64 `json:"chat"`
+	MCP       atomic.Int64 `json:"mcp"`
+	MCPFaults atomic.Int64 `json:"mcp_faults"`
+	Sitemap   atomic.Int64 `json:"sitemap"`
+	Webhook   atomic.Int64 `json:"webhook"`
 }
 
+const (
+	defaultMCPTimeoutFaultDelay = 12 * time.Second
+	maxMCPTimeoutFaultDelay     = 60 * time.Second
+	mcpToolErrorRedactionSecret = "Bearer dummy-secret-for-redaction-test"
+)
+
 type webhookEvent struct {
-	Timestamp string          `json:"timestamp"`
+	Timestamp string            `json:"timestamp"`
 	Headers   map[string]string `json:"headers,omitempty"`
-	Body      json.RawMessage `json:"body"`
+	Body      json.RawMessage   `json:"body"`
 }
 
 type aiHub struct {
-	ollamaBaseURL string
-	ollamaModel   string
-	httpClient    *http.Client
-	counters      hubCounters
+	ollamaBaseURL     string
+	ollamaModel       string
+	httpClient        *http.Client
+	timeoutFaultDelay time.Duration
+	counters          hubCounters
 
-	mu      sync.Mutex
-	events  []webhookEvent
+	mu     sync.Mutex
+	events []webhookEvent
 }
 
 func newAIHub() *aiHub {
@@ -55,9 +64,10 @@ func newAIHub() *aiHub {
 		model = "bge-m3:latest"
 	}
 	return &aiHub{
-		ollamaBaseURL: base,
-		ollamaModel:   model,
-		httpClient:    &http.Client{Timeout: 30 * time.Second},
+		ollamaBaseURL:     base,
+		ollamaModel:       model,
+		httpClient:        &http.Client{Timeout: 30 * time.Second},
+		timeoutFaultDelay: defaultMCPTimeoutFaultDelay,
 	}
 }
 
@@ -200,12 +210,13 @@ func (h *aiHub) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"ollama_url":   h.ollamaBaseURL,
 		"ollama_model": h.ollamaModel,
 		"counters": map[string]int64{
-			"rerank":  h.counters.Rerank.Load(),
-			"embed":   h.counters.Embed.Load(),
-			"chat":    h.counters.Chat.Load(),
-			"mcp":     h.counters.MCP.Load(),
-			"sitemap": h.counters.Sitemap.Load(),
-			"webhook": h.counters.Webhook.Load(),
+			"rerank":     h.counters.Rerank.Load(),
+			"embed":      h.counters.Embed.Load(),
+			"chat":       h.counters.Chat.Load(),
+			"mcp":        h.counters.MCP.Load(),
+			"mcp_faults": h.counters.MCPFaults.Load(),
+			"sitemap":    h.counters.Sitemap.Load(),
+			"webhook":    h.counters.Webhook.Load(),
 		},
 	})
 }
@@ -687,6 +698,188 @@ func (h *aiHub) handleChatCompletions(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func normalizeMCPFaultMode(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "401_expired":
+		return "401_expired", true
+	case "401_revoked":
+		return "401_revoked", true
+	case "403_scope":
+		return "403_scope", true
+	case "429":
+		return "429", true
+	case "503":
+		return "503", true
+	case "timeout12s":
+		return "timeout12s", true
+	case "tool_error":
+		return "tool_error", true
+	default:
+		return "", false
+	}
+}
+
+func resolveBearerFaultMode(authHeader string) string {
+	parts := strings.SplitN(strings.TrimSpace(authHeader), " ", 2)
+	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+		return ""
+	}
+	tok := strings.ToLower(strings.TrimSpace(parts[1]))
+	switch {
+	case tok == "expired-token" || strings.HasPrefix(tok, "mock-expired-"):
+		return "401_expired"
+	case tok == "revoked-token" || strings.HasPrefix(tok, "mock-revoked-"):
+		return "401_revoked"
+	case tok == "forbidden-token" || strings.HasPrefix(tok, "mock-forbidden-"):
+		return "403_scope"
+	case tok == "rate-limited-token":
+		return "429"
+	case tok == "unavailable-token":
+		return "503"
+	case tok == "timeout-token":
+		return "timeout12s"
+	default:
+		return ""
+	}
+}
+
+func resolveMCPFault(r *http.Request) (mode string, explicitInvalid string) {
+	if strings.HasPrefix(r.URL.Path, "/mcp/fault/") {
+		raw := strings.Trim(strings.TrimPrefix(r.URL.Path, "/mcp/fault/"), "/")
+		if raw == "" {
+			return "", "<empty>"
+		}
+		if m, ok := normalizeMCPFaultMode(raw); ok {
+			return m, ""
+		}
+		return "", raw
+	}
+	if raw := strings.TrimSpace(r.URL.Query().Get("fault")); raw != "" {
+		if m, ok := normalizeMCPFaultMode(raw); ok {
+			return m, ""
+		}
+		return "", raw
+	}
+	if raw := strings.TrimSpace(r.Header.Get("X-Mock-MCP-Fault")); raw != "" {
+		if m, ok := normalizeMCPFaultMode(raw); ok {
+			return m, ""
+		}
+		return "", raw
+	}
+	return resolveBearerFaultMode(r.Header.Get("Authorization")), ""
+}
+
+func resolveMCPFaultPhase(r *http.Request) string {
+	raw := strings.TrimSpace(r.URL.Query().Get("phase"))
+	if raw == "" {
+		raw = strings.TrimSpace(r.Header.Get("X-Mock-MCP-Phase"))
+	}
+	switch strings.ToLower(raw) {
+	case "init":
+		return "init"
+	case "all":
+		return "all"
+	default:
+		return "call"
+	}
+}
+
+func mcpFaultMatchesPhase(phase, method string) bool {
+	switch phase {
+	case "all":
+		return true
+	case "init":
+		return method == "initialize" || method == "notifications/initialized" || method == "tools/list"
+	default:
+		return method == "tools/call"
+	}
+}
+
+func (h *aiHub) resolveMCPTimeoutDelay(r *http.Request) time.Duration {
+	if raw := strings.TrimSpace(r.URL.Query().Get("delay_ms")); raw != "" {
+		if ms, err := strconv.Atoi(raw); err == nil && ms > 0 {
+			d := time.Duration(ms) * time.Millisecond
+			if d > maxMCPTimeoutFaultDelay {
+				return maxMCPTimeoutFaultDelay
+			}
+			return d
+		}
+	}
+	if h.timeoutFaultDelay > 0 {
+		return h.timeoutFaultDelay
+	}
+	return defaultMCPTimeoutFaultDelay
+}
+
+func (h *aiHub) writeMCPFault(w http.ResponseWriter, r *http.Request, mode string, rpcID any) {
+	h.counters.MCPFaults.Add(1)
+	switch mode {
+	case "401_expired":
+		w.Header().Set("WWW-Authenticate", `Bearer realm="local-smartcity-mcp", error="invalid_token", error_description="The access token expired"`)
+		writeJSON(w, http.StatusUnauthorized, map[string]any{
+			"status":    "error",
+			"errorCode": "TOKEN_EXPIRED",
+			"message":   "Mock MCP access token has expired",
+		})
+	case "401_revoked":
+		w.Header().Set("WWW-Authenticate", `Bearer realm="local-smartcity-mcp", error="invalid_token", error_description="The credential has been revoked"`)
+		writeJSON(w, http.StatusUnauthorized, map[string]any{
+			"status":    "error",
+			"errorCode": "CREDENTIAL_REVOKED",
+			"message":   "Mock MCP credential has been revoked",
+		})
+	case "403_scope":
+		w.Header().Set("WWW-Authenticate", `Bearer realm="local-smartcity-mcp", error="insufficient_scope", scope="mcp:read"`)
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"status":    "error",
+			"errorCode": "INSUFFICIENT_SCOPE",
+			"message":   "Mock MCP caller lacks required scope",
+		})
+	case "429":
+		w.Header().Set("Retry-After", "5")
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"status":    "error",
+			"errorCode": "RATE_LIMITED",
+			"message":   "Mock MCP rate limit exceeded",
+		})
+	case "503":
+		w.Header().Set("Retry-After", "5")
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"status":    "error",
+			"errorCode": "AUTH_INFRASTRUCTURE_UNAVAILABLE",
+			"message":   "Mock MCP authentication infrastructure is temporarily unavailable",
+		})
+	case "timeout12s":
+		delay := h.resolveMCPTimeoutDelay(r)
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+			writeJSON(w, http.StatusGatewayTimeout, map[string]any{
+				"status":    "error",
+				"errorCode": "UPSTREAM_TIMEOUT",
+				"message":   "Mock MCP upstream timed out after simulated delay",
+			})
+		case <-r.Context().Done():
+			return
+		}
+	case "tool_error":
+		writeJSON(w, http.StatusOK, map[string]any{
+			"jsonrpc": "2.0",
+			"id":      rpcID,
+			"result": map[string]any{
+				"content": []map[string]any{
+					{
+						"type": "text",
+						"text": fmt.Sprintf("Mock MCP tool execution failed: upstream rejected Authorization: %s", mcpToolErrorRedactionSecret),
+					},
+				},
+				"isError": true,
+			},
+		})
+	}
+}
+
 func (h *aiHub) handleMCP(w http.ResponseWriter, r *http.Request) {
 	h.counters.MCP.Add(1)
 	if r.Method == http.MethodDelete {
@@ -712,6 +905,20 @@ func (h *aiHub) handleMCP(w http.ResponseWriter, r *http.Request) {
 		sessionID = fmt.Sprintf("mcp-sess-%d", time.Now().UnixNano())
 	}
 	w.Header().Set("Mcp-Session-Id", sessionID)
+
+	faultMode, invalidFault := resolveMCPFault(r)
+	if invalidFault != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"status":    "error",
+			"errorCode": "INVALID_MOCK_FAULT",
+			"message":   fmt.Sprintf("unsupported mock MCP fault mode %q", invalidFault),
+		})
+		return
+	}
+	if faultMode != "" && mcpFaultMatchesPhase(resolveMCPFaultPhase(r), rpc.Method) {
+		h.writeMCPFault(w, r, faultMode, rpc.ID)
+		return
+	}
 
 	switch rpc.Method {
 	case "initialize":
@@ -784,15 +991,15 @@ func (h *aiHub) handleMCP(w http.ResponseWriter, r *http.Request) {
 				apt = "A-1204"
 			}
 			out = map[string]any{
-				"apartment_code":      apt,
-				"period":              "2026-12",
-				"management_fee_vnd":  1450000,
-				"parking_car_vnd":     1500000,
-				"parking_moto_vnd":    120000,
-				"water_fee_vnd":       215000,
-				"total_due_vnd":       3285000,
-				"due_date":            "2026-12-20",
-				"payment_status":      "UNPAID",
+				"apartment_code":     apt,
+				"period":             "2026-12",
+				"management_fee_vnd": 1450000,
+				"parking_car_vnd":    1500000,
+				"parking_moto_vnd":   120000,
+				"water_fee_vnd":      215000,
+				"total_due_vnd":      3285000,
+				"due_date":           "2026-12-20",
+				"payment_status":     "UNPAID",
 			}
 		case "check_incident_ticket":
 			tid, _ := p.Arguments["ticket_id"].(string)
@@ -930,6 +1137,26 @@ func (h *aiHub) handleWebhookEvents(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"count": len(copied), "events": copied})
 }
 
+func (h *aiHub) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", h.handleHealth)
+	mux.HandleFunc("/v1/models", h.handleModels)
+	mux.HandleFunc("/models", h.handleModels)
+	mux.HandleFunc("/v1/rerank", h.handleRerank)
+	mux.HandleFunc("/rerank", h.handleRerank)
+	mux.HandleFunc("/v1/embeddings", h.handleEmbeddings)
+	mux.HandleFunc("/embeddings", h.handleEmbeddings)
+	mux.HandleFunc("/v1/chat/completions", h.handleChatCompletions)
+	mux.HandleFunc("/chat/completions", h.handleChatCompletions)
+	mux.HandleFunc("/mcp", h.handleMCP)
+	mux.HandleFunc("/mcp/fault/", h.handleMCP)
+	mux.HandleFunc("/sitemap.xml", h.handleSitemap)
+	mux.HandleFunc("/docs/", h.handleDocPage)
+	mux.HandleFunc("/webhook/capture", h.handleWebhookCapture)
+	mux.HandleFunc("/webhook/events", h.handleWebhookEvents)
+	return mux
+}
+
 func main() {
 	healthcheck := flag.Bool("healthcheck", false, "probe local health endpoint and exit")
 	flag.Parse()
@@ -948,24 +1175,8 @@ func main() {
 	}
 
 	hub := newAIHub()
-	mux := http.NewServeMux()
-	mux.HandleFunc("/health", hub.handleHealth)
-	mux.HandleFunc("/v1/models", hub.handleModels)
-	mux.HandleFunc("/models", hub.handleModels)
-	mux.HandleFunc("/v1/rerank", hub.handleRerank)
-	mux.HandleFunc("/rerank", hub.handleRerank)
-	mux.HandleFunc("/v1/embeddings", hub.handleEmbeddings)
-	mux.HandleFunc("/embeddings", hub.handleEmbeddings)
-	mux.HandleFunc("/v1/chat/completions", hub.handleChatCompletions)
-	mux.HandleFunc("/chat/completions", hub.handleChatCompletions)
-	mux.HandleFunc("/mcp", hub.handleMCP)
-	mux.HandleFunc("/sitemap.xml", hub.handleSitemap)
-	mux.HandleFunc("/docs/", hub.handleDocPage)
-	mux.HandleFunc("/webhook/capture", hub.handleWebhookCapture)
-	mux.HandleFunc("/webhook/events", hub.handleWebhookEvents)
-
 	log.Printf("ragflow-local-ai-hub listening on %s (ollama=%s model=%s)", addr, hub.ollamaBaseURL, hub.ollamaModel)
-	if err := http.ListenAndServe(addr, mux); err != nil {
+	if err := http.ListenAndServe(addr, hub.handler()); err != nil {
 		log.Fatalf("listen: %v", err)
 	}
 }

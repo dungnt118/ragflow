@@ -73,7 +73,11 @@ func resolveChatAgenticTemplate(chat *entity.Chat, kwargs map[string]interface{}
 // (see buildAgenticReference).
 // defaultAgenticTokenBudget is the per-run token ceiling. It bounds the cost of
 // a runaway search; 0 disables the ceiling.
-const defaultAgenticTokenBudget = 500_000
+const defaultAgenticTokenBudget = int(common.DefaultAgenticTokenBudget)
+
+func resolveAgenticTokenBudget() int {
+	return common.GetEnvInt(common.EnvAgenticTokenBudget, defaultAgenticTokenBudget)
+}
 
 func (s *ChatPipelineService) agenticRag(
 	ctx context.Context,
@@ -125,7 +129,7 @@ func (s *ChatPipelineService) agenticRag(
 		// The run's token ceiling. Exceeding it cancels this run and the
 		// terminating fallback answers from the evidence already gathered, so a
 		// runaway search costs a bounded amount instead of an unbounded one.
-		if limit := common.GetEnvInt(common.EnvAgenticTokenBudget, defaultAgenticTokenBudget); limit > 0 {
+		if limit := resolveAgenticTokenBudget(); limit > 0 {
 			runCtx = common.WithTokenBudget(runCtx, int64(limit))
 			defer common.LogTokenBudget(runCtx)
 		}

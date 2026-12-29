@@ -1,0 +1,178 @@
+{
+  "schema_version": "0.3.0",
+  "snapshot_at": "2026-12-29T16:48:19.543Z",
+  "repo": "RagFlowMaster",
+  "collection_mode": "contract_static",
+  "collection_status": "COLLECTED",
+  "inventory_basis": "acceptance_criteria",
+  "gate_basis": "priority_thresholds",
+  "source_sha": "63ee350768be206d6e2bad2b9142eab7fa483f78",
+  "target": {
+    "type": "epic",
+    "id": "epic-pack-1a-rfx1-foundation",
+    "label": "PACK-1A RFX-1 Foundation & Live Docker M1"
+  },
+  "decision_mode": "deterministic",
+  "evaluator": "tea-gate-pack1a",
+  "confidence": "high",
+  "oracle": {
+    "resolution_mode": "formal_requirements",
+    "confidence": "high",
+    "sources": [
+      "_bmad-output/epic-pack-1a-rfx1-foundation/epic-pack-1a-rfx1-foundation.md",
+      "_bmad-output/epic-pack-1a-rfx1-foundation/tickets/story-pack1a-ext-schema-version-and-sync-map.md",
+      "_bmad-output/epic-pack-1a-rfx1-foundation/tickets/story-pack1a-custom-routes-thin-seam.md",
+      "_bmad-output/epic-pack-1a-rfx1-foundation/tickets/story-pack1a-web-ext-alias-and-dead-code-check.md",
+      "_bmad-output/epic-pack-1a-rfx1-foundation/tickets/story-pack1a-live-docker-m1-and-return-evidence.md"
+    ],
+    "external_pointer_status": "not_used",
+    "synthetic": false,
+    "granularity": "criteria"
+  },
+  "coverage": {
+    "inventory": {
+      "covered": 13,
+      "total": 13,
+      "pct": 100
+    },
+    "priority_breakdown": {
+      "P0": {
+        "total": 9,
+        "covered": 9,
+        "pct": 100
+      },
+      "P1": {
+        "total": 4,
+        "covered": 4,
+        "pct": 100
+      },
+      "P2": {
+        "total": 0,
+        "covered": 0,
+        "pct": 100
+      },
+      "P3": {
+        "total": 0,
+        "covered": 0,
+        "pct": 100
+      }
+    },
+    "by_level": {
+      "e2e": {
+        "tests": 0,
+        "criteria_covered": 0
+      },
+      "api": {
+        "tests": 21,
+        "criteria_covered": 4
+      },
+      "component": {
+        "tests": 0,
+        "criteria_covered": 0
+      },
+      "unit": {
+        "tests": 22,
+        "criteria_covered": 11
+      },
+      "live": {
+        "tests": 0,
+        "criteria_covered": 0
+      },
+      "other": {
+        "tests": 0,
+        "criteria_covered": 0
+      }
+    }
+  },
+  "tests": {
+    "files": 9,
+    "cases": 43,
+    "skipped_cases": 0,
+    "fixme_cases": 0,
+    "pending_cases": 0
+  },
+  "risk_summary": {
+    "critical_open": 0,
+    "high_open": 0,
+    "medium_open": 0,
+    "low_open": 0
+  },
+  "heuristics": {
+    "endpoint_gaps": 0,
+    "auth_negative_path_status": "present",
+    "error_path_status": "present",
+    "ui_journey_status": "not_applicable",
+    "ui_state_status": "not_applicable"
+  },
+  "live_evidence": {
+    "present": false,
+    "results_file": "_bmad-output/test-artifacts/live-verification-results.json",
+    "freshness": "not_present",
+    "recorded_source_sha": "",
+    "current_source_sha": "63ee350768be206d6e2bad2b9142eab7fa483f78",
+    "producer": "",
+    "counted": 0,
+    "stale": 0,
+    "unverifiable": 0,
+    "failed": 0,
+    "fresh_failed": 0,
+    "contradicted": 0,
+    "blocked": 0,
+    "skipped": 0,
+    "unmatched": 0,
+    "invalid": 0,
+    "requirements_live_only": 0
+  },
+  "blockers": [],
+  "rejected_evidence": [],
+  "recommendations": [
+    {
+      "priority": "MEDIUM",
+      "action": "Mở ticket dọn nợ baseline web/ tiền nhiệm ngoài phạm vi PACK-1A (68 lỗi tsc --noEmit và 23/312 Jest suites FAIL) hoặc cấu hình CI diff-ratchet trước Mốc M2.",
+      "requirements": []
+    },
+    {
+      "priority": "LOW",
+      "action": "Bổ sung assertion kiểm tra thứ tự alias trong web/vite.config.ts vào web/src/ext/__tests__/ext-seam-boundary.test.ts để khóa lập trình đủ 5/5 toolchain trong Jest.",
+      "requirements": [
+        "REQ-05"
+      ]
+    },
+    {
+      "priority": "LOW",
+      "action": "Chạy /bmad-tea-test-review định kỳ khi bổ sung bộ test nghiệp vụ của PACK-1B (Mốc M2).",
+      "requirements": []
+    }
+  ],
+  "links": {
+    "trace_report_path": "_bmad-output/test-artifacts/trace/traceability-matrix-epic-pack-1a-rfx1-foundation.md",
+    "trace_report_url": "",
+    "artifact_url": "",
+    "journey_evidence_url": ""
+  },
+  "gate_status": "PASS",
+  "gate_policy": {
+    "p0_required": 100,
+    "p1_target": 90,
+    "p1_minimum": 80,
+    "overall_minimum": 80,
+    "sources": {
+      "p0_required": "skill defaults",
+      "p1_target": "skill defaults",
+      "p1_minimum": "skill defaults",
+      "overall_minimum": "skill defaults"
+    }
+  },
+  "gate_criteria": {
+    "p0_coverage_required": "100%",
+    "p0_coverage_actual": "100%",
+    "p0_status": "MET",
+    "p1_coverage_target": "90%",
+    "p1_coverage_minimum": "80%",
+    "p1_coverage_actual": "100%",
+    "p1_status": "MET",
+    "overall_coverage_minimum": "80%",
+    "overall_coverage_actual": "100%",
+    "overall_status": "MET"
+  }
+}

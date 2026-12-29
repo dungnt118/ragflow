@@ -1,0 +1,36 @@
+{
+  "schema_version": "0.1.0",
+  "evaluated_at": "2026-12-29T16:48:19.543Z",
+  "repo": "RagFlowMaster",
+  "target": {
+    "type": "epic",
+    "id": "epic-pack-1a-rfx1-foundation",
+    "label": "PACK-1A RFX-1 Foundation & Live Docker M1"
+  },
+  "collection_status": "COLLECTED",
+  "gate_basis": "priority_thresholds",
+  "gate_status": "PASS",
+  "gate_policy": {
+    "p0_required": 100,
+    "p1_target": 90,
+    "p1_minimum": 80,
+    "overall_minimum": 80,
+    "sources": {
+      "p0_required": "skill defaults",
+      "p1_target": "skill defaults",
+      "p1_minimum": "skill defaults",
+      "overall_minimum": "skill defaults"
+    }
+  },
+  "rationale": "P0 coverage is 100% (9/9), P1 coverage is 100% (4/4, target: 90%), and overall coverage is 100% (13/13, minimum: 80%). All 43 unique mapped automated tests and 157/157 Go CGO packages pass, live Docker :3060 and MySQL :3066 M1 verification succeeded with zero RFX-02 violations and zero secret leaks, and NFR audit reports 0 blockers (Security/Performance/Reliability PASS; Maintainability CONCERNS solely due to pre-existing web/ baseline debt outside PACK-1A scope).",
+  "p0_status": "MET",
+  "p1_status": "MET",
+  "overall_status": "MET",
+  "critical_open": 0,
+  "links": {
+    "trace_report_path": "_bmad-output/test-artifacts/trace/traceability-matrix-epic-pack-1a-rfx1-foundation.md",
+    "trace_report_url": "",
+    "artifact_url": "",
+    "journey_evidence_url": ""
+  }
+}

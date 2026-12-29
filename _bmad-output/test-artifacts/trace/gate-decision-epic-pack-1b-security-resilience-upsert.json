@@ -1,0 +1,36 @@
+{
+  "schema_version": "0.1.0",
+  "evaluated_at": "2026-12-29T22:16:30.000Z",
+  "repo": "RagFlowMaster",
+  "target": {
+    "type": "epic",
+    "id": "epic-pack-1b-security-resilience-upsert",
+    "label": "PACK-1B Security, Resilience & UPSERT_API"
+  },
+  "collection_status": "COLLECTED",
+  "gate_basis": "priority_thresholds",
+  "gate_status": "PASS",
+  "gate_policy": {
+    "p0_required": 100,
+    "p1_target": 90,
+    "p1_minimum": 80,
+    "overall_minimum": 80,
+    "sources": {
+      "p0_required": "skill defaults",
+      "p1_target": "skill defaults",
+      "p1_minimum": "skill defaults",
+      "overall_minimum": "skill defaults"
+    }
+  },
+  "rationale": "P0 coverage is 100% (16/16), P1 coverage is 100% (4/4, target: 90%), and overall coverage is 100% (20/20, minimum: 80%). Every behavioral requirement (REQ-01..REQ-13, INV-1..INV-6) is backed by real behavioral execution tests across 161/161 Go CGO packages, 90 Go PACK-1B tests, 29 Jest tests, 11/11 closed-loop E2E tests (GATE-01..09), and 6/6 live Docker M2 probes (Live-1..6 on :3060/:18000) with zero product code drift after S7 build, zero RFX-02 violations, and LEAKS=0. NFR audit reports 0 blockers (Security, Reliability/Resilience, and Performance/Cost PASS; Maintainability CONCERNS solely due to pre-existing web/ baseline debt outside PACK-1B scope).",
+  "p0_status": "MET",
+  "p1_status": "MET",
+  "overall_status": "MET",
+  "critical_open": 0,
+  "links": {
+    "trace_report_path": "_bmad-output/test-artifacts/trace/traceability-matrix-epic-pack-1b-security-resilience-upsert.md",
+    "trace_report_url": "",
+    "artifact_url": "",
+    "journey_evidence_url": ""
+  }
+}

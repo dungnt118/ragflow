@@ -1,0 +1,174 @@
+{
+  "schema_version": "0.3.0",
+  "snapshot_at": "2026-12-29T22:16:30.000Z",
+  "repo": "RagFlowMaster",
+  "collection_mode": "contract_static",
+  "collection_status": "COLLECTED",
+  "inventory_basis": "acceptance_criteria",
+  "gate_basis": "priority_thresholds",
+  "source_sha": "e640fd6cfbd085440ffcf4aaaeb7fa8278a06901",
+  "target": {
+    "type": "epic",
+    "id": "epic-pack-1b-security-resilience-upsert",
+    "label": "PACK-1B Security, Resilience & UPSERT_API"
+  },
+  "decision_mode": "deterministic",
+  "evaluator": "tea-gate-pack1b",
+  "confidence": "high",
+  "oracle": {
+    "resolution_mode": "formal_requirements",
+    "confidence": "high",
+    "sources": [
+      "_bmad-output/epic-pack-1b-security-resilience-upsert/epic-pack-1b-security-resilience-upsert.md",
+      "_bmad-output/epic-pack-1b-security-resilience-upsert/tickets/story-pack1b-agent-enforced-doc-scope-lock-plan.md",
+      "_bmad-output/epic-pack-1b-security-resilience-upsert/tickets/story-pack1b-external-document-upsert-api-plan.md",
+      "_bmad-output/epic-pack-1b-security-resilience-upsert/tickets/story-pack1b-gateway-ratelimit-and-wildcard-origin-plan.md",
+      "_bmad-output/epic-pack-1b-security-resilience-upsert/tickets/story-pack1b-mode5-budget-and-local-ai-hub-faults-plan.md",
+      "_bmad-output/epic-pack-1b-security-resilience-upsert/tickets/story-pack1b-mcp-graceful-fallback-and-401-sse-plan.md",
+      "_bmad-output/epic-pack-1b-security-resilience-upsert/tickets/story-pack1b-frontend-auth-bridge-and-wildcard-origin-plan.md",
+      "_bmad-output/epic-pack-1b-security-resilience-upsert/tickets/story-pack1b-live-docker-m2-and-return-evidence-plan.md"
+    ],
+    "external_pointer_status": "not_used",
+    "synthetic": false,
+    "granularity": "criteria"
+  },
+  "coverage": {
+    "inventory": {
+      "covered": 20,
+      "total": 20,
+      "pct": 100
+    },
+    "priority_breakdown": {
+      "P0": {
+        "total": 16,
+        "covered": 16,
+        "pct": 100
+      },
+      "P1": {
+        "total": 4,
+        "covered": 4,
+        "pct": 100
+      },
+      "P2": {
+        "total": 0,
+        "covered": 0,
+        "pct": 100
+      },
+      "P3": {
+        "total": 0,
+        "covered": 0,
+        "pct": 100
+      }
+    },
+    "by_level": {
+      "e2e": {
+        "tests": 11,
+        "criteria_covered": 4
+      },
+      "api": {
+        "tests": 32,
+        "criteria_covered": 9
+      },
+      "component": {
+        "tests": 3,
+        "criteria_covered": 2
+      },
+      "unit": {
+        "tests": 84,
+        "criteria_covered": 18
+      },
+      "live": {
+        "tests": 6,
+        "criteria_covered": 13
+      },
+      "other": {
+        "tests": 0,
+        "criteria_covered": 0
+      }
+    }
+  },
+  "tests": {
+    "files": 27,
+    "cases": 130,
+    "skipped_cases": 0,
+    "fixme_cases": 0,
+    "pending_cases": 0
+  },
+  "risk_summary": {
+    "critical_open": 0,
+    "high_open": 0,
+    "medium_open": 0,
+    "low_open": 0
+  },
+  "heuristics": {
+    "endpoint_gaps": 0,
+    "auth_negative_path_status": "present",
+    "error_path_status": "present",
+    "ui_journey_status": "present",
+    "ui_state_status": "present"
+  },
+  "live_evidence": {
+    "present": true,
+    "results_file": "_bmad-output/epic-pack-1b-security-resilience-upsert/RETURN_EVIDENCE_BUNDLE_PACK1B.md",
+    "freshness": "fresh",
+    "recorded_source_sha": "9940f511f6effb7ce73378439b0e19f183c9d5fb",
+    "current_source_sha": "e640fd6cfbd085440ffcf4aaaeb7fa8278a06901",
+    "producer": "story-7-live-gate-m2",
+    "counted": 6,
+    "stale": 0,
+    "unverifiable": 0,
+    "failed": 0,
+    "fresh_failed": 0,
+    "contradicted": 0,
+    "blocked": 0,
+    "skipped": 0,
+    "unmatched": 0,
+    "invalid": 0,
+    "requirements_live_only": 0
+  },
+  "blockers": [],
+  "rejected_evidence": [],
+  "recommendations": [
+    {
+      "priority": "MEDIUM",
+      "action": "Mở hoặc tiếp tục theo dõi ticket dọn nợ baseline web/ tiền nhiệm ngoài phạm vi PACK-1B (68 lỗi tsc --noEmit, 23/312 Jest suites FAIL, 498 oxlint warnings) để CI toàn repo xanh hoàn toàn trước Mốc M3.",
+      "requirements": []
+    },
+    {
+      "priority": "LOW",
+      "action": "Dọn hoặc vô hiệu hóa tài khoản wecom 338289ecc69a4ea7b52e92cfd5ac2058 thiếu secret trên DB local để log startup ragflow-server đạt 0 dòng error.",
+      "requirements": []
+    }
+  ],
+  "links": {
+    "trace_report_path": "_bmad-output/test-artifacts/trace/traceability-matrix-epic-pack-1b-security-resilience-upsert.md",
+    "trace_report_url": "",
+    "artifact_url": "",
+    "journey_evidence_url": ""
+  },
+  "gate_status": "PASS",
+  "gate_policy": {
+    "p0_required": 100,
+    "p1_target": 90,
+    "p1_minimum": 80,
+    "overall_minimum": 80,
+    "sources": {
+      "p0_required": "skill defaults",
+      "p1_target": "skill defaults",
+      "p1_minimum": "skill defaults",
+      "overall_minimum": "skill defaults"
+    }
+  },
+  "gate_criteria": {
+    "p0_coverage_required": "100%",
+    "p0_coverage_actual": "100%",
+    "p0_status": "MET",
+    "p1_coverage_target": "90%",
+    "p1_coverage_minimum": "80%",
+    "p1_coverage_actual": "100%",
+    "p1_status": "MET",
+    "overall_coverage_minimum": "80%",
+    "overall_coverage_actual": "100%",
+    "overall_status": "MET"
+  }
+}

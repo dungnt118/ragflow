@@ -95,7 +95,7 @@ deferred: []
 ## Implementation Notes
 
 - Hoàn tất triển khai leaf package `internal/ext/gateway` (`origin.go`, `ratelimit.go`, không import `entity`/`service`/`handler`) và `internal/service/bot_custom.go` (`0` dòng sửa `internal/service/bot.go`).
-- Đạt giới hạn `<= 15` dòng thêm mới trên toàn bộ tệp xương sống: `internal/entity/widget_auth.go` (`+7/-57`), `internal/router/cors.go` (`+12/-6`), `internal/router/router.go` (`+4/-3`), `internal/handler/bot.go` (`+14/-3`), `internal/service/chat.go` (`+3/-0`).
+- Đạt giới hạn `<= 15` dòng thêm mới trên toàn bộ tệp xương sống: `internal/entity/widget_auth.go` (`+7/-57`), `internal/router/cors.go` (`+12/-6`), `internal/router/router.go` (`+4/-3`), `internal/handler/bot.go` (`+14/-3`), `internal/service/chat.go` (`+4/-1`).
 - Phát hiện và vá ngay trong quá trình test đầu tiên: `NormalizeOriginPattern` & `ExtractNormalizedOrigin` kiểm tra control chars (`\r\n`, `< 0x20`, `0x7f`) trên chuỗi gốc trước `strings.TrimSpace` để chặn CRLF injection.
 - **Ghi chú chuyển giao cho Story 6 (`web/src/ext/origin-matcher.ts`, `embed-dialog/index.tsx`):** Chuẩn wildcard single-label đã khóa tại `internal/ext/gateway/origin.go` gồm: (1) trần `MaxAllowedParentOrigins = 500`, cấm trộn `*` với origin khác; (2) wildcard hợp lệ duy nhất dạng `http(s)://*.domain.tld[:port]` với base domain >= 2 DNS labels, TLD không thuần số (cấm `https://*`, `https://*.com`, `*.*.qltn.vn`, `foo*.qltn.vn`, `*.168.1.1`, path/query/fragment/userinfo/control chars); (3) subdomain khớp case-insensitive một nhãn DNS duy nhất `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$` (cấm apex `https://qltn.vn` khi không khai báo riêng, cấm multi-label `a.b.qltn.vn`, cấm lệch scheme/port, cấm literal `https://*.qltn.vn` ở Origin).
 
@@ -124,6 +124,11 @@ deferred: []
 - findings:
   - Không phát hiện khiếm khuyết mới sau 5 bản vá của Pass 1; toàn bộ test 5 package + native tests PASS 100% và mọi spine file giữ `<= 15` dòng thêm mới. Khuyến nghị follow-up hội tụ về `false`.
 
+### 2026-12-30 — External reviewer round 1 fix (#10)
+- verdicts: 1 finding — high 0, medium 1, low 0, false 0, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` `internal/service/chat.go:1319` — `mergeJSONMap` deep-merge `widget_auth_config` khi `PATCH /api/v1/chats/:chat_id` làm dính lại `tool_narration_prompt` / `stream_tool_narration` cũ trong DB khi người dùng xóa hoặc reset về mặc định. Đã loại trừ `"widget_auth_config"` cùng `"agentic_rag"` khỏi deep-merge tại `chat.go:1319` (tổng diff `chat.go` = `+4/-1 <= 15`) và bổ sung assertion đọc trực tiếp bản ghi SQLite `dialog.PromptConfig["widget_auth_config"]` trong `internal/handler/bot_origin_test.go` (xác nhận xóa `tool_narration_prompt`, reset `stream_tool_narration`, và bảo toàn `widget_auth_config` khi patch field khác).
+
 ## Design Notes
 
 - **Tách riêng `internal/service/bot_custom.go` và giữ `bot.go` `<= 15` dòng:** Thay vì thêm hai nhánh type assertion dài trong `internal/handler/bot.go`, `BotService` phơi bày cả `ChatbotWidgetAuthConfig(ctx, dialogID)` lẫn dispatcher `BotWidgetAuthConfig(ctx, id, isAgent, rawRelease)` trong `internal/service/bot_custom.go`; `bot.go` chỉ thêm 1 helper 4 dòng `enforceBotGate` dùng short-circuit `enforceBotScope(c, id) && (...)`.
@@ -149,12 +154,12 @@ Status: built
   - `internal/router/cors.go` — Hỗ trợ wildcard single-label cho `RAGFLOW_CORS_ALLOWED_ORIGINS` (strict Origin header, fail-closed `403` + `Vary: Origin`, expose `Retry-After`) (`+12/-6`).
   - `internal/router/router.go` — Gắn `PublicCompletionRateLimitMiddleware` lên 3 tuyến completion công cộng (`+4/-3`).
   - `internal/service/bot_custom.go` — Thêm `BotService.ChatbotWidgetAuthConfig`, `BotService.BotWidgetAuthConfig` (fallback draft chống bypass `?release=true`) và `validatePromptConfigWidgetAuth` (`0` dòng sửa `internal/service/bot.go`).
-  - `internal/service/chat.go` — Hook `validatePromptConfigWidgetAuth(promptConfig)` trong `validatePromptConfigParameters` (`+3/-0`).
+  - `internal/service/chat.go` — Hook `validatePromptConfigWidgetAuth(promptConfig)` trong `validatePromptConfigParameters` và loại trừ `"widget_auth_config"` khỏi deep-merge trong `mergeJSONMap` (`+4/-1`).
   - `internal/handler/bot.go` — Thêm `enforceBotGate` áp đồng bộ `enforceBotScope` + `enforceWidgetOrigin` cho `ChatbotInfo`, `ChatbotCompletion`, `ChatbotFeedback`, `GetAgentbotLogs`, `AgentbotFeedback` (`+14/-3`).
   - `internal/ext/gateway/origin_test.go`, `internal/ext/gateway/ratelimit_test.go`, `internal/entity/widget_auth_test.go`, `internal/router/cors_test.go`, `internal/handler/bot_origin_test.go` — Bộ test đầy đủ phủ `GW-01`, `GW-02`, `GW-04`, `GW-05`, `GW-06`, `GW-07`, `miniredis` và SQLite `BotService`/`ChatService`.
-- **Review findings breakdown:** Pass 1 (4 lenses: `blind-hunter`, `edge-case-hunter`, `verification-gap`, `intent-alignment`): 5 patched (`medium: 3`, `low: 2`), 0 deferred, 7 rejected (`false`, kèm bằng chứng đối soát mã nguồn). Pass 2 (follow-up): 0 phát hiện mới, hội tụ sạch.
-- **Follow-up review recommendation:** `false` (Pass 1 vá 3 `medium` nên đã kích hoạt và hoàn tất Pass 2; Pass 2 có 0 `high` / 0 `medium` patched).
+- **Review findings breakdown:** Pass 1 (4 lenses: `blind-hunter`, `edge-case-hunter`, `verification-gap`, `intent-alignment`): 5 patched (`medium: 3`, `low: 2`), 0 deferred, 7 rejected (`false`, kèm bằng chứng đối soát mã nguồn). Pass 2 (follow-up): 0 phát hiện mới. External reviewer round 1 (#10): 1 patched (`medium: 1` tại `internal/service/chat.go:1319` + SQLite direct DB assertion trong `bot_origin_test.go`).
+- **Follow-up review recommendation:** `false` (đã hoàn tất follow-up pass và xử lý trọn vẹn 1/1 phản hồi vòng 1 từ `@reviewer`).
 - **Verification performed:**
   - `docker buildx build --progress=plain -f D:\PROJECTS\RagFlowMaster\.bmad-loop\cache\Dockerfile.test-dev3 D:\PROJECTS\RagFlowMaster\.bmad-loop\runs\dev-3` (`./build.sh --test ./internal/ext/gateway/... ./internal/entity/... ./internal/router/... ./internal/handler/... ./internal/service/...`): **PASS 100%** (toàn bộ 20 packages + 2 native packages `ok`, exit code `0`).
-  - `git diff --numstat`: mọi tệp xương sống `<= 15` dòng thêm mới (`widget_auth.go`: 7, `cors.go`: 12, `router.go`: 4, `bot.go`: 14, `chat.go`: 3); `0` thay đổi trên `internal/service/bot.go`, `custom_routes.go`, `agent.go`, `web/`.
+  - `git diff --numstat`: mọi tệp xương sống `<= 15` dòng thêm mới (`widget_auth.go`: 7, `cors.go`: 12, `router.go`: 4, `bot.go`: 14, `chat.go`: 4); `0` thay đổi trên `internal/service/bot.go`, `custom_routes.go`, `agent.go`, `web/`.
 - **Residual risks:** Kiểm thử live trên cụm Docker Desktop dùng chung (`:3060`/`:18000`) và đồng bộ Frontend (`web/src/ext/origin-matcher.ts`, `embed-dialog/index.tsx`) nằm ngoài phạm vi Story 3 và được thực hiện lần lượt tại Story 6 và Story 7 (`LIVE GATE M2`).

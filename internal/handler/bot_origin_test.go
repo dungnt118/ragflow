@@ -289,6 +289,7 @@ func TestBotService_WidgetAuthConfigAndChatPromptValidation_SQLite(t *testing.T)
 				"dynamic_mcp_auth_enabled": true,
 				"strict_origin_check":      true,
 				"allowed_parent_origins":   []string{"https://*.qltn.vn"},
+				"stream_tool_narration":    false,
 				"tool_narration_prompt":    "secret prompt",
 			},
 		},
@@ -394,12 +395,14 @@ func TestBotService_WidgetAuthConfigAndChatPromptValidation_SQLite(t *testing.T)
 		t.Fatalf("PatchChat 501 origins expected ErrInvalidWidgetAuthConfig, got %v", err)
 	}
 
-	// Valid wildcard update normalizes uppercase pattern
+	// Valid wildcard update normalizes uppercase pattern and replaces widget_auth_config
+	// wholesale in DB (clearing tool_narration_prompt and resetting stream_tool_narration).
 	_, err = chatSvc.PatchChat(ctx, "dlg-gw-1", map[string]interface{}{
 		"prompt_config": map[string]interface{}{
 			"widget_auth_config": map[string]interface{}{
 				"strict_origin_check":    true,
 				"allowed_parent_origins": []string{"HTTPS://*.QLTN.VN"},
+				"tool_narration_prompt":  "",
 			},
 		},
 	})
@@ -409,5 +412,37 @@ func TestBotService_WidgetAuthConfigAndChatPromptValidation_SQLite(t *testing.T)
 	updatedCfg := botSvc.ChatbotWidgetAuthConfig(ctx, "dlg-gw-1")
 	if updatedCfg == nil || len(updatedCfg.AllowedParentOrigins) != 1 || updatedCfg.AllowedParentOrigins[0] != "https://*.qltn.vn" {
 		t.Fatalf("expected normalized wildcard after PatchChat, got %+v", updatedCfg)
+	}
+
+	var reloaded entity.Chat
+	if err := db.Where("id = ?", "dlg-gw-1").Take(&reloaded).Error; err != nil {
+		t.Fatalf("reload dialog from sqlite: %v", err)
+	}
+	rawWAC, ok := reloaded.PromptConfig["widget_auth_config"].(map[string]any)
+	if !ok {
+		t.Fatalf("reloaded prompt_config[widget_auth_config] has unexpected type: %T (%#v)", reloaded.PromptConfig["widget_auth_config"], reloaded.PromptConfig["widget_auth_config"])
+	}
+	if _, stillHasPrompt := rawWAC["tool_narration_prompt"]; stillHasPrompt {
+		t.Fatalf("PatchChat must clear tool_narration_prompt in DB, still found: %#v", rawWAC["tool_narration_prompt"])
+	}
+	if _, stillHasStream := rawWAC["stream_tool_narration"]; stillHasStream {
+		t.Fatalf("PatchChat must reset omitted stream_tool_narration in DB, still found: %#v", rawWAC["stream_tool_narration"])
+	}
+	extractedDB := entity.ExtractWidgetAuthConfig(reloaded.PromptConfig)
+	if extractedDB == nil || extractedDB.ToolNarrationPrompt != "" || extractedDB.StreamToolNarration != nil || !extractedDB.EffectiveStreamToolNarration() {
+		t.Fatalf("unexpected DB widget_auth_config after PatchChat reset: %+v", extractedDB)
+	}
+
+	// Patching an unrelated prompt_config key without widget_auth_config preserves it.
+	if _, err := chatSvc.PatchChat(ctx, "dlg-gw-1", map[string]interface{}{
+		"prompt_config": map[string]interface{}{
+			"prologue": "Updated prologue",
+		},
+	}); err != nil {
+		t.Fatalf("PatchChat prologue failed: %v", err)
+	}
+	preservedCfg := botSvc.ChatbotWidgetAuthConfig(ctx, "dlg-gw-1")
+	if preservedCfg == nil || !preservedCfg.StrictOriginCheck || len(preservedCfg.AllowedParentOrigins) != 1 || preservedCfg.AllowedParentOrigins[0] != "https://*.qltn.vn" {
+		t.Fatalf("unrelated PatchChat must preserve widget_auth_config, got %+v", preservedCfg)
 	}
 }

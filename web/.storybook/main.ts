@@ -55,6 +55,7 @@ const config: StorybookConfig = {
       config.resolve.alias = {
         ...config.resolve.alias,
         '@/ee': path.resolve(__dirname, '../src/ee-stub'),
+        '@/ext': path.resolve(__dirname, '../src/ext'),
         '@': path.resolve(__dirname, '../src'),
       };
     }

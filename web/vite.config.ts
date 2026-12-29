@@ -99,6 +99,7 @@ export default defineConfig(({ mode }) => {
         // Mirror the backend's stub.go / *_ee.go split: OSS resolves the
         // logical seam to no-op stubs, while EE uses real src/ee files.
         '@/ee': path.resolve(__dirname, './src/ee-stub'),
+        '@/ext': path.resolve(__dirname, './src/ext'),
         '@': path.resolve(__dirname, './src'),
         '@parent': path.resolve(__dirname, '../'),
       },

@@ -21,6 +21,8 @@ const config: Config = {
     '^@/routes$': '<rootDir>/__mocks__/routes.js',
     // Keep the OSS no-op mapping ahead of the generic `@/` mapping.
     '^@/ee/(.*)$': '<rootDir>/src/ee-stub/$1',
+    '^@/ext$': '<rootDir>/src/ext',
+    '^@/ext/(.*)$': '<rootDir>/src/ext/$1',
     '^@/(.*)$': '<rootDir>/src/$1',
     '^human-id$': '<rootDir>/__mocks__/human-id.js',
   },

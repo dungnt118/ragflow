@@ -22,6 +22,8 @@
     "baseUrl": ".",
     "paths": {
       "@/ee/*": ["src/ee-stub/*"],
+      "@/ext": ["src/ext"],
+      "@/ext/*": ["src/ext/*"],
       "@/*": ["src/*"],
       "@parent/*": ["../src/*"]
     },

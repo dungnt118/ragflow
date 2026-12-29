@@ -3,7 +3,7 @@ title: '[PACK-1B · M2] Hạ trần Mode 5 về 64_000 & mở rộng mock lỗi 
 type: feature
 ticket: '4'
 created: '2026-12-30'
-status: built
+status: done
 baseline_revision: '245a967cd67114318c65b085abf83def192ce206'
 route: full
 route_source: pinned

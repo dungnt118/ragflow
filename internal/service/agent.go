@@ -46,6 +46,7 @@ import (
 	"ragflow/internal/compliance"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	extmcp "ragflow/internal/ext/mcp"
 	"ragflow/internal/ext/scope"
 	permissionresponse "ragflow/internal/permission/response"
 	"ragflow/internal/tokenizer"
@@ -2685,6 +2686,7 @@ func (s *AgentService) buildRunFunc(canvasID string, versionRow *entity.UserCanv
 			SessionID: sessionID,
 		})
 		ctx2 = s.withAgentEnforcedDocScope(ctx2, root, dsl, userInput)
+		ctx2 = extmcp.WithAuthSignalEmitter(ctx2, emit)
 		ctx2 = runtime.WithDeferredNodeRegistry(ctx2)
 		agentMessageEmit, agentMessageFinalize, agentMessageReset := makeAgentMessageDeltaEmitterWithFinalizer(emit)
 		ctx2 = runtime.WithAgentMessageEmitterControl(ctx2, agentMessageEmit, agentMessageFinalize, agentMessageReset)

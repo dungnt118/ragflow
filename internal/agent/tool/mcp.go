@@ -29,6 +29,7 @@ import (
 	"net/http"
 	"time"
 
+	extmcp "ragflow/internal/ext/mcp"
 	mcpclient "ragflow/internal/mcp/client"
 
 	"github.com/cloudwego/eino/components/tool"
@@ -179,27 +180,9 @@ func (m *MCPToolAdapter) InvokableRun(ctx context.Context, argumentsInJSON strin
 		AllowedHosts:      m.allowedHosts,
 	})
 	if err != nil {
-		if _, isAuthErr := mcpclient.IsUpstreamAuthRejection(err); m.authPolicy.Mode == mcpclient.AuthModeDynamic && isAuthErr {
-			return fmt.Sprintf("MCP tool %q is unavailable for the current session authorization.", m.mcpTool.Name), nil
-		}
-		return "", err
+		return extmcp.HandleCallError(ctx, m.mcpTool.Name, m.authPolicy, err)
 	}
-	if res == nil {
-		return "", nil
-	}
-	if res.IsError {
-		if m.authPolicy.Mode == mcpclient.AuthModeDynamic {
-			return mcpclient.SanitizeDynamicToolText(ctx, fmt.Sprintf("mcp tool %q returned error: %s", m.mcpTool.Name, res.Text), 8192), nil
-		}
-		// Surface the structured tool error under a known prefix
-		// so the ReAct loop can route it as a tool-level error
-		// rather than a transport failure.
-		return "", fmt.Errorf("mcp tool %q returned isError: %s", m.mcpTool.Name, res.Text)
-	}
-	if m.authPolicy.Mode == mcpclient.AuthModeDynamic {
-		return mcpclient.SanitizeDynamicToolText(ctx, res.Text, 0), nil
-	}
-	return res.Text, nil
+	return extmcp.HandleToolResult(ctx, m.mcpTool.Name, m.authPolicy, res)
 }
 
 // Close releases resources held by the adapter. In Go's architecture

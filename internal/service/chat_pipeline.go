@@ -33,6 +33,7 @@ import (
 	"ragflow/internal/engine"
 	"ragflow/internal/entity"
 	modelModule "ragflow/internal/entity/models"
+	mcpclient "ragflow/internal/mcp/client"
 	"ragflow/internal/permission"
 	ragprompts "ragflow/internal/rag/prompts"
 	"ragflow/internal/service/file"
@@ -5871,6 +5872,9 @@ func t0Eligible(
 	hasImageAttachments bool,
 	chatModel *modelModule.ChatModel,
 ) bool {
+	if mcpclient.HasRuntimeAuth(ctx) {
+		return false
+	}
 	if !DefaultT0Cache().Enabled() || chat == nil || strings.TrimSpace(chat.ID) == "" {
 		return false
 	}

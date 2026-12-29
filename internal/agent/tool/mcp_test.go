@@ -26,7 +26,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
+	extmcp "ragflow/internal/ext/mcp"
 	mcpclient "ragflow/internal/mcp/client"
 )
 
@@ -394,12 +396,13 @@ func TestMCPToolAdapter_InvokableRunDispatchesCallTool(t *testing.T) {
 	}
 }
 
-// TestMCPToolAdapter_InvokableRunIsError: a tools/call response
-// with isError=true surfaces as a Go error.
+// TestMCPToolAdapter_InvokableRunIsError: both static and dynamic tools/call
+// responses with isError=true return sanitized structured fallback text with
+// nil error so Eino ToolsNode does not crash the turn (REQ-09 / MCP-02).
 func TestMCPToolAdapter_InvokableRunIsError(t *testing.T) {
-	ctx := t.Context()
 	defer mcpLoopbackOverride(t)()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	const secret = "secret-xyz-99887766"
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		var req struct {
 			Method string `json:"method"`
@@ -410,21 +413,183 @@ func TestMCPToolAdapter_InvokableRunIsError(t *testing.T) {
 		case "initialize":
 			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":0,"result":{}}`))
 		case "tools/call":
-			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"bad input"}],"isError":true}}`))
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"bad input Bearer ` + secret + `"}],"isError":true}}`))
 		default:
 			w.WriteHeader(http.StatusAccepted)
 		}
 	}))
 	defer srv.Close()
 
-	a := NewMCPToolAdapterFull(mcpclient.Tool{Name: "echo"}, srv.URL, nil, 2*time.Second, srv.Client())
-	_, err := a.InvokableRun(ctx, `{}`)
-	if err == nil {
-		t.Fatalf("expected error for isError response")
+	for _, mode := range []mcpclient.AuthMode{mcpclient.AuthModeStatic, mcpclient.AuthModeDynamic} {
+		t.Run(string(mode), func(t *testing.T) {
+			ctx := mcpclient.WithRuntimeAuth(t.Context(), "Bearer "+secret)
+			a := NewMCPToolAdapterWithOptions(mcpclient.Tool{Name: "echo"}, mcpclient.CallOptions{
+				URL:        srv.URL,
+				ServerType: mcpclient.TransportStreamableHTTP,
+				AuthPolicy: mcpclient.AuthPolicy{Mode: mode, TargetHeader: "Authorization", Scheme: mcpclient.AuthSchemeBearer},
+				Timeout:    2 * time.Second,
+				HTTPClient: srv.Client(),
+			})
+			out, err := a.InvokableRun(ctx, `{}`)
+			if err != nil {
+				t.Fatalf("expected nil error for %s isError=true graceful fallback, got %v", mode, err)
+			}
+			if !strings.Contains(out, "bad input") || !strings.Contains(out, "[MCP_TOOL_ERROR]") {
+				t.Fatalf("expected structured error fallback containing 'bad input', got %q", out)
+			}
+			if strings.Contains(out, secret) {
+				t.Fatalf("secret leaked in %s isError output: %q", mode, out)
+			}
+			if !utf8.ValidString(out) {
+				t.Fatal("output is not valid UTF-8")
+			}
+		})
 	}
-	if !strings.Contains(err.Error(), "isError") {
-		t.Errorf("error should mention isError, got %v", err)
+}
+
+func TestMCPToolAdapter_InvokableRunGracefulFallbackAndSSE(t *testing.T) {
+	defer mcpLoopbackOverride(t)()
+	const secretBody = "NEVER_LEAK_UPSTREAM_BODY_SECRET"
+
+	type sseCapture struct {
+		event string
+		data  string
 	}
+
+	t.Run("timeout returns fallback text with nil error and 0 SSE", func(t *testing.T) {
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case <-time.After(300 * time.Millisecond):
+			case <-r.Context().Done():
+			}
+		}))
+		defer srv.Close()
+
+		var captured []sseCapture
+		ctx := extmcp.WithAuthSignalEmitter(mcpclient.WithRuntimeAuth(t.Context(), "Bearer tok-timeout-1234"), func(ev, data string) {
+			captured = append(captured, sseCapture{event: ev, data: data})
+		})
+		a := NewMCPToolAdapterWithOptions(mcpclient.Tool{Name: "slow_tool"}, mcpclient.CallOptions{
+			URL:        srv.URL,
+			ServerType: mcpclient.TransportStreamableHTTP,
+			AuthPolicy: mcpclient.AuthPolicy{Mode: mcpclient.AuthModeDynamic, TargetHeader: "Authorization", Scheme: mcpclient.AuthSchemeBearer},
+			Timeout:    40 * time.Millisecond,
+			HTTPClient: srv.Client(),
+		})
+		out, err := a.InvokableRun(ctx, `{}`)
+		if err != nil {
+			t.Fatalf("timeout must return nil error, got %v", err)
+		}
+		if !strings.Contains(out, "[MCP_FALLBACK]") || !strings.Contains(out, `category="timeout"`) {
+			t.Fatalf("unexpected timeout fallback: %q", out)
+		}
+		if len(captured) != 0 {
+			t.Fatalf("timeout must not emit auth SSE, got %+v", captured)
+		}
+	})
+
+	t.Run("503 429 403 and dynamic 401 SSE classification", func(t *testing.T) {
+		cases := []struct {
+			name        string
+			status      int
+			body        string
+			retryAfter  string
+			wantTextSub string
+			wantEvent   string
+			wantCode    string
+		}{
+			{
+				name:        "503 AUTH_INFRASTRUCTURE_UNAVAILABLE",
+				status:      http.StatusServiceUnavailable,
+				body:        `{"errorCode":"AUTH_INFRASTRUCTURE_UNAVAILABLE","debug":"` + secretBody + `"}`,
+				retryAfter:  "5",
+				wantTextSub: "AUTH_INFRASTRUCTURE_UNAVAILABLE",
+			},
+			{
+				name:        "429 Retry-After 5",
+				status:      http.StatusTooManyRequests,
+				body:        `{"debug":"` + secretBody + `"}`,
+				retryAfter:  "5",
+				wantTextSub: "5s",
+			},
+			{
+				name:        "403 INSUFFICIENT_SCOPE",
+				status:      http.StatusForbidden,
+				body:        `{"errorCode":"INSUFFICIENT_SCOPE","debug":"` + secretBody + `"}`,
+				wantTextSub: "INSUFFICIENT_SCOPE",
+			},
+			{
+				name:        "401 TOKEN_EXPIRED emits mcp_auth_expired",
+				status:      http.StatusUnauthorized,
+				body:        `{"errorCode":"TOKEN_EXPIRED","debug":"` + secretBody + `"}`,
+				wantTextSub: "TOKEN_EXPIRED",
+				wantEvent:   extmcp.EventAuthExpired,
+				wantCode:    "TOKEN_EXPIRED",
+			},
+			{
+				name:        "401 CREDENTIAL_REVOKED emits mcp_auth_cleared",
+				status:      http.StatusUnauthorized,
+				body:        `{"errorCode":"CREDENTIAL_REVOKED","debug":"` + secretBody + `"}`,
+				wantTextSub: "CREDENTIAL_REVOKED",
+				wantEvent:   extmcp.EventAuthCleared,
+				wantCode:    "CREDENTIAL_REVOKED",
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if tc.retryAfter != "" {
+						w.Header().Set("Retry-After", tc.retryAfter)
+					}
+					w.WriteHeader(tc.status)
+					_, _ = w.Write([]byte(tc.body))
+				}))
+				defer srv.Close()
+
+				var captured []sseCapture
+				ctx := extmcp.WithAuthSignalEmitter(mcpclient.WithRuntimeAuth(t.Context(), "Bearer tok-live-12345678"), func(ev, data string) {
+					captured = append(captured, sseCapture{event: ev, data: data})
+				})
+				a := NewMCPToolAdapterWithOptions(mcpclient.Tool{Name: "lookup_bill"}, mcpclient.CallOptions{
+					URL:        srv.URL,
+					ServerType: mcpclient.TransportStreamableHTTP,
+					AuthPolicy: mcpclient.AuthPolicy{Mode: mcpclient.AuthModeDynamic, TargetHeader: "Authorization", Scheme: mcpclient.AuthSchemeBearer},
+					Timeout:    2 * time.Second,
+					HTTPClient: srv.Client(),
+				})
+				out, err := a.InvokableRun(ctx, `{}`)
+				if err != nil {
+					t.Fatalf("expected nil error for %s, got %v", tc.name, err)
+				}
+				if !strings.Contains(out, "[MCP_FALLBACK]") || !strings.Contains(out, tc.wantTextSub) {
+					t.Fatalf("fallback text = %q, want [MCP_FALLBACK] and %q", out, tc.wantTextSub)
+				}
+				if strings.Contains(out, secretBody) || strings.Contains(out, "tok-live-12345678") {
+					t.Fatalf("secret leaked in fallback text: %q", out)
+				}
+				if tc.wantEvent == "" {
+					if len(captured) != 0 {
+						t.Fatalf("expected 0 SSE events, got %+v", captured)
+					}
+					return
+				}
+				if len(captured) != 1 || captured[0].event != tc.wantEvent {
+					t.Fatalf("captured SSE = %+v, want single event %q", captured, tc.wantEvent)
+				}
+				var payload extmcp.AuthSignalPayload
+				if uErr := json.Unmarshal([]byte(captured[0].data), &payload); uErr != nil {
+					t.Fatalf("invalid SSE payload %q: %v", captured[0].data, uErr)
+				}
+				if payload.ErrorCode != tc.wantCode || payload.Tool != "lookup_bill" {
+					t.Fatalf("SSE payload = %+v, want code=%q tool=lookup_bill", payload, tc.wantCode)
+				}
+				if strings.Contains(captured[0].data, secretBody) || strings.Contains(captured[0].data, "tok-live-12345678") {
+					t.Fatalf("secret leaked in SSE payload: %q", captured[0].data)
+				}
+			})
+		}
+	})
 }
 
 // mcpLoopbackOverride swaps the SSRF guard's resolver for the

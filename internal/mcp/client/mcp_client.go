@@ -868,23 +868,34 @@ func formatMCPError(method string, e *jsonRPCError) error {
 	return fmt.Errorf("MCP %s failed (%d): %s", method, e.Code, e.Message)
 }
 
-func checkMCPHTTPStatus(resp *http.Response, method string, readBody bool) error {
+func checkMCPHTTPStatus(resp *http.Response, method string, _ bool) error {
 	if resp == nil {
 		return errors.New("empty HTTP response from MCP server")
 	}
 	if resp.StatusCode >= http.StatusOK && resp.StatusCode < http.StatusMultipleChoices {
 		return nil
 	}
+	const maxErrorInspectBytes = 4096
+	var snippet []byte
+	if resp.Body != nil {
+		snippet, _ = io.ReadAll(io.LimitReader(resp.Body, maxErrorInspectBytes))
+	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		_, _ = io.CopyN(io.Discard, resp.Body, 4096)
-		return &UpstreamAuthError{StatusCode: resp.StatusCode, Method: method}
+		code := extractAllowlistedErrorCode(snippet, resp.Header.Get("WWW-Authenticate"), resp.StatusCode)
+		return &UpstreamAuthError{
+			StatusCode: resp.StatusCode,
+			ErrorCode:  code,
+			Method:     method,
+		}
 	}
-	if !readBody {
-		_, _ = io.CopyN(io.Discard, resp.Body, 4096)
-		return fmt.Errorf("MCP server returned HTTP %d for %s", resp.StatusCode, method)
+	code := extractAllowlistedErrorCode(snippet, "", resp.StatusCode)
+	retryAfter := sanitizeRetryAfter(resp.Header.Get("Retry-After"))
+	return &UpstreamHTTPError{
+		StatusCode: resp.StatusCode,
+		ErrorCode:  code,
+		RetryAfter: retryAfter,
+		Method:     method,
 	}
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	return fmt.Errorf("MCP server returned HTTP %d for %s: %s", resp.StatusCode, method, strings.TrimSpace(string(raw)))
 }
 
 // mapMCPConnectionError surfaces the same wording the Python session uses

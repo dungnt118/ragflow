@@ -3,7 +3,7 @@ title: '[PACK-1B · M2] MCP Graceful Fallback, phân loại 401 SSE, bypass T0 C
 type: feature
 ticket: '5'
 created: '2026-12-30'
-status: built
+status: done
 baseline_revision: '2f8c1a3f46366a42b7230956b7ab882a45d1a08c'
 route: full
 route_source: pinned

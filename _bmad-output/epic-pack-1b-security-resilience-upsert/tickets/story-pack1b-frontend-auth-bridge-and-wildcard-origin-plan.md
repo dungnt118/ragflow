@@ -3,7 +3,7 @@ title: '[PACK-1B · M2] Frontend Auth Bridge reactive (1 replay/turn), Wildcard 
 type: feature
 ticket: 6
 created: '2026-12-30'
-status: built
+status: done
 baseline_revision: '2f8c1a3f46366a42b7230956b7ab882a45d1a08c'
 route: full
 route_source: pinned

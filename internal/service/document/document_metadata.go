@@ -58,7 +58,7 @@ func (s *DocumentService) SetDocumentMetadata(ctx context.Context, docID string,
 		return fmt.Errorf("failed to ensure metadata store: %w", err)
 	}
 
-	meta = splitCombinedDocumentMetadataValues(meta)
+	meta = splitCombinedDocumentMetadataValues(sanitizeDocumentMetadataKeys(meta))
 	if err = s.docEngine.UpdateMetadata(ctx, docID, doc.KbID, meta, tenantID); err != nil {
 		return fmt.Errorf("failed to update metadata: %w", err)
 	}
@@ -605,7 +605,7 @@ func (s *DocumentService) writeDocumentMetadataStore(ctx context.Context, doc *e
 		return nil
 	}
 	if err := s.docEngine.UpdateMetadata(ctx, doc.ID, doc.KbID,
-		splitCombinedDocumentMetadataValues(meta), tenantID); err != nil {
+		splitCombinedDocumentMetadataValues(sanitizeDocumentMetadataKeys(meta)), tenantID); err != nil {
 		return fmt.Errorf("failed to update metadata: %w", err)
 	}
 	return nil

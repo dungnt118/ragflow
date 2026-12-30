@@ -61,11 +61,11 @@ describe('mergeAnswerChunk', () => {
 
 describe('preprocessLaTeX', () => {
   it('converts block \\[ \\] to $$ $$', () => {
-    expect(preprocessLaTeX('\\[ x + y \\]')).toBe('$$x + y$$');
+    expect(preprocessLaTeX('\\[ x + y \\]')).toBe('$$ x + y $$');
   });
 
   it('converts inline \\( \\) to $ $', () => {
-    expect(preprocessLaTeX('\\( a \\)')).toBe('$a$');
+    expect(preprocessLaTeX('\\( a \\)')).toBe('$ a $');
   });
 
   it('does not cut block math at \\right] (Closes #13134)', () => {
@@ -89,13 +89,11 @@ describe('preprocessLaTeX', () => {
   it('handles multiple block equations', () => {
     const content = 'First \\[ a \\] then \\[ b \\right] c \\]';
     const result = preprocessLaTeX(content);
-    expect(result).toBe('First $$a$$ then $$ b \\right] c $$');
+    expect(result).toBe('First $$ a $$ then $$ b \\right] c $$');
   });
 
   it('handles double-escaped inline LaTeX', () => {
-    expect(preprocessLaTeX('\\\\(\\\\Delta = b^2\\\\)')).toBe(
-      '$\\Delta = b^2$',
-    );
+    expect(preprocessLaTeX('\\\\(\\Delta = b^2\\\\)')).toBe('$\\Delta = b^2$');
   });
 
   it('handles double-escaped block LaTeX', () => {

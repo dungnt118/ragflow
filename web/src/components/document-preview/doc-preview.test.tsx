@@ -118,7 +118,7 @@ describe('DocPreviewer', () => {
     expect(mockImportDocxFile).toHaveBeenCalledTimes(1);
   });
 
-  it('disables internal DOCX page virtualization to avoid update loops', async () => {
+  it('configures internal DOCX page virtualization with overscan 3', async () => {
     render(<DocPreviewer url="http://example.com/document.docx" />);
 
     await waitFor(() => {
@@ -127,7 +127,7 @@ describe('DocPreviewer', () => {
 
     expect(screen.getByTestId('docx-viewer')).toHaveAttribute(
       'data-page-virtualization',
-      JSON.stringify({ enabled: false }),
+      JSON.stringify({ overscan: 3 }),
     );
   });
 });

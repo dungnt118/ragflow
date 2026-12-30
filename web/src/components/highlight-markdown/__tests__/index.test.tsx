@@ -7,24 +7,72 @@ jest.mock('@/constants/markdown-remark-plugins', () => ({
   MarkdownRemarkPlugins: [],
 }));
 
-// Coderabbit MAJOR #3486038797: the previous mock rendered react-markdown's
-// output as a plain <div> containing `children` as text, so the spec never
-// exercised rehypeRaw or the post-preprocessLaTeX sanitization path. With
-// that mock, `<b>safe</b>` was just text inside a div, and an entity-encoded
-// `<img onerror=...>` payload would never reach the DOM no matter what the
-// component did — masking the exact bypass DOMPurify is meant to catch.
-//
-// We mock react-markdown to render `children` as raw HTML (via
-// dangerouslySetInnerHTML). This mimics the real pipeline: if the component
-// fails to sanitize (e.g. sanitizes BEFORE preprocessLaTeX), the unsafe HTML
-// will reach this mock and be inserted into the DOM, failing the assertions.
 jest.mock('react-markdown', () => ({
   __esModule: true,
-  default: ({ children }: any) => {
+  default: ({ children, rehypePlugins = [] }: any) => {
     const ReactLib = jest.requireActual('react');
-    return ReactLib.createElement('div', {
-      dangerouslySetInnerHTML: { __html: children },
-    });
+    const { unified } = require('unified');
+    const rehypeParse = require('rehype-parse').default;
+
+    const processor = unified().use(rehypeParse, { fragment: true });
+    for (const entry of rehypePlugins) {
+      if (Array.isArray(entry) && typeof entry[0] === 'function') {
+        processor.use(entry[0], entry[1]);
+      }
+    }
+
+    const tree = processor.runSync(processor.parse(String(children ?? '')));
+    const voidTags = new Set([
+      'area',
+      'base',
+      'br',
+      'col',
+      'embed',
+      'hr',
+      'img',
+      'input',
+      'link',
+      'meta',
+      'param',
+      'source',
+      'track',
+      'wbr',
+    ]);
+    const renderNode = (node: any, key: string): any => {
+      if (node.type === 'text') return node.value;
+      if (node.type === 'root') {
+        return ReactLib.createElement(
+          'div',
+          { key },
+          ...(node.children ?? []).map((child: any, idx: number) =>
+            renderNode(child, `${key}-${idx}`),
+          ),
+        );
+      }
+      if (node.type === 'element') {
+        const props: Record<string, any> = { key };
+        for (const [prop, val] of Object.entries(node.properties ?? {})) {
+          if (prop === 'className' && Array.isArray(val)) {
+            props.className = val.join(' ');
+          } else {
+            props[prop] = val;
+          }
+        }
+        if (voidTags.has(node.tagName)) {
+          return ReactLib.createElement(node.tagName, props);
+        }
+        return ReactLib.createElement(
+          node.tagName,
+          props,
+          ...(node.children ?? []).map((child: any, idx: number) =>
+            renderNode(child, `${key}-${idx}`),
+          ),
+        );
+      }
+      return null;
+    };
+
+    return renderNode(tree, 'root');
   },
 }));
 

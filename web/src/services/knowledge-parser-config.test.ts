@@ -23,5 +23,8 @@ it('applies saved dataset parser settings with a bodyless POST', async () => {
     datasetId: 'dataset-1',
     skipGlobalErrorNotification: true,
   });
-  expect(jest.mocked(nextRequest).mock.calls[0][0]).not.toHaveProperty('data');
+  expect(
+    (jest.mocked(nextRequest).mock.calls[0][0] as unknown as { data?: unknown })
+      .data,
+  ).toBeUndefined();
 });

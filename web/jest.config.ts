@@ -7,6 +7,9 @@ const config: Config = {
     // see jest-esbuild-transformer.cjs
     '^.+\\.(ts|tsx|js|jsx)$': '<rootDir>/jest-esbuild-transformer.cjs',
   },
+  transformIgnorePatterns: [
+    '/node_modules/(?!(hast-util-|rehype-|remark-|unified|unist-|vfile|property-information|comma-separated-tokens|space-separated-tokens|zwitch|bail|trough|is-plain-obj|devlop|mdast-|micromark|decode-named-character-reference|character-entities|html-void-elements|stringify-entities|ccount|escape-string-regexp|markdown-table|longest-streak|trim-lines|parse-entities|is-alphabetical|is-alphanumerical|is-decimal|is-hexadecimal|web-namespaces|hastscript|parse5|dom-serializer|domelementtype|domhandler|domutils|entities))',
+  ],
   moduleNameMapper: {
     // Asset/style stubs must precede the `@/` alias — the alias rewrites
     // `@/assets/x.png` to a real path and only the first matching mapper runs.

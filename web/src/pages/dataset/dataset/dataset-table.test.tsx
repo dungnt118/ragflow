@@ -108,7 +108,7 @@ describe('DatasetTable', () => {
     );
 
     expect(screen.getByText(/common.createdAt/)).toHaveTextContent(
-      `common.createdAt ${dayjs(mockKnowledgeBase.create_time).format('DD/MM/YYYY HH:mm:ss')}`,
+      `common.createdAt ${dayjs(mockKnowledgeBase.create_time).format('YYYY-MM-DD HH:mm:ss')}`,
     );
     expect(mockFormatBytes).toHaveBeenCalledWith(mockKnowledgeBase.size);
     expect(screen.getByText('1.5 GB')).toBeInTheDocument();

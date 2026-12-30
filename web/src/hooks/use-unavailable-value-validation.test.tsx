@@ -25,6 +25,11 @@ import {
 const mockUseModelValidIds = jest.fn();
 const mockUseCompilationTemplateGroupValidIds = jest.fn();
 
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
+}));
+
 jest.mock('@/hooks/use-llm-request', () => ({
   useModelValidIds: (...args: unknown[]) => mockUseModelValidIds(...args),
 }));

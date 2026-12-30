@@ -1,3 +1,4 @@
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { TitleInput } from './title-input';
 
@@ -27,7 +28,11 @@ const baseNode: any = {
 
 describe('TitleInput', () => {
   it('renders an edit button that switches to editing mode when editable', () => {
-    render(<TitleInput node={baseNode} />);
+    render(
+      <TooltipProvider>
+        <TitleInput node={baseNode} />
+      </TooltipProvider>,
+    );
 
     expect(screen.getByText('My Parser')).toBeInTheDocument();
     const editButton = screen.getByRole('button');
@@ -36,7 +41,11 @@ describe('TitleInput', () => {
   });
 
   it('renders plain text without an edit button on a read-only canvas', () => {
-    render(<TitleInput node={baseNode} readOnly />);
+    render(
+      <TooltipProvider>
+        <TitleInput node={baseNode} readOnly />
+      </TooltipProvider>,
+    );
 
     expect(screen.getByText('My Parser')).toBeInTheDocument();
     expect(screen.queryByRole('button')).toBeNull();

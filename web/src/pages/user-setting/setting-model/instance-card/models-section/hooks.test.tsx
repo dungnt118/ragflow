@@ -411,6 +411,7 @@ describe('API-key-gated model listing (SystemOne / RAGcon)', () => {
           base_url: 'https://api.ragcon.ai/v1',
           region: undefined,
           use_saved_credentials: true,
+          instance_id: 'instance-id',
           instance_name: 'ragcon-instance',
         }),
       );
@@ -444,6 +445,7 @@ describe('API-key-gated model listing (SystemOne / RAGcon)', () => {
     expect(mockListProviderModels).toHaveBeenCalledWith({
       provider_name: 'RAGcon',
       use_saved_credentials: true,
+      instance_id: 'instance-id',
       instance_name: 'ragcon-instance',
     });
     expect(result.current.hasFetched).toBe(true);

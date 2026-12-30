@@ -35,6 +35,7 @@ jest.mock('@/hooks/use-llm-request', () => ({
 
 jest.mock('@/hooks/use-user-setting-request', () => ({
   useFetchTenantInfo: () => ({ data: {} }),
+  useFetchUserInfo: () => ({ data: undefined }),
 }));
 
 jest.mock('../../context', () => ({
@@ -154,6 +155,7 @@ describe('image OCR engine selection', () => {
     expect(useFetchAllAddedModels).toHaveBeenCalledWith(
       undefined,
       'canvas-owner',
+      undefined,
     );
   });
 

@@ -20,10 +20,7 @@ import { decodeBlobText } from '../file-util';
 
 // Minimal Blob stand-in: only `arrayBuffer()` is needed by the function
 // under test. Cast to `Blob` so the call site type-checks.
-const blobOf = (bytes: Uint8Array): Blob =>
-  ({
-    arrayBuffer: () => Promise.resolve(bytes.buffer as ArrayBuffer),
-  }) as unknown as Blob;
+const blobOf = (bytes: Uint8Array): Blob => new Blob([bytes.slice()]);
 
 describe('decodeBlobText', () => {
   it('decodes UTF-8 with BOM and strips the leading U+FEFF', async () => {

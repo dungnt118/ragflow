@@ -185,7 +185,6 @@ describe('backend-contributed parser options', () => {
     'OpenDataLoader',
     'TCADP Parser',
     'MonkeyOCRv2',
-    'Unlimited-OCR-2',
   ];
 
   it('keeps the static parser list when the extension is empty', () => {

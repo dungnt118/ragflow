@@ -9,10 +9,12 @@ export type PaginationProps = {
 };
 
 export type DefaultOptionType = {
-  label: string | React.ReactNode;
-  value: string | number;
+  label?: string | React.ReactNode;
+  value?: string | number;
   disabled?: boolean;
   children?: DefaultOptionType[];
+  options?: DefaultOptionType[];
+  [name: string]: any;
 };
 
 export type UploadFile = {

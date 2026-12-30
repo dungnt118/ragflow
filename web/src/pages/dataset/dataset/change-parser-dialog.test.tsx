@@ -84,6 +84,26 @@ jest.mock('@/hooks/use-agent-request', () => ({
   useFetchCanvasVersions: (canvasIds: string[]) =>
     canvasIds.map(() => ({ isSuccess: true, data: mockVersions })),
 }));
+jest.mock('@/hooks/use-pipeline-version-request', () => ({
+  useFetchPipelineVersionCatalog: (enabled = true) => ({
+    data: enabled
+      ? [
+          {
+            id: 'pipeline',
+            name: 'Pipeline',
+            versions: mockVersions.map((v) => ({ id: v.id, name: v.title })),
+          },
+        ]
+      : [],
+    loading: false,
+    isError: false,
+  }),
+  useFetchPipelineVersionList: (pipelineId?: string) => ({
+    data: pipelineId ? mockVersions : undefined,
+    loading: false,
+    isError: false,
+  }),
+}));
 jest.mock('@/hooks/use-document-request', () => ({
   DocumentKeys: { all: () => ['documents'] },
   useRunDocument: () => ({ runDocumentByIds: mockRun, loading: false }),

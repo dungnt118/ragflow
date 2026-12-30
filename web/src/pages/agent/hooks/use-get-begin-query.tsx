@@ -194,13 +194,15 @@ function splitOperatorOutputValue(value?: string) {
   return { nodeId, output };
 }
 
-function filterDocGeneratorDownloadOutputOptions(
-  groups: Array<{
+function filterDocGeneratorDownloadOutputOptions<
+  TGroup extends {
     options: Array<{ value?: string } & Record<string, any>>;
-  }>,
+  },
+>(
+  groups: TGroup[],
   allowDocGeneratorDownloadOutput: boolean,
   getOperatorTypeFromId: (nodeId?: string) => string | undefined,
-) {
+): TGroup[] {
   return groups.map((group) => ({
     ...group,
     options: group.options.filter((option) => {
@@ -474,7 +476,7 @@ export const useGetComponentLabelByValue = (nodeId: string) => {
 
 export function flatOptions(options: DefaultOptionType[]) {
   return options.reduce<DefaultOptionType[]>((pre, cur) => {
-    return [...pre, ...cur.options];
+    return [...pre, ...(cur.options ?? [])];
   }, []);
 }
 

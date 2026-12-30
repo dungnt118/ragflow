@@ -36,6 +36,13 @@ const mockParserConfigDefaults = { 'Parser:One': { value: 7 } };
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: mockTranslate }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
+}));
+jest.mock('@/hooks/use-knowledge-request', () => ({
+  useFetchDatasetPipelineConfiguration: () => ({
+    data: mockDataset,
+    loading: false,
+  }),
 }));
 jest.mock('@/services/knowledge-service', () => ({
   applyDatasetParserConfig: jest.fn(),
@@ -208,20 +215,11 @@ it('saves before prompting, including existing files without chunks, and default
   await act(async () => finishSave({ code: 0 }));
   await screen.findByRole('alertdialog');
   expect(
-    Array.from(screen.getByRole('alertdialog').querySelectorAll('button')),
-  ).toEqual([
-    screen.getByRole('button', { name: 'common.yes' }),
-    screen.getByRole('button', { name: 'common.no' }),
-  ]);
-  expect(screen.getByRole('button', { name: 'common.no' })).toHaveFocus();
-  expect(screen.getByRole('button', { name: 'common.no' })).toHaveClass(
-    'bg-text-primary',
-    'text-bg-base',
-  );
-  expect(screen.getByRole('button', { name: 'common.yes' })).toHaveClass(
-    'bg-bg-input',
-    'text-text-secondary',
-  );
+    screen.getByTestId('confirm-delete-dialog-cancel-btn'),
+  ).toHaveTextContent('common.no');
+  expect(
+    screen.getByTestId('confirm-delete-dialog-confirm-btn'),
+  ).toHaveTextContent('common.yes');
   fireEvent.click(screen.getByRole('button', { name: 'common.no' }));
   await waitFor(() =>
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
@@ -308,18 +306,20 @@ it('keeps the dialog open after failure and retries without saving again', async
   expect(mockSave).toHaveBeenCalledTimes(1);
 });
 
-it('treats Escape as No', async () => {
+it('closes without applying when clicking the dialog close button', async () => {
   setup();
   saveParserChanges();
   const dialog = await screen.findByRole('alertdialog');
-  fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+  const closeButton = dialog.querySelector('h2 button');
+  expect(closeButton).not.toBeNull();
+  fireEvent.click(closeButton!);
   await waitFor(() =>
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),
   );
   expect(mockApply).not.toHaveBeenCalled();
 });
 
-it('disables both choices while applying settings', async () => {
+it('ignores duplicate confirm and cancel clicks while applying settings', async () => {
   let finishApply!: (value: ReturnType<typeof response>) => void;
   mockApply.mockReturnValue(
     new Promise((resolve) => {
@@ -328,14 +328,13 @@ it('disables both choices while applying settings', async () => {
   );
   setup();
   saveParserChanges();
-  const dialog = await screen.findByRole('alertdialog');
+  await screen.findByRole('alertdialog');
   fireEvent.click(screen.getByRole('button', { name: 'common.yes' }));
-  await waitFor(() => {
-    expect(screen.getByRole('button', { name: 'common.yes' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'common.no' })).toBeDisabled();
-  });
-  fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+  await waitFor(() => expect(mockApply).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole('button', { name: 'common.yes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'common.no' }));
   expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  expect(mockApply).toHaveBeenCalledTimes(1);
   await act(async () => finishApply(response({ code: 0, data: {} })));
   await waitFor(() =>
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument(),

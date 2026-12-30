@@ -321,6 +321,8 @@ describe('GPUStackInstanceCard saved', () => {
       fireEvent.click(screen.getByText('make-vision'));
     });
     expect(mockPatchModel).toHaveBeenCalledWith({
+      instance_id: 'id-1',
+      provider_id: undefined,
       provider_name: 'GPUStack',
       instance_name: 'saved',
       model_name: 'writer',

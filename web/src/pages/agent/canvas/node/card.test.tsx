@@ -37,6 +37,11 @@ const mockOwnerModels = [
   },
 ];
 
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
+}));
+
 jest.mock('@/hooks/use-llm-request', () => ({
   ModelResourceAccessUserIdContext: jest
     .requireActual('react')

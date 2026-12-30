@@ -161,7 +161,7 @@ describe('MultiSelect locked options', () => {
     expect(onValueChange).not.toHaveBeenCalled();
   });
 
-  it('locked options cannot be removed via badge remove icon', () => {
+  it('locked options do not render a badge remove icon', () => {
     const onValueChange = jest.fn();
     render(
       <MultiSelect
@@ -171,12 +171,9 @@ describe('MultiSelect locked options', () => {
       />,
     );
 
-    const badgeRow = screen.getByText('Alpha').parentElement!;
+    const badgeRow = screen.getByText('Alpha').parentElement!.parentElement!;
     const removeIcon = badgeRow.querySelector('svg.lucide-circle-x');
-    expect(removeIcon).toBeTruthy();
-
-    fireEvent.click(removeIcon!);
-    // Should not be called because 'a' is locked
+    expect(removeIcon).toBeNull();
     expect(onValueChange).not.toHaveBeenCalled();
   });
 

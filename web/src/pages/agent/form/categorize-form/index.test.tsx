@@ -25,8 +25,17 @@ const mockFetchModels = jest.fn().mockReturnValue({
   loading: false,
 });
 
+jest.mock('@/hooks/use-user-setting-request', () => ({
+  useFetchTenantData: () => ({ data: {}, loading: false }),
+  useFetchTenantInfo: () => ({ data: {}, loading: false }),
+  useFetchUserInfo: () => ({ data: undefined }),
+}));
 jest.mock('@/hooks/use-llm-request', () => ({
   useFetchAllAddedModels: (...args: unknown[]) => mockFetchModels(...args),
+  useModelValidIds: () => ({
+    validIds: new Set(['chat-id', 'decision-id']),
+    isSettled: true,
+  }),
 }));
 jest.mock('@/components/svg-icon', () => ({ LlmIcon: () => null }));
 jest.mock('@/components/llm-select/llm-label', () => ({
@@ -92,5 +101,9 @@ it('offers chat and decision models and saves the selected decision model ID', a
     );
   });
   expect(screen.queryByText('Missing: decision-id')).toBeNull();
-  expect(mockFetchModels).toHaveBeenCalledWith(undefined, 'canvas-owner');
+  expect(mockFetchModels).toHaveBeenCalledWith(
+    undefined,
+    'canvas-owner',
+    undefined,
+  );
 });

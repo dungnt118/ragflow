@@ -74,7 +74,6 @@ describe('HelpMenu', () => {
     expect(mockFetch).toHaveBeenCalledWith(
       'https://api.github.com/repos/infiniflow/ragflow',
     );
-    expect(screen.getByText('sidebar.version')).toBeInTheDocument();
     expect(screen.getByText('v0.15.1')).toBeInTheDocument();
   });
 

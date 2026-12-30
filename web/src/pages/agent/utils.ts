@@ -876,7 +876,10 @@ export const buildDslComponentsByGraph = (
             params = {
               ...params,
               inputs: params.inputs.reduce(
-                (inputs, { key, ...value }) => {
+                (
+                  inputs: Record<string, Omit<BeginQuery, 'key'>>,
+                  { key, ...value }: BeginQuery,
+                ) => {
                   inputs[key] = value;
                   return inputs;
                 },

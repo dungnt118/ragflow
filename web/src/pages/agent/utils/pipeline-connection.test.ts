@@ -92,13 +92,13 @@ describe('isSingleInstanceOperator', () => {
     expect(isSingleInstanceOperator(Operator.Parser)).toBe(true);
     expect(isSingleInstanceOperator(Operator.Tokenizer)).toBe(true);
     expect(isSingleInstanceOperator(Operator.Compiler)).toBe(true);
+    expect(isSingleInstanceOperator(Operator.Extractor)).toBe(true);
     expect(isSingleInstanceOperator(Operator.TokenChunker)).toBe(true);
     expect(isSingleInstanceOperator(Operator.TitleChunker)).toBe(true);
     expect(isSingleInstanceOperator(Operator.GeneralChunker)).toBe(true);
   });
 
   it('leaves multi-instance operators unchecked', () => {
-    expect(isSingleInstanceOperator(Operator.Extractor)).toBe(false);
     expect(isSingleInstanceOperator(Operator.Agent)).toBe(false);
   });
 });

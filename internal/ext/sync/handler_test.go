@@ -551,3 +551,230 @@ func TestHandlerLazyResolveServiceRaceFree(t *testing.T) {
 		t.Fatalf("initFn called %d times, want 1", got)
 	}
 }
+
+// AI-RETRO-1B-03a: DELETE ?connector_id=... still revokes cleanly after connector unlink or deletion,
+// retries idempotently (200 not_found_idempotent), and still blocks foreign-tenant (403) and
+// mismatched unlinked connector_id (400) when a sync map row exists.
+func TestHandlerDeleteAfterConnectorUnlinkAndDeletion(t *testing.T) {
+	env := setupExtSyncTestEnv(t)
+	engine := newTestSyncGinEngine(t, env.svc, headerAuthMiddleware())
+
+	linkedConn := entity.Connector{
+		ID:        "conn-unlink-1",
+		UserID:    "user-1",
+		TenantID:  "tenant-1",
+		Name:      "Unlinkable Feed",
+		Source:    "rest_api",
+		InputType: "poll",
+		Config:    entity.ConnectorConfig{},
+		Status:    "schedule",
+	}
+	otherUnlinked := entity.Connector{
+		ID:        "conn-other-unlinked",
+		UserID:    "user-1",
+		TenantID:  "tenant-1",
+		Name:      "Other Unlinked",
+		Source:    "rest_api",
+		InputType: "poll",
+		Config:    entity.ConnectorConfig{},
+		Status:    "schedule",
+	}
+	foreignConn := entity.Connector{
+		ID:        "conn-unlink-foreign",
+		UserID:    "user-2",
+		TenantID:  "tenant-2",
+		Name:      "Foreign",
+		Source:    "rest_api",
+		InputType: "poll",
+		Config:    entity.ConnectorConfig{},
+		Status:    "schedule",
+	}
+	for _, conn := range []entity.Connector{linkedConn, otherUnlinked, foreignConn} {
+		if err := env.db.Create(&conn).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := env.db.Create(&entity.Connector2Kb{
+		ID:          "c2k-unlink-1",
+		ConnectorID: linkedConn.ID,
+		KbID:        "ds-1",
+		AutoParse:   "1",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	doReq := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer valid-key")
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Test-User", "user-1")
+		req.Header.Set("X-Test-Tenant", "tenant-1")
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// Seed document linked to conn-unlink-1.
+	recPut := doReq(http.MethodPut, "/api/v1/datasets/ds-1/documents/external/unlink-k1",
+		`{"source_namespace":"atlas","connector_id":"conn-unlink-1","content_markdown":"# Unlink test","auto_parse":false}`)
+	if recPut.Code != http.StatusCreated {
+		t.Fatalf("seed PUT status=%d body=%s, want 201", recPut.Code, recPut.Body.String())
+	}
+
+	// Unlink connector2kb while doc & sync map row remain.
+	if err := env.db.Where("connector_id = ? AND kb_id = ?", linkedConn.ID, "ds-1").Delete(&entity.Connector2Kb{}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	// Mismatched foreign connector -> 403 Forbidden (map preserved).
+	recForeign := doReq(http.MethodDelete, "/api/v1/datasets/ds-1/documents/external/unlink-k1?source_namespace=atlas&connector_id=conn-unlink-foreign", "")
+	if recForeign.Code != http.StatusForbidden {
+		t.Fatalf("foreign DELETE status=%d body=%s, want 403", recForeign.Code, recForeign.Body.String())
+	}
+
+	// Mismatched same-tenant unlinked connector -> 400 Bad Request (map preserved).
+	recMismatch := doReq(http.MethodDelete, "/api/v1/datasets/ds-1/documents/external/unlink-k1?source_namespace=atlas&connector_id=conn-other-unlinked", "")
+	if recMismatch.Code != http.StatusBadRequest {
+		t.Fatalf("mismatched DELETE status=%d body=%s, want 400", recMismatch.Code, recMismatch.Body.String())
+	}
+
+	// Matching unlinked connector -> 200 deleted.
+	recDel1 := doReq(http.MethodDelete, "/api/v1/datasets/ds-1/documents/external/unlink-k1?source_namespace=atlas&connector_id=conn-unlink-1", "")
+	if recDel1.Code != http.StatusOK {
+		t.Fatalf("unlinked DELETE #1 status=%d body=%s, want 200", recDel1.Code, recDel1.Body.String())
+	}
+	var envDel1 apiEnvelope
+	_ = json.Unmarshal(recDel1.Body.Bytes(), &envDel1)
+	var dataDel1 DeleteExternalDocumentResponse
+	_ = json.Unmarshal(envDel1.Data, &dataDel1)
+	if dataDel1.Status != StatusDeleted || dataDel1.ConnectorID == nil || *dataDel1.ConnectorID != "conn-unlink-1" {
+		t.Fatalf("unlinked DELETE #1 data=%+v, want deleted + conn-unlink-1", dataDel1)
+	}
+
+	// Second idempotent DELETE retry after peekMap is gone -> 200 not_found_idempotent.
+	recDel2 := doReq(http.MethodDelete, "/api/v1/datasets/ds-1/documents/external/unlink-k1?source_namespace=atlas&connector_id=conn-unlink-1", "")
+	if recDel2.Code != http.StatusOK {
+		t.Fatalf("unlinked DELETE #2 status=%d body=%s, want 200", recDel2.Code, recDel2.Body.String())
+	}
+	var envDel2 apiEnvelope
+	_ = json.Unmarshal(recDel2.Body.Bytes(), &envDel2)
+	var dataDel2 DeleteExternalDocumentResponse
+	_ = json.Unmarshal(envDel2.Data, &dataDel2)
+	if dataDel2.Status != StatusNotFoundIdempotent {
+		t.Fatalf("unlinked DELETE #2 data=%+v, want not_found_idempotent", dataDel2)
+	}
+
+	// Foreign connector with peekMap == nil -> still 403 Forbidden.
+	recForeignEmpty := doReq(http.MethodDelete, "/api/v1/datasets/ds-1/documents/external/unlink-k1?source_namespace=atlas&connector_id=conn-unlink-foreign", "")
+	if recForeignEmpty.Code != http.StatusForbidden {
+		t.Fatalf("foreign DELETE (no map) status=%d body=%s, want 403", recForeignEmpty.Code, recForeignEmpty.Body.String())
+	}
+
+	// Re-link, seed another doc, then delete the connector row entirely -> DELETE still returns 200 deleted then 200 not_found_idempotent.
+	if err := env.db.Create(&entity.Connector2Kb{
+		ID:          "c2k-unlink-2",
+		ConnectorID: linkedConn.ID,
+		KbID:        "ds-1",
+		AutoParse:   "1",
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	recPut2 := doReq(http.MethodPut, "/api/v1/datasets/ds-1/documents/external/unlink-k2",
+		`{"source_namespace":"atlas","connector_id":"conn-unlink-1","content_markdown":"# Deleted connector test","auto_parse":false}`)
+	if recPut2.Code != http.StatusCreated {
+		t.Fatalf("seed PUT #2 status=%d body=%s, want 201", recPut2.Code, recPut2.Body.String())
+	}
+	_ = env.db.Where("connector_id = ?", linkedConn.ID).Delete(&entity.Connector2Kb{}).Error
+	if err := env.db.Where("id = ?", linkedConn.ID).Delete(&entity.Connector{}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	recGone1 := doReq(http.MethodDelete, "/api/v1/datasets/ds-1/documents/external/unlink-k2?source_namespace=atlas&connector_id=conn-unlink-1", "")
+	if recGone1.Code != http.StatusOK {
+		t.Fatalf("deleted-connector DELETE #1 status=%d body=%s, want 200", recGone1.Code, recGone1.Body.String())
+	}
+	var envGone1 apiEnvelope
+	_ = json.Unmarshal(recGone1.Body.Bytes(), &envGone1)
+	var dataGone1 DeleteExternalDocumentResponse
+	_ = json.Unmarshal(envGone1.Data, &dataGone1)
+	if dataGone1.Status != StatusDeleted {
+		t.Fatalf("deleted-connector DELETE #1 data=%+v, want deleted", dataGone1)
+	}
+
+	recGone2 := doReq(http.MethodDelete, "/api/v1/datasets/ds-1/documents/external/unlink-k2?source_namespace=atlas&connector_id=conn-unlink-1", "")
+	if recGone2.Code != http.StatusOK {
+		t.Fatalf("deleted-connector DELETE #2 status=%d body=%s, want 200", recGone2.Code, recGone2.Body.String())
+	}
+	var envGone2 apiEnvelope
+	_ = json.Unmarshal(recGone2.Body.Bytes(), &envGone2)
+	var dataGone2 DeleteExternalDocumentResponse
+	_ = json.Unmarshal(envGone2.Data, &dataGone2)
+	if dataGone2.Status != StatusNotFoundIdempotent {
+		t.Fatalf("deleted-connector DELETE #2 data=%+v, want not_found_idempotent", dataGone2)
+	}
+}
+
+// AI-RETRO-1B-03b: Oversized HTTP bodies return 413 with zero writes, small malformed JSON stays 400,
+// and service-level content_markdown limit maps to PayloadTooLargeError (HTTP 413).
+func TestHandlerMaxBodyBytesAndContentLimit(t *testing.T) {
+	env := setupExtSyncTestEnv(t)
+	gin.SetMode(gin.TestMode)
+	origLogger := common.Logger
+	common.Logger = zap.NewNop()
+	t.Cleanup(func() { common.Logger = origLogger })
+
+	limitedSvc := NewService(env.docSvc, WithDB(env.db), WithMaxContentMarkdownBytes(256))
+	h := NewHandler(limitedSvc, WithMaxBodyBytes(1024))
+	engine := gin.New()
+	group := engine.Group("/api/v1/datasets")
+	group.Use(headerAuthMiddleware())
+	group.PUT("/:dataset_id/documents/external/:source_key", h.UpsertExternalDocument)
+
+	sendPut := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/datasets/ds-1/documents/external/limit-k1", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer valid-key")
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Test-User", "user-1")
+		req.Header.Set("X-Test-Tenant", "tenant-1")
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// 1) HTTP body > 1024 bytes -> 413 Request Entity Too Large, 0 writes.
+	oversizedBody := `{"content_markdown":"` + strings.Repeat("x", 1100) + `","auto_parse":false}`
+	rec413 := sendPut(oversizedBody)
+	if rec413.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized body status=%d body=%s, want 413", rec413.Code, rec413.Body.String())
+	}
+	var env413 apiEnvelope
+	_ = json.Unmarshal(rec413.Body.Bytes(), &env413)
+	if env413.Code != common.ErrorCode(http.StatusRequestEntityTooLarge) {
+		t.Fatalf("oversized body envelope code=%d, want 413", env413.Code)
+	}
+
+	// 2) Body <= 1024 bytes, malformed JSON -> still 400 Bad Request.
+	rec400 := sendPut("{not-valid-json")
+	if rec400.Code != http.StatusBadRequest {
+		t.Fatalf("small malformed JSON status=%d body=%s, want 400", rec400.Code, rec400.Body.String())
+	}
+
+	// 3) Body <= 1024 bytes, valid JSON, content_markdown > 256 bytes -> 413 via PayloadTooLargeError.
+	recMdTooLarge := sendPut(`{"content_markdown":"` + strings.Repeat("m", 300) + `","auto_parse":false}`)
+	if recMdTooLarge.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized content_markdown status=%d body=%s, want 413", recMdTooLarge.Code, recMdTooLarge.Body.String())
+	}
+
+	var docCount, mapCount int64
+	_ = env.db.Model(&entity.Document{}).Count(&docCount).Error
+	_ = env.db.Model(&extschema.ExternalDocumentSyncMap{}).Count(&mapCount).Error
+	if docCount != 0 || mapCount != 0 || env.store.PutCalls() != 0 {
+		t.Fatalf("rejected oversized/malformed requests mutated state: docs=%d maps=%d puts=%d", docCount, mapCount, env.store.PutCalls())
+	}
+
+	// 4) Valid body <= 1024 bytes & content_markdown <= 256 bytes -> 201 Created.
+	recOK := sendPut(`{"content_markdown":"` + strings.Repeat("o", 128) + `","auto_parse":false}`)
+	if recOK.Code != http.StatusCreated {
+		t.Fatalf("valid bounded PUT status=%d body=%s, want 201", recOK.Code, recOK.Body.String())
+	}
+}

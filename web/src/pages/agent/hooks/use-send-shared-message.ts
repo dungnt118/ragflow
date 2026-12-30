@@ -217,6 +217,7 @@ export const useSendNextSharedMessage = (
 
   return {
     ...ret,
+    sendFormMessage: turn.sendFormMessage,
     hardResetForLogout,
     hasError: false,
     parameterDialogVisible,

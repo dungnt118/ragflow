@@ -260,7 +260,7 @@ export interface SharedTurnAuthControllerDeps<TTurnPayload> {
   ) => Promise<FreshAuthWaitResult>;
   handleAuthCleared: (meta: McpAuthEventMeta) => void;
   abortCurrentStream: () => void;
-  clearStreamState: () => void;
+  clearStreamState: (payload?: TTurnPayload) => void;
   replayTurn: (payload: TTurnPayload) => void | Promise<unknown>;
   timeoutMs?: number;
   backoffMs?: number;
@@ -375,7 +375,7 @@ export function createSharedTurnAuthController<TTurnPayload>(
             if (disposed || turnId !== expectedTurnId) {
               return;
             }
-            deps.clearStreamState();
+            deps.clearStreamState(payloadToReplay);
             void deps.replayTurn(payloadToReplay);
           }, backoffMs);
         });
@@ -408,7 +408,7 @@ export function createRefBackedSharedTurnAuthController<TTurnPayload>(depsRef: {
         : Promise.resolve({ ok: false, reason: 'aborted' }),
     handleAuthCleared: (meta) => depsRef.current?.handleAuthCleared(meta),
     abortCurrentStream: () => depsRef.current?.abortCurrentStream(),
-    clearStreamState: () => depsRef.current?.clearStreamState(),
+    clearStreamState: (payload) => depsRef.current?.clearStreamState(payload),
     replayTurn: (payload) => depsRef.current?.replayTurn(payload),
   });
 }
@@ -430,7 +430,26 @@ export function dropAbortedAssistantTail<
   return messages;
 }
 
-export interface SharedTurnRuntimeBinding<TTurnPayload> {
+/**
+ * Drops a trailing aborted assistant bubble and the single trailing user bubble
+ * added by `useSendAgentMessage.sendFormMessage` before replaying a form turn,
+ * preventing duplicate user bubbles while keeping prior history intact.
+ */
+export function dropAbortedFormTurnTail<
+  T extends { role?: string; id?: string },
+>(messages: T[]): T[] {
+  const withoutAssistant = dropAbortedAssistantTail(messages);
+  if (withoutAssistant.length === 0) {
+    return withoutAssistant;
+  }
+  const last = withoutAssistant[withoutAssistant.length - 1];
+  if (last?.role === 'user') {
+    return withoutAssistant.slice(0, -1);
+  }
+  return withoutAssistant;
+}
+
+export interface SharedTurnRuntimeBinding<TTurnPayload, TFormBody = any> {
   enabled: boolean;
   requestAuthRefresh: (
     meta: McpAuthEventMeta,
@@ -441,19 +460,30 @@ export interface SharedTurnRuntimeBinding<TTurnPayload> {
   clearAnswerListImmediately: () => void;
   setDerivedMessages: (updater: (prev: any[]) => any[]) => void;
   sendMessage: (payload: TTurnPayload) => void | Promise<unknown>;
+  sendFormMessage?: (body: TFormBody) => void | Promise<unknown>;
 }
+
+type SharedTurnEntry<TTurnPayload, TFormBody> =
+  | { kind: 'message'; payload: TTurnPayload }
+  | { kind: 'form'; body: TFormBody };
 
 /**
  * React hook adapter wrapping `createSharedTurnAuthController` so thin hooks
  * stay under the RFX-1 spine line budget while keeping full reactive replay logic in `web/src/ext/`.
  */
-export function useSharedTurnAuthReplay<TTurnPayload>() {
+export function useSharedTurnAuthReplay<TTurnPayload, TFormBody = any>() {
   const depsHolderRef = useRef<{
-    current: SharedTurnAuthControllerDeps<TTurnPayload> | null;
+    current: SharedTurnAuthControllerDeps<
+      SharedTurnEntry<TTurnPayload, TFormBody>
+    > | null;
   }>({ current: null });
-  const controllerRef = useRef<SharedTurnAuthController<TTurnPayload> | null>(
-    null,
-  );
+  const runtimeRef = useRef<SharedTurnRuntimeBinding<
+    TTurnPayload,
+    TFormBody
+  > | null>(null);
+  const controllerRef = useRef<SharedTurnAuthController<
+    SharedTurnEntry<TTurnPayload, TFormBody>
+  > | null>(null);
   const getController = useCallback(() => {
     if (!controllerRef.current) {
       controllerRef.current = createRefBackedSharedTurnAuthController(
@@ -470,17 +500,25 @@ export function useSharedTurnAuthReplay<TTurnPayload>() {
   }, []);
 
   const bindRuntime = useCallback(
-    (runtime: SharedTurnRuntimeBinding<TTurnPayload>) => {
+    (runtime: SharedTurnRuntimeBinding<TTurnPayload, TFormBody>) => {
+      runtimeRef.current = runtime;
       depsHolderRef.current.current = {
         isEnabled: () => runtime.enabled,
         requestAuthRefresh: runtime.requestAuthRefresh,
         handleAuthCleared: runtime.handleSseAuthCleared,
         abortCurrentStream: runtime.stopOutputMessage,
-        clearStreamState: () => {
+        clearStreamState: (entry) => {
           runtime.clearAnswerListImmediately();
-          runtime.setDerivedMessages(dropAbortedAssistantTail);
+          runtime.setDerivedMessages(
+            entry?.kind === 'form'
+              ? dropAbortedFormTurnTail
+              : dropAbortedAssistantTail,
+          );
         },
-        replayTurn: runtime.sendMessage,
+        replayTurn: (entry) =>
+          entry.kind === 'form'
+            ? runtime.sendFormMessage?.(entry.body)
+            : runtime.sendMessage(entry.payload),
       };
     },
     [],
@@ -488,7 +526,15 @@ export function useSharedTurnAuthReplay<TTurnPayload>() {
 
   const beginTurn = useCallback(
     (payload: TTurnPayload) => {
-      getController().beginTurn(payload);
+      getController().beginTurn({ kind: 'message', payload });
+    },
+    [getController],
+  );
+
+  const sendFormMessage = useCallback(
+    (body: TFormBody) => {
+      getController().beginTurn({ kind: 'form', body });
+      return runtimeRef.current?.sendFormMessage?.(body);
     },
     [getController],
   );
@@ -503,7 +549,13 @@ export function useSharedTurnAuthReplay<TTurnPayload>() {
   );
 
   return useMemo(
-    () => ({ bindRuntime, beginTurn, resetTurn, handleSseEvent }),
-    [bindRuntime, beginTurn, resetTurn, handleSseEvent],
+    () => ({
+      bindRuntime,
+      beginTurn,
+      resetTurn,
+      handleSseEvent,
+      sendFormMessage,
+    }),
+    [bindRuntime, beginTurn, resetTurn, handleSseEvent, sendFormMessage],
   );
 }

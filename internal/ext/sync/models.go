@@ -21,9 +21,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -39,6 +41,13 @@ const (
 	MaxSourceNamespaceLen = 96
 	MaxSourceKeyLen       = 255
 	MaxConnectorIDLen     = 64
+
+	// Payload size guardrails protecting Go handler/service memory on UPSERT_API.
+	EnvExternalUpsertMaxBodyBytes  = "RAGFLOW_EXTERNAL_UPSERT_MAX_BODY_BYTES"
+	DefaultMaxUpsertBodyBytes      = int64(20 << 20)
+	MinMaxUpsertBodyBytes          = int64(64 << 10)
+	MaxAllowedUpsertBodyBytes      = int64(128 << 20)
+	DefaultMaxContentMarkdownBytes = 16 << 20
 
 	// Observable UPSERT_API operation statuses (CONTRACT-02 Section 2).
 	StatusCreated            = "created"
@@ -63,6 +72,37 @@ type ConnectorForbiddenError struct {
 }
 
 func (e *ConnectorForbiddenError) Error() string { return e.Message }
+
+// PayloadTooLargeError signals an oversized UPSERT_API request or content_markdown mapped to HTTP 413.
+type PayloadTooLargeError struct {
+	Message string
+}
+
+func (e *PayloadTooLargeError) Error() string { return e.Message }
+
+// resolveMaxUpsertBodyBytes resolves the HTTP body cap for PUT UPSERT_API.
+// Explicit positive overrides are used verbatim (for unit tests); otherwise the
+// environment variable is parsed and clamped to [64 KiB, 128 MiB].
+func resolveMaxUpsertBodyBytes(override int64) int64 {
+	if override > 0 {
+		return override
+	}
+	raw, ok := os.LookupEnv(EnvExternalUpsertMaxBodyBytes)
+	if !ok {
+		return DefaultMaxUpsertBodyBytes
+	}
+	parsed, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+	if err != nil || parsed <= 0 {
+		return DefaultMaxUpsertBodyBytes
+	}
+	if parsed < MinMaxUpsertBodyBytes {
+		return MinMaxUpsertBodyBytes
+	}
+	if parsed > MaxAllowedUpsertBodyBytes {
+		return MaxAllowedUpsertBodyBytes
+	}
+	return parsed
+}
 
 // UpsertExternalDocumentRequest is the JSON payload for
 // PUT /api/v1/datasets/:dataset_id/documents/external/:source_key.
@@ -138,6 +178,13 @@ type normalizedDeleteInput struct {
 }
 
 func validateAndNormalizeUpsert(in UpsertExternalDocumentInput) (*normalizedUpsertInput, error) {
+	return validateAndNormalizeUpsertWithLimit(in, DefaultMaxContentMarkdownBytes)
+}
+
+func validateAndNormalizeUpsertWithLimit(in UpsertExternalDocumentInput, maxContentBytes int) (*normalizedUpsertInput, error) {
+	if maxContentBytes <= 0 {
+		maxContentBytes = DefaultMaxContentMarkdownBytes
+	}
 	datasetID, err := validateDatasetID(in.DatasetID)
 	if err != nil {
 		return nil, err
@@ -168,6 +215,9 @@ func validateAndNormalizeUpsert(in UpsertExternalDocumentInput) (*normalizedUpse
 		return nil, &ValidationError{Message: "content_markdown is required and must not be empty"}
 	}
 	contentMarkdown := *in.Body.ContentMarkdown
+	if len(contentMarkdown) > maxContentBytes {
+		return nil, &PayloadTooLargeError{Message: fmt.Sprintf("content_markdown exceeds maximum allowed size of %d bytes", maxContentBytes)}
+	}
 	computedContentSHA := ComputeContentSHA256(contentMarkdown)
 
 	if in.Body.ContentSHA256 != "" {

@@ -25,6 +25,7 @@ import {
   DefaultAuthRefreshTimeoutMs,
   DefaultAuthReplayBackoffMs,
   dropAbortedAssistantTail,
+  dropAbortedFormTurnTail,
   MaxAuthReplaysPerTurn,
   McpAuthSseEventType,
   parseAuthExpiresAt,
@@ -285,6 +286,101 @@ describe('mcp-auth-bridge reactive refresh & SSE control plane', () => {
     expect(
       dropAbortedAssistantTail([{ id: 'prologue', role: 'assistant' }]),
     ).toEqual([{ id: 'prologue', role: 'assistant' }]);
+  });
+
+  it('drops trailing aborted assistant and single user bubble for form turn replay without touching prior history', () => {
+    expect(
+      dropAbortedFormTurnTail([
+        { id: 'prologue', role: 'assistant' },
+        { id: 'u1', role: 'user' },
+        { id: 'a1', role: 'assistant' },
+        { id: 'u-form', role: 'user' },
+        { id: 'a-form', role: 'assistant' },
+      ]),
+    ).toEqual([
+      { id: 'prologue', role: 'assistant' },
+      { id: 'u1', role: 'user' },
+      { id: 'a1', role: 'assistant' },
+    ]);
+
+    expect(
+      dropAbortedFormTurnTail([
+        { id: 'prologue', role: 'assistant' },
+        { id: 'u-form', role: 'user' },
+      ]),
+    ).toEqual([{ id: 'prologue', role: 'assistant' }]);
+
+    expect(
+      dropAbortedFormTurnTail([{ id: 'prologue', role: 'assistant' }]),
+    ).toEqual([{ id: 'prologue', role: 'assistant' }]);
+  });
+
+  it('[AI-RETRO-1B-02] replays sendFormMessage with form body (not prior chat message) and drops form user tail', async () => {
+    const coordinator = createMcpAuthRefreshCoordinator();
+    coordinator.setToken('Bearer expired-jwt', Date.now() + 1000);
+
+    const stopOutputMessage = jest.fn();
+    const clearAnswerListImmediately = jest.fn();
+    const sendMessage = jest.fn();
+    const sendFormMessage = jest.fn();
+    let messages: Array<{ id: string; role: string }> = [
+      { id: 'prologue', role: 'assistant' },
+      { id: 'u1', role: 'user' },
+      { id: 'a1', role: 'assistant' },
+      { id: 'u-form', role: 'user' },
+      { id: 'a-form', role: 'assistant' },
+    ];
+    const setDerivedMessages = jest.fn(
+      (updater: (prev: typeof messages) => typeof messages) => {
+        messages = updater(messages);
+      },
+    );
+
+    const { result } = renderHook(() =>
+      useSharedTurnAuthReplay<{ query: string }, { inputs: { a: string } }>(),
+    );
+
+    result.current.bindRuntime({
+      enabled: true,
+      requestAuthRefresh: (_meta, timeoutMs) =>
+        coordinator.waitForFreshAuth(timeoutMs, coordinator.getVersion()),
+      handleSseAuthCleared: jest.fn(),
+      stopOutputMessage,
+      clearAnswerListImmediately,
+      setDerivedMessages,
+      sendMessage,
+      sendFormMessage,
+    });
+
+    // Prior chat turn happened first, followed by an interactive form submission.
+    result.current.beginTurn({ query: 'old chat question' });
+    result.current.sendFormMessage({ inputs: { a: 'form-value' } });
+    expect(sendFormMessage).toHaveBeenCalledTimes(1);
+
+    result.current.handleSseEvent({
+      event: 'mcp_auth_expired',
+      data: { error_code: 'TOKEN_EXPIRED', tool: 'qltn_debt' },
+    });
+
+    jest.advanceTimersByTime(300);
+    coordinator.setToken('Bearer fresh-jwt', Date.now() + 1800_000);
+    await Promise.resolve();
+    jest.advanceTimersByTime(DefaultAuthReplayBackoffMs);
+
+    expect(stopOutputMessage).toHaveBeenCalledTimes(1);
+    expect(clearAnswerListImmediately).toHaveBeenCalledTimes(1);
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(sendFormMessage).toHaveBeenCalledTimes(2);
+    expect(sendFormMessage).toHaveBeenLastCalledWith({
+      inputs: { a: 'form-value' },
+    });
+    expect(messages).toEqual([
+      { id: 'prologue', role: 'assistant' },
+      { id: 'u1', role: 'user' },
+      { id: 'a1', role: 'assistant' },
+    ]);
+
+    coordinator.dispose();
   });
 
   it('keeps useSharedTurnAuthReplay return object referentially stable across re-renders', () => {

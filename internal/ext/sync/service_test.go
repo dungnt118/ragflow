@@ -1256,3 +1256,45 @@ func TestExplicitGORMParameterBindingAndMySQLOnConflictDryRun(t *testing.T) {
 		t.Fatalf("expected MySQL ON DUPLICATE KEY UPDATE, got: %s", upsertSQL)
 	}
 }
+
+// AI-RETRO-1B-03b: Verify resolveMaxUpsertBodyBytes clamping and service-level content_markdown ceiling.
+func TestResolveMaxUpsertBodyBytesAndContentLimit(t *testing.T) {
+	// Explicit positive override takes precedence over env.
+	t.Setenv(EnvExternalUpsertMaxBodyBytes, "999999999")
+	if got := resolveMaxUpsertBodyBytes(4096); got != 4096 {
+		t.Fatalf("override=%d, want 4096", got)
+	}
+
+	cases := []struct {
+		name string
+		env  string
+		want int64
+	}{
+		{"invalid fallback", "not-a-number", DefaultMaxUpsertBodyBytes},
+		{"zero fallback", "0", DefaultMaxUpsertBodyBytes},
+		{"negative fallback", "-10", DefaultMaxUpsertBodyBytes},
+		{"clamp low", "1024", MinMaxUpsertBodyBytes},
+		{"clamp high", "999999999", MaxAllowedUpsertBodyBytes},
+		{"valid mid", "1048576", 1048576},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(EnvExternalUpsertMaxBodyBytes, tc.env)
+			if got := resolveMaxUpsertBodyBytes(0); got != tc.want {
+				t.Fatalf("env=%q got=%d, want %d", tc.env, got, tc.want)
+			}
+		})
+	}
+
+	_, err := validateAndNormalizeUpsertWithLimit(UpsertExternalDocumentInput{
+		DatasetID:     "ds-1",
+		PathSourceKey: "k-large",
+		Body: UpsertExternalDocumentRequest{
+			ContentMarkdown: strPtr(strings.Repeat("a", 300)),
+		},
+	}, 256)
+	var tooLarge *PayloadTooLargeError
+	if !errors.As(err, &tooLarge) {
+		t.Fatalf("expected *PayloadTooLargeError, got %v", err)
+	}
+}

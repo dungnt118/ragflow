@@ -51,12 +51,13 @@ type ExternalDocumentBackend interface {
 // Service implements idempotent external document PUT/DELETE synchronization
 // backed by external_document_sync_map (CONTRACT-02 Section 2).
 type Service struct {
-	db           *gorm.DB
-	docs         ExternalDocumentBackend
-	connectorDAO *dao.ConnectorDAO
-	idResolver   *service.DocumentIDResolver
-	checkPerm    func(ctx context.Context, datasetID string, op permission.Operation) error
-	nowMilli     func() int64
+	db                      *gorm.DB
+	docs                    ExternalDocumentBackend
+	connectorDAO            *dao.ConnectorDAO
+	idResolver              *service.DocumentIDResolver
+	checkPerm               func(ctx context.Context, datasetID string, op permission.Operation) error
+	nowMilli                func() int64
+	maxContentMarkdownBytes int
 }
 
 // ServiceOption customizes optional Service dependencies (primarily for tests).
@@ -75,6 +76,18 @@ func WithPermissionChecker(fn func(ctx context.Context, datasetID string, op per
 // WithDocumentIDResolver overrides the DocumentIDResolver used for connector coexistence.
 func WithDocumentIDResolver(resolver *service.DocumentIDResolver) ServiceOption {
 	return func(s *Service) { s.idResolver = resolver }
+}
+
+// WithMaxContentMarkdownBytes overrides the maximum accepted content_markdown size (in bytes).
+func WithMaxContentMarkdownBytes(limit int) ServiceOption {
+	return func(s *Service) { s.maxContentMarkdownBytes = limit }
+}
+
+func (s *Service) resolveMaxContentMarkdownBytes() int {
+	if s != nil && s.maxContentMarkdownBytes > 0 {
+		return s.maxContentMarkdownBytes
+	}
+	return DefaultMaxContentMarkdownBytes
 }
 
 // NewService creates a new external document synchronization service.
@@ -118,7 +131,7 @@ func (s *Service) Upsert(ctx context.Context, in UpsertExternalDocumentInput) (*
 		return nil, fmt.Errorf("external sync service is not initialized")
 	}
 
-	norm, err := validateAndNormalizeUpsert(in)
+	norm, err := validateAndNormalizeUpsertWithLimit(in, s.resolveMaxContentMarkdownBytes())
 	if err != nil {
 		return nil, err
 	}
@@ -299,16 +312,39 @@ func (s *Service) Delete(ctx context.Context, in DeleteExternalDocumentInput) (*
 		return nil, err
 	}
 
-	_, candidateDocID, err := s.resolveIdentity(ctx, db, kb, norm.sourceNamespace, norm.sourceKey, norm.connectorID)
-	if err != nil {
-		return nil, err
-	}
-
-	// Peek existing map to acquire the lock on the mapped document ID if present.
+	// Peek external_document_sync_map before resolveIdentity so revoking a document
+	// whose connector was already unlinked or deleted still succeeds cleanly.
 	peekMap, err := loadSyncMapByKey(ctx, db, norm.datasetID, norm.sourceNamespace, norm.sourceKey)
 	if err != nil {
 		return nil, err
 	}
+
+	var candidateDocID string
+	if peekMap != nil && peekMap.DocumentID != "" &&
+		(norm.connectorID == nil || equalOptionalString(peekMap.ConnectorID, norm.connectorID)) {
+		// Branch A: existing sync map matches caller connector (or caller omitted connector_id).
+		candidateDocID = peekMap.DocumentID
+	} else {
+		_, candidateDocID, err = s.resolveIdentity(ctx, db, kb, norm.sourceNamespace, norm.sourceKey, norm.connectorID)
+		if err != nil {
+			var valErr *ValidationError
+			// Branch C: on an idempotent retry (peekMap == nil) where the same-tenant
+			// connector was already unlinked or deleted, resolveIdentity already enforced
+			// cross-tenant checks (ConnectorForbiddenError) — return not_found_idempotent.
+			if peekMap == nil && norm.connectorID != nil && errors.As(err, &valErr) {
+				return &DeleteExternalDocumentResponse{
+					Status:          StatusNotFoundIdempotent,
+					DatasetID:       norm.datasetID,
+					SourceNamespace: norm.sourceNamespace,
+					SourceKey:       norm.sourceKey,
+					ConnectorID:     cloneOptionalString(norm.connectorID),
+				}, nil
+			}
+			// Branch B (mismatched connector_id when peekMap exists), cross-tenant 403, or DB errors.
+			return nil, err
+		}
+	}
+
 	lockDocID := candidateDocID
 	if peekMap != nil && peekMap.DocumentID != "" {
 		lockDocID = peekMap.DocumentID

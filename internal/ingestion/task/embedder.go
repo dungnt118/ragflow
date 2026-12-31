@@ -821,10 +821,7 @@ func init() {
 			return kb.EmbdID, nil
 		},
 		func(ctx context.Context, tenantID, embdID string) (*models.EmbeddingModel, error) {
-			embeddingModel, err := modelFactory.NewEmbeddingModel(permission.WithTenantID(common.WithModelUsageMeta(ctx, common.ModelUsageMeta{
-				TenantID: tenantID,
-				AppType:  "ingestion",
-			}), tenantID), embdID)
+			embeddingModel, err := modelFactory.NewEmbeddingModel(permission.WithTenantID(ctx, tenantID), embdID)
 			if err != nil {
 				return nil, err
 			}

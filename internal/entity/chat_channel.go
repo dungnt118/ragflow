@@ -41,7 +41,7 @@ type ChatChannelListResponse struct {
 	Channel    string  `json:"channel"`
 	ChatID     *string `json:"chat_id"`
 	AgentID    *string `json:"agent_id"`
+	AgentName  *string `json:"agent_name"`
 	Status     int     `json:"status"`
 	DialogName *string `json:"dialog_name"` // Dialog.name.alias("dialog_name")
-	AgentName  *string `json:"agent_name"`  // UserCanvas.title.alias("agent_name")
 }

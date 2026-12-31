@@ -108,7 +108,7 @@ export const deleteTenantUser = ({
   userId: string;
 }) =>
   request.delete(api.deleteTenantUser(tenantId), {
-    data: { user_id: userId },
+    data: { userId },
   });
 
 export const listTenant = () => request.get(api.listTenant);

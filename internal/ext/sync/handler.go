@@ -159,6 +159,13 @@ func respondSyncError(c *gin.Context, err error) {
 		return
 	}
 
+	var busyErr *DocumentBusyError
+	if errors.As(err, &busyErr) {
+		c.Header("Retry-After", "10")
+		common.Respond(c, http.StatusConflict, common.CodeConflict, nil, busyErr.Error())
+		return
+	}
+
 	var connForbidden *ConnectorForbiddenError
 	if errors.As(err, &connForbidden) {
 		common.Respond(c, http.StatusForbidden, common.CodeForbidden, nil, connForbidden.Error())

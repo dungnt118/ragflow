@@ -211,6 +211,13 @@ func (s *DocumentService) UpdateExternalDocumentMetadataOnly(ctx context.Context
 	return s.applyExternalMetadata(ctx, existing.ID, metaFields, true)
 }
 
+// FreezeExternalDocumentTask stops the document's queued ingestion task, if any,
+// and returns an error while the task is running or stopping.
+func (s *DocumentService) FreezeExternalDocumentTask(ctx context.Context, docID string) error {
+	_, err := s.ingestionTaskSvc.PrepareDocumentTaskForCleanup(ctx, docID, taskTerminalMessageSuperseded)
+	return err
+}
+
 // DeleteExternalDocument deletes a document and all associated chunks, vectors,
 // metadata, file links, and object-storage blobs if present in datasetID.
 // Returns (false, nil) when the document does not exist in datasetID.

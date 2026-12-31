@@ -80,6 +80,17 @@ type PayloadTooLargeError struct {
 
 func (e *PayloadTooLargeError) Error() string { return e.Message }
 
+// DocumentBusyError signals a document whose ingestion task is still running,
+// mapped to HTTP 409. Nothing was changed; the caller can retry once it ends.
+type DocumentBusyError struct {
+	DocumentID string
+	TaskStatus string
+}
+
+func (e *DocumentBusyError) Error() string {
+	return fmt.Sprintf("document %s is being ingested (task is %s); retry after it finishes", e.DocumentID, e.TaskStatus)
+}
+
 // resolveMaxUpsertBodyBytes resolves the HTTP body cap for PUT UPSERT_API.
 // Explicit positive overrides are used verbatim (for unit tests); otherwise the
 // environment variable is parsed and clamped to [64 KiB, 128 MiB].

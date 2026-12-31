@@ -45,6 +45,7 @@ type ExternalDocumentBackend interface {
 	GetExternalDocument(ctx context.Context, datasetID, docID string) (*entity.Document, error)
 	UpsertExternalDocumentContent(ctx context.Context, input docsvc.ExternalDocumentContentInput) (docsvc.ExternalDocumentWriteResult, error)
 	UpdateExternalDocumentMetadataOnly(ctx context.Context, kb *entity.Knowledgebase, docID, filename string, metaFields map[string]any) error
+	FreezeExternalDocumentTask(ctx context.Context, docID string) error
 	DeleteExternalDocument(ctx context.Context, datasetID, docID string) (bool, error)
 }
 
@@ -209,6 +210,19 @@ func (s *Service) Upsert(ctx context.Context, in UpsertExternalDocumentInput) (*
 	// external_document_sync_map or previously synced by RestAPIConnector) and
 	// only metadata / sync-map state changed -> update metadata with 0 re-embed.
 	contentUnchanged := docContentMatches && (existingMap == nil || existingMap.DocumentID != existingDoc.ID || existingMap.ContentSHA256 == norm.contentSHA256)
+	// Settle the task before any write: a running one can be neither replaced
+	// nor deleted, a queued one must not start halfway, and a source_key that
+	// moves to another document must not leave the previous one behind.
+	if existingMap != nil && existingMap.DocumentID != "" && existingMap.DocumentID != targetDocID {
+		if err := s.freezeDocumentTask(ctx, db, existingMap.DocumentID); err != nil {
+			return nil, err
+		}
+	}
+	if existingDoc != nil && !contentUnchanged {
+		if err := s.freezeDocumentTask(ctx, db, existingDoc.ID); err != nil {
+			return nil, err
+		}
+	}
 	if existingDoc != nil && contentUnchanged {
 		if err := s.docs.UpdateExternalDocumentMetadataOnly(ctx, kb, existingDoc.ID, norm.filename, norm.metaFields); err != nil {
 			return nil, err
@@ -254,6 +268,11 @@ func (s *Service) Upsert(ctx context.Context, in UpsertExternalDocumentInput) (*
 	if err != nil {
 		return nil, err
 	}
+
+	// The content is stored and queued, so finish the bookkeeping even if the
+	// client has gone; a retry could not tell what is missing.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
 
 	if err := s.saveSyncMap(ctx, db, existingMap, norm.datasetID, norm.sourceNamespace, norm.sourceKey, norm.connectorID, writeRes.DocumentID, norm.contentSHA256, norm.metaFieldsSHA256); err != nil {
 		return nil, err
@@ -378,13 +397,20 @@ func (s *Service) Delete(ctx context.Context, in DeleteExternalDocumentInput) (*
 	}
 	defer unlock()
 
+	if err := documentBusy(ctx, db, targetDocID); err != nil {
+		return nil, err
+	}
 	deleted, err := s.docs.DeleteExternalDocument(ctx, norm.datasetID, targetDocID)
 	if err != nil {
+		// The task may have started between the check and the deletion.
+		if busy := documentBusy(ctx, db, targetDocID); busy != nil {
+			return nil, busy
+		}
 		return nil, err
 	}
 
 	if existingMap != nil {
-		if err := deleteSyncMapByKey(ctx, db, norm.datasetID, norm.sourceNamespace, norm.sourceKey); err != nil {
+		if err := deleteSyncMapRow(ctx, db, existingMap); err != nil {
 			return nil, err
 		}
 	}
@@ -458,6 +484,32 @@ func (s *Service) resolveIdentity(
 		return "", "", err
 	}
 	return sourceType, resolved.DocID, nil
+}
+
+// freezeDocumentTask stops a queued ingestion task so that it cannot start
+// during the write, and returns a DocumentBusyError if it already runs.
+func (s *Service) freezeDocumentTask(ctx context.Context, db *gorm.DB, docID string) error {
+	err := s.docs.FreezeExternalDocumentTask(ctx, docID)
+	if err == nil {
+		return nil
+	}
+	if busy := documentBusy(ctx, db, docID); busy != nil {
+		return busy
+	}
+	return err
+}
+
+// documentBusy returns a DocumentBusyError while the document's ingestion task
+// is running or stopping.
+func documentBusy(ctx context.Context, db *gorm.DB, docID string) error {
+	task, err := dao.NewIngestionTaskDAO().GetByDocumentID(ctx, db, docID)
+	if err != nil {
+		return fmt.Errorf("load ingestion task of document %s: %w", docID, err)
+	}
+	if task != nil && (task.Status == common.RUNNING || task.Status == common.STOPPING) {
+		return &DocumentBusyError{DocumentID: docID, TaskStatus: task.Status}
+	}
+	return nil
 }
 
 // cleanupOrphanDocument removes a superseded document when an external key
@@ -575,9 +627,11 @@ func upsertSyncMapQuery(db *gorm.DB, row *extschema.ExternalDocumentSyncMap) *go
 	}).Create(row)
 }
 
-func deleteSyncMapByKey(ctx context.Context, db *gorm.DB, datasetID, sourceNamespace, sourceKey string) error {
+// deleteSyncMapRow removes the mapping unless a newer PUT moved the key to
+// another document in the meantime.
+func deleteSyncMapRow(ctx context.Context, db *gorm.DB, row *extschema.ExternalDocumentSyncMap) error {
 	return db.WithContext(ctx).
-		Where("dataset_id = ? AND source_namespace = ? AND source_key = ?", datasetID, sourceNamespace, sourceKey).
+		Where("dataset_id = ? AND source_namespace = ? AND source_key = ? AND document_id = ?", row.DatasetID, row.SourceNamespace, row.SourceKey, row.DocumentID).
 		Delete(&extschema.ExternalDocumentSyncMap{}).Error
 }
 

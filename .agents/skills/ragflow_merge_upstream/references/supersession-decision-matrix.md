@@ -1,6 +1,16 @@
 # Upstream-First Supersession Decision Matrix & Known Hotspots
 
-Last audited: **2026-12-29** (`patch/upstream-wave-20261229` vs `v1.1.0 @ 43ee1ef65` and `upstream/main @ 225914787`).
+Last audited: **2026-12-31** (`patch/upstream-wave-20261231` vs `v1.1.0 @ 43ee1ef65` and `upstream/main @ 974852fbe`). Merge-base is still `43ee1ef65`.
+
+## Wave 7 Landed Updates (`patch/upstream-wave-20261231`, 2026-12-31)
+
+- **Retired:** `ChatChannelListResponse` field order, ingestion usage tags in `task_context.go`/`embedder.go`, lockfile metadata, unused safe-area CSS, the `deleteTenantUser` payload key, and our connector name truncation (replaced by `#23829`, `#23839`, `#23836`).
+- **Seams:** 66 custom-modified files returned to upstream content through `*_custom.go`, `internal/ext/locale` (vi/en template texts) and `web/src/ext`. Script ratio 75.8% -> 69.8%; custom files only 68.8% -> 58.4%.
+- **Picks (28, no migrations):** `#23282`, `#23297`, `#23390`, `#23323`, `#23429` (RUNNING re-check only), `#23505`, `#23592`, `#23550`, `#23415`, `#23416`, `#23713`, `#23925`, `#24153`, `#23547`, `#24011` (prune safety only), `#24308`, `#24355`, `#24004`, `#23591`, `#24136`, `#23840`, `#24454`, `#23141`, `#23830`, `#23553`, `#24457`, `#24435`, `#24538`.
+- **Metric:** a pick counts as a modified core file until the merge-base moves, so picks raise the ratio. Compare the custom-only ratio between waves. Under 20% is not reachable on the v1.1.0 base.
+- **Never pick a commit that adds `internal/migration/v000NNN_*.go`:** the runner skips every ID at or below the recorded one, and upstream is still renumbering. The model-reference rewrite is now `v000017` alone (`v000015` is a no-op, `v000016` creates write locks); it rewrites agent DSL in place, so a full merge needs a DB restore to roll back.
+- **Deferred to the next release tag:** `#24021` + `#24377`, `#23389`, `#23785`, `#23717`, `#20842`, `#24132`, `#23603`, `#23285`.
+- **Merge hazards git does not flag:** `POST /datasets/:dataset_id/documents/resync` is registered upstream and in `custom_routes.go` (Gin panics at startup); `agent_sessions.go` merges cleanly but uses removed DAO types; keep the `chat_channel` delete by `agent_id` in `user_delete.go`.
 
 ## Wave 6 Landed Updates (`patch/upstream-wave-20261229`, 2026-12-29)
 

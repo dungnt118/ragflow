@@ -1,7 +1,7 @@
 # Return Evidence Bundle — M4-RF-UPSTREAM-SYNC (M4-1 · Upstream Sync 6 Pha)
 
 - **Nhánh:** `patch/upstream-wave-20261231`, tách từ `feat/connect-to-atlas @ 697f37d35` (nhánh gốc không bị sửa)
-- **Commit mã nguồn cuối:** `f5a48ef61` (35 commit). Chưa push, chưa mở PR.
+- **Commit mã nguồn cuối:** `f5a48ef61` (35 commit). Đã push lên `origin`, chưa mở PR.
 - **Image đang chạy ở :3060:** build local từ `f5a48ef61`, phiên bản `v1.1.0-custom-wave5-101-gf5a48ef61`. Không push DockerHub, không deploy production.
 - **Upstream đối chiếu:** `974852fbe` (`upstream/main`, 2026-12-31), merge-base `43ee1ef65` (v1.1.0)
 - **Chiến lược đã duyệt:** `SELECTIVE_PATCH_BRANCH` kèm tách mã rủi ro thấp

@@ -17,7 +17,9 @@
 package models
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -25,6 +27,7 @@ import (
 	"ragflow/internal/entity"
 	"strings"
 
+	"github.com/google/uuid"
 	"google.golang.org/genai"
 )
 
@@ -208,6 +211,10 @@ func googleSystemInstruction(messages []Message) (*genai.Content, error) {
 }
 
 func googleChatContents(messages []Message) []*genai.Content {
+	return googleChatContentsForModel(messages, "")
+}
+
+func googleChatContentsForModel(messages []Message, modelName string) []*genai.Content {
 	var contents []*genai.Content
 	toolCallNames := make(map[string]string)
 
@@ -220,16 +227,21 @@ func googleChatContents(messages []Message) []*genai.Content {
 			if name == "" {
 				name = msg.ToolCallID
 			}
-			contents = append(contents, &genai.Content{
-				Role: genai.RoleUser,
-				Parts: []*genai.Part{{
-					FunctionResponse: &genai.FunctionResponse{
-						ID:       msg.ToolCallID,
-						Name:     name,
-						Response: googleFunctionResponse(msg.Content),
-					},
-				}},
-			})
+			part := &genai.Part{
+				FunctionResponse: &genai.FunctionResponse{
+					ID:       msg.ToolCallID,
+					Name:     name,
+					Response: googleFunctionResponse(msg.Content),
+				},
+			}
+			if len(contents) > 0 && contents[len(contents)-1].Role == genai.RoleUser && len(contents[len(contents)-1].Parts) > 0 && contents[len(contents)-1].Parts[0].FunctionResponse != nil {
+				contents[len(contents)-1].Parts = append(contents[len(contents)-1].Parts, part)
+			} else {
+				contents = append(contents, &genai.Content{
+					Role:  genai.RoleUser,
+					Parts: []*genai.Part{part},
+				})
+			}
 			continue
 		}
 
@@ -242,6 +254,8 @@ func googleChatContents(messages []Message) []*genai.Content {
 		}
 
 		parts := googleMessageParts(msg.Content)
+		firstFuncPartIdx := -1
+		anySig := false
 		for _, toolCall := range msg.ToolCalls {
 			id, _ := toolCall["id"].(string)
 			fn, _ := toolCall["function"].(map[string]interface{})
@@ -256,11 +270,24 @@ func googleChatContents(messages []Message) []*genai.Content {
 			if id != "" {
 				toolCallNames[id] = name
 			}
-			parts = append(parts, &genai.Part{FunctionCall: &genai.FunctionCall{
-				ID:   id,
-				Name: name,
-				Args: args,
-			}})
+			sig := decodeGoogleThoughtSignature(toolCall, id)
+			if len(sig) > 0 {
+				anySig = true
+			}
+			if firstFuncPartIdx < 0 {
+				firstFuncPartIdx = len(parts)
+			}
+			parts = append(parts, &genai.Part{
+				FunctionCall: &genai.FunctionCall{
+					ID:   id,
+					Name: name,
+					Args: args,
+				},
+				ThoughtSignature: sig,
+			})
+		}
+		if firstFuncPartIdx >= 0 && !anySig && isGeminiThoughtSignatureRequired(modelName) {
+			parts[firstFuncPartIdx].ThoughtSignature = []byte(googleSkipThoughtSignatureValidator)
 		}
 		if len(parts) > 0 {
 			contents = append(contents, genai.NewContentFromParts(parts, role))
@@ -415,6 +442,51 @@ func normalizeToolList(rawTools interface{}) []interface{} {
 	}
 }
 
+func googleToolCallsFromResponse(response *genai.GenerateContentResponse) []map[string]interface{} {
+	if response == nil || len(response.Candidates) == 0 || response.Candidates[0] == nil || response.Candidates[0].Content == nil {
+		return nil
+	}
+	var toolCalls []map[string]interface{}
+	var pendingThoughtSig []byte
+	for _, part := range response.Candidates[0].Content.Parts {
+		if part == nil {
+			continue
+		}
+		if part.Thought && len(part.ThoughtSignature) > 0 {
+			pendingThoughtSig = bytes.Clone(part.ThoughtSignature)
+		}
+		if part.FunctionCall == nil || part.FunctionCall.Name == "" {
+			continue
+		}
+		id := part.FunctionCall.ID
+		if id == "" {
+			id = fmt.Sprintf("gemini-call-%s", uuid.NewString())
+		}
+		arguments, err := json.Marshal(part.FunctionCall.Args)
+		if err != nil {
+			arguments = []byte("{}")
+		}
+		tc := map[string]interface{}{
+			"id":   id,
+			"type": "function",
+			"function": map[string]interface{}{
+				"name":      part.FunctionCall.Name,
+				"arguments": string(arguments),
+			},
+		}
+		sig := part.ThoughtSignature
+		if len(sig) == 0 && len(toolCalls) == 0 && len(pendingThoughtSig) > 0 {
+			sig = pendingThoughtSig
+		}
+		if len(sig) > 0 {
+			rememberGoogleThoughtSignature(id, sig)
+			tc["thought_signature"] = base64.StdEncoding.EncodeToString(sig)
+		}
+		toolCalls = append(toolCalls, tc)
+	}
+	return toolCalls
+}
+
 func googleToolCalls(functionCalls []*genai.FunctionCall) []map[string]interface{} {
 	if len(functionCalls) == 0 {
 		return nil
@@ -491,7 +563,7 @@ func (g *GoogleModel) ChatWithMessages(ctx context.Context, modelName string, me
 		return nil, err
 	}
 
-	contents := googleChatContents(messages)
+	contents := googleChatContentsForModel(messages, modelName)
 	if len(contents) == 0 {
 		return nil, fmt.Errorf("gemini: no conversational message after excluding system messages")
 	}
@@ -514,7 +586,7 @@ func (g *GoogleModel) ChatWithMessages(ctx context.Context, modelName string, me
 	answer := response.Text()
 	recordResponseUsage(modelUsage, response.ResponseID, googleUsageFromMetadata(response.UsageMetadata), "chat")
 
-	return &ChatResponse{Answer: &answer, ToolCalls: googleToolCalls(response.FunctionCalls())}, nil
+	return &ChatResponse{Answer: &answer, ToolCalls: googleToolCallsFromResponse(response)}, nil
 }
 
 // ChatStreamlyWithSender sends messages and streams response via sender function (best performance, no channel)
@@ -538,7 +610,7 @@ func (g *GoogleModel) ChatStreamlyWithSender(ctx context.Context, modelName stri
 		return err
 	}
 
-	contents := googleChatContents(messages)
+	contents := googleChatContentsForModel(messages, modelName)
 	if len(contents) == 0 {
 		return fmt.Errorf("gemini: no conversational message after excluding system messages")
 	}
@@ -567,7 +639,7 @@ func (g *GoogleModel) ChatStreamlyWithSender(ctx context.Context, modelName stri
 			return err
 		}
 
-		toolCalls = append(toolCalls, googleToolCalls(response.FunctionCalls())...)
+		toolCalls = append(toolCalls, googleToolCallsFromResponse(response)...)
 
 		content := response.Text()
 

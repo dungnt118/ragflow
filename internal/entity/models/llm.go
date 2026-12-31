@@ -70,6 +70,10 @@ type EinoChatModel struct {
 	// failure persists into group membership — the same convergence the
 	// regular chat path gets from dao.InvokeWithGroupFailover.
 	onMemberFailure func(ctx context.Context, memberID string, err error)
+	// stopOnRequestRejected halts chain failover on client 4xx request rejections
+	// (beyond invalid_request_error, which always stops failover) so OSS backup
+	// chains never mask schema or configuration bugs behind a fallback model.
+	stopOnRequestRejected bool
 	// sweep caches the outcome of the last FULL-CHAIN failure. A provider
 	// quota wall does not recover within one question, and an agentic turn
 	// issues tens of Generate calls — without this, one dead roster costs
@@ -377,6 +381,12 @@ func (m *EinoChatModel) Generate(ctx context.Context, msgs []*schema.Message, op
 		lastErr = err
 		cacheable = cacheable && cacheableSweepFailure(err)
 		m.reportMemberFailure(ctx, cm, err)
+		if m.shouldStopFailover(err) {
+			common.WarnCtx(ctx, "models: eino request rejected (4xx), skipping failover",
+				zap.String("model", m.labelOf(idx)),
+				zap.Error(err))
+			return nil, err
+		}
 		next := (idx + 1) % len(m.chain)
 		common.WarnCtx(ctx, "models: eino generate failed, failing over to next model",
 			zap.String("failed_model", m.labelOf(idx)),
@@ -431,6 +441,24 @@ func (m *EinoChatModel) reportMemberFailure(ctx context.Context, cm *ChatModel, 
 		return
 	}
 	m.onMemberFailure(ctx, cm.ModelID, err)
+}
+
+// SetStopOnRequestRejected controls whether generic 4xx request rejections
+// halt failover immediately on this wrapper (invalid_request_error always stops).
+func (m *EinoChatModel) SetStopOnRequestRejected(stop bool) {
+	if m != nil {
+		m.stopOnRequestRejected = stop
+	}
+}
+
+func (m *EinoChatModel) shouldStopFailover(err error) bool {
+	if err == nil {
+		return false
+	}
+	if IsInvalidRequestError(err) {
+		return true
+	}
+	return m.stopOnRequestRejected && IsRequestRejected(err)
 }
 
 // labelOf returns the human-readable chain entry tag (model @ instance).
@@ -1023,6 +1051,13 @@ func (m *EinoChatModel) Stream(ctx context.Context, msgs []*schema.Message, opts
 				_ = sw.Send(nil, err)
 				return
 			}
+			if m.shouldStopFailover(err) {
+				common.WarnCtx(ctx, "models: eino request rejected (4xx), skipping failover",
+					zap.String("model", m.labelOf(idx)),
+					zap.Error(err))
+				_ = sw.Send(nil, err)
+				return
+			}
 			next := (idx + 1) % len(m.chain)
 			common.WarnCtx(ctx, "models: eino stream failed before first delta, failing over to next model",
 				zap.String("failed_model", m.labelOf(idx)),
@@ -1070,12 +1105,13 @@ func (m *EinoChatModel) WithTools(tools []*schema.ToolInfo) (model.ToolCallingCh
 	// callback here silently disabled the model-group flip for every
 	// tool-bound turn.
 	cp := EinoChatModel{
-		chain:           m.chain,
-		labels:          m.labels,
-		chatCfg:         m.chatCfg,
-		toolChoice:      m.toolChoice,
-		onMemberFailure: m.onMemberFailure,
-		cursor:          cursor,
+		chain:                 m.chain,
+		labels:                m.labels,
+		chatCfg:               m.chatCfg,
+		toolChoice:            m.toolChoice,
+		onMemberFailure:       m.onMemberFailure,
+		stopOnRequestRejected: m.stopOnRequestRejected,
+		cursor:                cursor,
 	}
 	cp.tools = append([]*schema.ToolInfo(nil), tools...)
 	return &cp, nil
@@ -1094,12 +1130,13 @@ func (m *EinoChatModel) WithToolChoice(choice string) *EinoChatModel {
 	// the sync.Mutex (go vet copylocks) and could hand back a model whose mutex
 	// is permanently locked, deadlocking its next Generate/Stream/WithTools.
 	cp := EinoChatModel{
-		chain:           m.chain,
-		labels:          m.labels,
-		chatCfg:         m.chatCfg,
-		tools:           append([]*schema.ToolInfo(nil), m.tools...),
-		onMemberFailure: m.onMemberFailure,
-		cursor:          cursor,
+		chain:                 m.chain,
+		labels:                m.labels,
+		chatCfg:               m.chatCfg,
+		tools:                 append([]*schema.ToolInfo(nil), m.tools...),
+		onMemberFailure:       m.onMemberFailure,
+		stopOnRequestRejected: m.stopOnRequestRejected,
+		cursor:                cursor,
 	}
 	if choice == "" {
 		cp.toolChoice = nil

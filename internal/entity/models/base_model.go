@@ -31,6 +31,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"google.golang.org/genai"
 )
 
 // APIStatusError is a provider HTTP failure with its status code preserved, so
@@ -60,18 +62,75 @@ func (e *APIStatusError) Error() string {
 // access), so another member may well succeed and they stay flip-eligible.
 // Unclassified errors (drivers with bespoke HTTP handling) report false,
 // keeping the conservative flip behavior.
-func IsRequestRejected(err error) bool {
-	var statusErr *APIStatusError
-	if !errors.As(err, &statusErr) {
-		return false
-	}
-	s := statusErr.Status
+func isRequestRejectedStatus(s int) bool {
 	switch s {
 	case http.StatusUnauthorized, http.StatusPaymentRequired, http.StatusForbidden:
 		return false
 	}
 	return s >= http.StatusBadRequest && s < http.StatusInternalServerError &&
 		s != http.StatusRequestTimeout && s != http.StatusTooManyRequests
+}
+
+func IsRequestRejected(err error) bool {
+	var statusErr *APIStatusError
+	if errors.As(err, &statusErr) {
+		return isRequestRejectedStatus(statusErr.Status)
+	}
+	var gErr genai.APIError
+	if errors.As(err, &gErr) {
+		return isRequestRejectedStatus(gErr.Code)
+	}
+	var gPtr *genai.APIError
+	if errors.As(err, &gPtr) && gPtr != nil {
+		return isRequestRejectedStatus(gPtr.Code)
+	}
+	return false
+}
+
+// IsInvalidRequestError reports whether err is a client schema/configuration
+// 4xx rejection (e.g. OpenAI invalid_request_error or Gemini INVALID_ARGUMENT)
+// that must never silently fail over to another model or stub.
+func IsInvalidRequestError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var gErr genai.APIError
+	if errors.As(err, &gErr) && gErr.Code == http.StatusBadRequest && strings.EqualFold(gErr.Status, "INVALID_ARGUMENT") {
+		return true
+	}
+	var gPtr *genai.APIError
+	if errors.As(err, &gPtr) && gPtr != nil && gPtr.Code == http.StatusBadRequest && strings.EqualFold(gPtr.Status, "INVALID_ARGUMENT") {
+		return true
+	}
+	if !IsRequestRejected(err) {
+		return false
+	}
+	lower := strings.ToLower(err.Error())
+	for _, token := range []string{
+		"invalid_request_error",
+		"invalid_value",
+		"invalid_argument",
+		"tool_choice",
+		"does not match pattern",
+	} {
+		if strings.Contains(lower, token) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasNonEmptyTools(raw any) bool {
+	switch t := raw.(type) {
+	case nil:
+		return false
+	case []map[string]any:
+		return len(t) > 0
+	case []any:
+		return len(t) > 0
+	default:
+		return false
+	}
 }
 
 type BaseModel struct {
@@ -638,10 +697,8 @@ func buildRequestBody(cfg *ChatConfig, modelName string, messages []Message, str
 			reqBody["response_format"] = map[string]any{"type": "json_object"}
 		}
 
-		if cfg.Tools != nil {
+		if hasNonEmptyTools(cfg.Tools) {
 			reqBody["tools"] = cfg.Tools
-		}
-		if cfg.Tools != nil || cfg.ToolChoice != nil || cfg.ToolChoiceValue != nil {
 			switch {
 			case cfg.ToolChoiceValue != nil:
 				reqBody["tool_choice"] = cfg.ToolChoiceValue

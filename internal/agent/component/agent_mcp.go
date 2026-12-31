@@ -32,6 +32,7 @@ import (
 	"ragflow/internal/agent/runtime"
 	agenttool "ragflow/internal/agent/tool"
 	"ragflow/internal/dao"
+	extmcp "ragflow/internal/ext/mcp"
 	mcpclient "ragflow/internal/mcp/client"
 	"ragflow/internal/permission"
 	servercfg "ragflow/internal/server"
@@ -57,7 +58,7 @@ func buildAgentMCPTools(ctx context.Context, db *gorm.DB, raw any, timeout time.
 	var tools []einotool.BaseTool
 	toolIndex := 0
 	for _, selection := range selections {
-		if len(selection.Tools) == 0 {
+		if strings.TrimSpace(selection.ID) == "" {
 			continue
 		}
 		state, err := runtime.GetStateFromContext(ctx)
@@ -121,8 +122,15 @@ func buildAgentMCPTools(ctx context.Context, db *gorm.DB, raw any, timeout time.
 		allowPrivateHosts := servercfg.MCPAllowPrivateHosts()
 		requireHTTPS := servercfg.MCPDynamicAuthRequireHTTPS()
 		allowedHosts := servercfg.MCPDynamicAuthAllowedHosts()
-		for _, name := range slices.Sorted(maps.Keys(selection.Tools)) {
-			descriptor := selection.Tools[name]
+		selectedTools := selection.Tools
+		if len(selectedTools) == 0 {
+			selectedTools = extmcp.ResolveFallbackServerTools(server.Variables)
+			if len(selectedTools) == 0 {
+				continue
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(selectedTools)) {
+			descriptor := selectedTools[name]
 			descriptor.Name = name
 			adapter := agenttool.NewMCPToolAdapterWithOptions(descriptor, mcpclient.CallOptions{
 				URL:               server.URL,
@@ -135,7 +143,7 @@ func buildAgentMCPTools(ctx context.Context, db *gorm.DB, raw any, timeout time.
 				RequireHTTPS:      requireHTTPS,
 				AllowedHosts:      allowedHosts,
 			})
-			adapter.SetVisibleName(fmt.Sprintf("%s_%d", name, toolIndex))
+			adapter.SetVisibleName(extmcp.SanitizeVisibleToolName(name, toolIndex))
 			toolIndex++
 			tools = append(tools, adapter)
 		}

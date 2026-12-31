@@ -343,6 +343,7 @@ type roundLimitedChatModel struct {
 	contextLength    int
 	outputTokens     int
 	toolSchemaTokens int
+	hasTools         bool
 }
 
 func (m *roundLimitedChatModel) WithTools(tools []*schema.ToolInfo) (model.ToolCallingChatModel, error) {
@@ -363,6 +364,7 @@ func (m *roundLimitedChatModel) WithTools(tools []*schema.ToolInfo) (model.ToolC
 		contextLength:        m.contextLength,
 		outputTokens:         m.outputTokens,
 		toolSchemaTokens:     schemaTokens,
+		hasTools:             len(tools) > 0,
 	}, nil
 }
 
@@ -380,11 +382,13 @@ func (m *roundLimitedChatModel) withSwappedModel(inner model.ToolCallingChatMode
 		contextLength:        m.contextLength,
 		outputTokens:         m.outputTokens,
 		toolSchemaTokens:     m.toolSchemaTokens,
+		hasTools:             m.hasTools,
 	}
 }
 
 func (m *roundLimitedChatModel) roundOptions(opts []model.Option) []model.Option {
-	if m.remaining <= 0 {
+	hasTools := m.hasTools || len(model.GetCommonOptions(nil, opts...).Tools) > 0
+	if m.remaining <= 0 && hasTools {
 		opts = append(opts, model.WithToolChoice(schema.ToolChoiceForbidden))
 	}
 	m.remaining--
@@ -407,6 +411,8 @@ func (m *roundLimitedChatModel) Generate(ctx context.Context, input []*schema.Me
 		var err error
 		response, err = inner.Generate(ctx, input, opts...)
 		return err
+	}, func(err error) bool {
+		return !models.IsInvalidRequestError(err)
 	})
 	if err != nil {
 		return nil, err
@@ -556,8 +562,8 @@ func retryChatModelStream(ctx context.Context, inner model.ToolCallingChatModel,
 					return context.Canceled
 				}
 			}
-		}, func(error) bool {
-			return !emitted && !readerClosed
+		}, func(err error) bool {
+			return !emitted && !readerClosed && !models.IsInvalidRequestError(err)
 		})
 		if err != nil {
 			writer.Send(nil, err)
@@ -1751,6 +1757,7 @@ func buildAgentChatModel(ctx context.Context, p AgentParam) (*models.EinoChatMod
 				if fm, ferr := models.NewFailoverEinoChatModelWithFlip(chain, labels, chatCfg, func(fctx context.Context, failedID string, callErr error) {
 					reportOSSModelFailure(fctx, tenantID, failedID, callErr)
 				}); ferr == nil && fm != nil {
+					fm.SetStopOnRequestRejected(true)
 					return fm, nil
 				}
 			}

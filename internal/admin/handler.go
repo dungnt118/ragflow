@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
@@ -36,6 +37,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 )
 
 // Handler admin handler
@@ -56,6 +58,46 @@ func NewHandler(svc *Service) *Handler {
 type ErrorResponse struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
+}
+
+var errEmptyAdminBody = errors.New("empty request body")
+
+func readAndBindAdminJSON(c *gin.Context, dst any) (tooLarge bool, err error) {
+	if c.Request == nil || c.Request.Body == nil {
+		return false, errors.New("invalid request")
+	}
+	body, readErr := io.ReadAll(c.Request.Body)
+	if readErr != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(readErr, &maxBytesErr) {
+			common.Respond(c, http.StatusRequestEntityTooLarge, common.CodeBadRequest, nil, "request body too large")
+			return true, readErr
+		}
+		return false, readErr
+	}
+	if len(body) == 0 {
+		return false, errEmptyAdminBody
+	}
+	if err := binding.JSON.BindBody(body, dst); err != nil {
+		return false, err
+	}
+	// Gin decodes the first value only. Allow whitespace after it, but no other data.
+	if !json.Valid(body) {
+		return false, errors.New("unexpected data after JSON value")
+	}
+	return false, nil
+}
+
+func bindAdminJSON(c *gin.Context, dst any, onBadRequest func(error)) bool {
+	tooLarge, err := readAndBindAdminJSON(c, dst)
+	if tooLarge {
+		return false
+	}
+	if err != nil {
+		onBadRequest(err)
+		return false
+	}
+	return true
 }
 
 // Healthz to get system health
@@ -90,8 +132,9 @@ func (h *Handler) Ping(c *gin.Context) {
 func (h *Handler) Login(c *gin.Context) {
 	ctx := c.Request.Context()
 	var req service.EmailLoginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if !bindAdminJSON(c, &req, func(err error) {
 		common.Respond(c, http.StatusBadRequest, common.CodeBadRequest, nil, err.Error())
+	}) {
 		return
 	}
 
@@ -275,8 +318,9 @@ func (h *Handler) CreateUser(c *gin.Context) {
 	defer common.FinishOperationLog(c)
 
 	var req CreateUserHTTPRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if !bindAdminJSON(c, &req, func(err error) {
 		common.RespondError(c, common.CodeBadRequest, "Username and password are required: "+err.Error())
+	}) {
 		return
 	}
 
@@ -374,8 +418,9 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 	}
 
 	var req ChangePasswordHTTPRequest
-	if err = c.ShouldBindJSON(&req); err != nil {
+	if !bindAdminJSON(c, &req, func(err error) {
 		common.RespondError(c, common.CodeBadRequest, "New password is required: "+err.Error())
+	}) {
 		return
 	}
 
@@ -395,6 +440,12 @@ type UpdateActivateStatusHTTPRequest struct {
 
 // UpdateUserActivateStatus handle update user activate status
 func (h *Handler) UpdateUserActivateStatus(c *gin.Context) {
+	// Bind before starting the audit to keep submitted values out of the audit record.
+	var req UpdateActivateStatusHTTPRequest
+	tooLarge, bindErr := readAndBindAdminJSON(c, &req)
+	if tooLarge {
+		return
+	}
 	common.StartOperationLog(c, "update_admin_user_status")
 	defer common.FinishOperationLog(c)
 
@@ -404,9 +455,8 @@ func (h *Handler) UpdateUserActivateStatus(c *gin.Context) {
 		return
 	}
 
-	var req UpdateActivateStatusHTTPRequest
-	if err = c.ShouldBindJSON(&req); err != nil {
-		common.RespondError(c, common.CodeBadRequest, "Activation status is required: "+err.Error())
+	if bindErr != nil {
+		common.RespondError(c, common.CodeBadRequest, "Activation status is required: "+bindErr.Error())
 		return
 	}
 
@@ -666,9 +716,14 @@ func (h *Handler) RestartService(c *gin.Context) {
 // ListVariables handle list variables
 func (h *Handler) ListVariables(c *gin.Context) {
 	ctx := c.Request.Context()
-	// Check if request has body content
-	if c.Request.ContentLength == 0 || c.Request.ContentLength == -1 {
-		// List all variables
+	var req struct {
+		VarName string `json:"var_name"`
+	}
+	tooLarge, err := readAndBindAdminJSON(c, &req)
+	if tooLarge {
+		return
+	}
+	if errors.Is(err, errEmptyAdminBody) {
 		variables, err := h.service.ListAllVariables(ctx)
 		if err != nil {
 			common.RespondError(c, common.CodeServerError, err.Error())
@@ -678,11 +733,7 @@ func (h *Handler) ListVariables(c *gin.Context) {
 		return
 	}
 
-	// Get single variable by var_name from request body
-	var req struct {
-		VarName string `json:"var_name"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err != nil {
 		common.RespondError(c, common.CodeBadRequest, "Invalid request body: "+err.Error())
 		return
 	}
@@ -776,8 +827,9 @@ func (h *Handler) SetVariable(c *gin.Context) {
 	defer common.FinishOperationLog(c)
 
 	var req SetVariableHTTPRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if !bindAdminJSON(c, &req, func(err error) {
 		common.RespondError(c, common.CodeBadRequest, "Invalid request body: "+err.Error())
+	}) {
 		return
 	}
 
@@ -878,21 +930,29 @@ type SetSandboxConfigHTTPRequest struct {
 	SetActive    *bool                  `json:"set_active"`
 }
 
+// providerType points to the field populated when Gin binds dst.
+func bindSandboxRequest(c *gin.Context, dst any, providerType *string, requirements string) bool {
+	if !bindAdminJSON(c, dst, func(err error) {
+		common.Respond(c, http.StatusBadRequest, common.CodeBadRequest, nil, "Invalid JSON request: "+requirements+": "+err.Error())
+	}) {
+		return false
+	}
+
+	common.SetOperationResource(c, "provider_type", *providerType)
+	if *providerType == "" {
+		common.Respond(c, http.StatusBadRequest, common.CodeBadRequest, nil, "Provider type is required")
+		return false
+	}
+	return true
+}
+
 // SetSandboxConfig handle set sandbox config
 func (h *Handler) SetSandboxConfig(c *gin.Context) {
 	common.StartOperationLog(c, "update_admin_sandbox_config")
 	defer common.FinishOperationLog(c)
 
 	var req SetSandboxConfigHTTPRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Respond(c, http.StatusBadRequest, common.CodeBadRequest, nil, "Invalid JSON request: provider_type must be a nonempty string, config an object, and set_active a boolean: "+err.Error())
-		return
-	}
-
-	common.SetOperationResource(c, "provider_type", req.ProviderType)
-
-	if req.ProviderType == "" {
-		common.Respond(c, http.StatusBadRequest, common.CodeBadRequest, nil, "Provider type is required")
+	if !bindSandboxRequest(c, &req, &req.ProviderType, "provider_type must be a nonempty string, config an object, and set_active a boolean") {
 		return
 	}
 
@@ -918,15 +978,7 @@ func (h *Handler) TestSandboxConnection(c *gin.Context) {
 	defer common.FinishOperationLog(c)
 
 	var req TestSandboxConnectionHTTPRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		common.Respond(c, http.StatusBadRequest, common.CodeBadRequest, nil, "Invalid JSON request: provider_type must be a nonempty string and config an object: "+err.Error())
-		return
-	}
-
-	common.SetOperationResource(c, "provider_type", req.ProviderType)
-
-	if req.ProviderType == "" {
-		common.Respond(c, http.StatusBadRequest, common.CodeBadRequest, nil, "Provider type is required")
+	if !bindSandboxRequest(c, &req, &req.ProviderType, "provider_type must be a nonempty string and config an object") {
 		return
 	}
 
@@ -1006,8 +1058,9 @@ func (h *Handler) SetLogLevel(c *gin.Context) {
 	defer common.FinishOperationLog(c)
 
 	var req SetLogLevelRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if !bindAdminJSON(c, &req, func(err error) {
 		common.RespondError(c, common.CodeBadRequest, "Level is required: "+err.Error())
+	}) {
 		return
 	}
 
@@ -1054,8 +1107,9 @@ func (h *Handler) PublishMessageToQueue(c *gin.Context) {
 	defer common.FinishOperationLog(c)
 
 	var req PublishMessageToQueueRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if !bindAdminJSON(c, &req, func(err error) {
 		common.RespondError(c, common.CodeBadRequest, "Message is required: "+err.Error())
+	}) {
 		return
 	}
 
@@ -1091,8 +1145,9 @@ func (h *Handler) PullMessageFromQueue(c *gin.Context) {
 	defer common.FinishOperationLog(c)
 
 	var req PullMessageFromQueueRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if !bindAdminJSON(c, &req, func(err error) {
 		common.RespondError(c, common.CodeBadRequest, fmt.Sprintf("Message count error: %s", err.Error()))
+	}) {
 		return
 	}
 	if req.MessageCount > common.MaxManualPullMessages {
@@ -1191,8 +1246,9 @@ func (h *Handler) ShutdownIngestor(c *gin.Context) {
 	defer common.FinishOperationLog(c)
 
 	var req ShutdownIngestorRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if !bindAdminJSON(c, &req, func(err error) {
 		common.RespondError(c, common.CodeBadRequest, "Ingestor ID is required: "+err.Error())
+	}) {
 		return
 	}
 
@@ -1208,17 +1264,19 @@ func (h *Handler) ShutdownIngestor(c *gin.Context) {
 	common.RespondSuccess(c, gin.H{"task_id": taskID, "ingestor_id": req.IngestorID}, "Shutdown ingestor")
 }
 
+const (
+	maxReportServerIDLen = 128
+	maxReportHostLen     = 255
+	maxReportVersionLen  = 128
+)
+
 // Reports handle heartbeat reports from servers
 func (h *Handler) Reports(c *gin.Context) {
 	var req common.BaseMessage
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if !bindAdminJSON(c, &req, func(err error) {
 		common.Respond(c, http.StatusBadRequest, common.CodeBadRequest, nil, "Invalid request body: "+err.Error())
+	}) {
 		return
-	}
-
-	// Set default timestamp if not provided
-	if req.Timestamp.IsZero() {
-		req.Timestamp = time.Now()
 	}
 
 	// Only process heartbeat messages for now
@@ -1226,6 +1284,20 @@ func (h *Handler) Reports(c *gin.Context) {
 		common.Respond(c, http.StatusBadRequest, common.CodeBadRequest, nil, "Unsupported report type: "+string(req.MessageType))
 		return
 	}
+
+	req.ServerName = strings.TrimSpace(req.ServerName)
+	if req.ServerName == "" || len(req.ServerName) > maxReportServerIDLen {
+		common.Respond(c, http.StatusBadRequest, common.CodeBadRequest, nil, "Invalid server_id")
+		return
+	}
+	if len(req.Host) > maxReportHostLen || len(req.Version) > maxReportVersionLen || req.Port < 0 || req.Port > 65535 {
+		common.Respond(c, http.StatusBadRequest, common.CodeBadRequest, nil, "Invalid server metadata")
+		return
+	}
+
+	// Always stamp server receipt time so client clock skew or future timestamps
+	// cannot pin liveness checks or evade CleanupStaleStatuses.
+	req.Timestamp = time.Now()
 
 	// Handle the heartbeat
 	errCode, data, message := h.service.HandleHeartbeat(&req)

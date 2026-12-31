@@ -332,6 +332,7 @@ func (r *Runtime) startChannel(ctx context.Context, accountID string, wanted des
 			QuoteText:        msg.QuoteText,
 			Text:             msg.Text,
 		}
+		defer startInboundTyping(ctx, ch, msg.ChatID)()
 		outgoing := core.OutgoingMessage{ChatID: msg.ChatID, ReplyToMessageID: msg.MessageID}
 
 		// A streaming channel owns its own message lifecycle: cumulative text goes

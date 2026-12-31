@@ -91,6 +91,7 @@ func NewRegistryFromDir(dir string) (*Registry, error) {
 func DefaultRegistry() (*Registry, error) {
 	defaultRegistryOnce.Do(func() {
 		defaultRegistry, defaultRegistryErr = NewRegistryFromFS(editionTemplateFS(), "template")
+		applyLocalizedTexts(defaultRegistry)
 	})
 	return defaultRegistry, defaultRegistryErr
 }
@@ -212,24 +213,6 @@ func (r *Registry) Get(ref string) (*BuiltinPipeline, bool) {
 	return &cp, true
 }
 
-func cloneBuiltinPipelineMeta(m BuiltinPipelineMeta) BuiltinPipelineMeta {
-	if len(m.Titles) > 0 {
-		titles := make(map[string]string, len(m.Titles))
-		for k, v := range m.Titles {
-			titles[k] = v
-		}
-		m.Titles = titles
-	}
-	if len(m.Descriptions) > 0 {
-		descs := make(map[string]string, len(m.Descriptions))
-		for k, v := range m.Descriptions {
-			descs[k] = v
-		}
-		m.Descriptions = descs
-	}
-	return m
-}
-
 // IsValid reports whether ref names a builtin template, either directly or
 // through an alias. Use this for parser_id validation so legacy values
 // (e.g. "naive") stay accepted after the hardcoded allow-list is removed.
@@ -324,21 +307,4 @@ func englishText(v any, fallback string) string {
 		}
 	}
 	return fallback
-}
-
-func localizedTextMap(v any) map[string]string {
-	rawMap, ok := v.(map[string]any)
-	if !ok || len(rawMap) == 0 {
-		return nil
-	}
-	out := make(map[string]string, len(rawMap))
-	for k, raw := range rawMap {
-		if s, ok := raw.(string); ok && strings.TrimSpace(s) != "" {
-			out[strings.TrimSpace(k)] = strings.TrimSpace(s)
-		}
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
 }

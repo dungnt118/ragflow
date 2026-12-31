@@ -30,12 +30,6 @@ import (
 // restarts the current task window instead of silently guessing a new offset.
 var ErrSyncResumeInvalid = errors.New("sync resume checkpoint is no longer valid")
 
-// ErrDocumentIneligible marks a document a source can never deliver as it
-// currently stands (for example, a body above the hard download cap).
-// Retrying it changes nothing until the file itself changes, so the runner
-// counts it as skipped instead of failing the whole task.
-var ErrDocumentIneligible = errors.New("document permanently ineligible")
-
 // SourceDocument is the normalized document emitted by datasource connectors.
 type SourceDocument struct {
 	SourceID           string

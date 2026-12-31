@@ -3,7 +3,7 @@ import {
   confirmLargeDownloadIfNeeded,
   FolderDownloadWarningSizeBytes,
   normalizeArchiveFilename,
-} from '../util';
+} from '@/ext/files/archive-download';
 
 jest.mock('@/components/ui/modal/modal', () => ({
   Modal: {

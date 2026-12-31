@@ -1,0 +1,127 @@
+{
+  "1": {
+    "title": {
+      "vi": "Nghiên cứu Chuyên sâu Đa tác tử (Deep Research)"
+    },
+    "description": {
+      "vi": "Quy trình nghiên cứu chuyên sâu đa tác tử (Multi-Agent): tự động phân rã chủ đề phức tạp, lập kế hoạch thu thập thông tin đa bước từ nhiều nguồn và tổng hợp báo cáo phân tích chuyên nghiệp chuẩn tư vấn kèm trích dẫn rõ ràng. Tình huống sử dụng: Nghiên cứu thị trường, thẩm định chính sách, lập báo cáo chiến lược kinh doanh."
+    }
+  },
+  "8": {
+    "title": {
+      "vi": "Đội ngũ Biên tập Bài viết SEO Đa tác tử"
+    },
+    "description": {
+      "vi": "Phiên bản Đa tác tử (Multi-Agent) mô phỏng một tòa soạn thu nhỏ: mỗi Agent đảm nhận một vai trò chuyên biệt (Nghiên cứu chủ đề -> Lập dàn ý -> Viết bản thảo -> Hiệu đính tối ưu hóa SEO). Tình huống sử dụng: Xây dựng bài viết chuyên sâu chất lượng cao cần quy trình kiểm duyệt nhiều bước."
+    }
+  },
+  "9": {
+    "title": {
+      "vi": "Trợ lý Hỏi-Đáp Kho Tri thức (Starter RAG Chatbot)"
+    },
+    "description": {
+      "en": "A foundational RAG question-and-answer chatbot connected to your internal dataset. It retrieves relevant document chunks and generates grounded answers with citations. Use cases: Internal policy handbook Q&A, IT helpdesk bot, product knowledge assistant, and onboarding FAQ bot.",
+      "vi": "Hệ thống hỏi-đáp chuẩn mực dựa trên kho tri thức nội bộ (RAG): tự động truy xuất các đoạn tài liệu liên quan qua khối Retrieval và tổng hợp câu trả lời chính xác kèm trích dẫn nguồn. Tình huống sử dụng: Trợ lý tra cứu quy định công ty, sổ tay nhân sự, hỗ trợ kỹ thuật IT Helpdesk hoặc tư vấn tài liệu sản phẩm."
+    }
+  },
+  "11": {
+    "title": {
+      "vi": "Phân loại & Điều phối Phản hồi Khách hàng Tự động"
+    },
+    "description": {
+      "en": "Automatically classify customer reviews and complaints using an LLM Categorize node (e.g., After-sales, Product defects, Praise) and route structured notifications via Email to the responsible departments.",
+      "vi": "Tự động phân tích cảm xúc và phân loại nội dung đánh giá/khiếu nại của khách hàng bằng khối Categorize (Bảo hành hậu mãi, Lỗi sản phẩm, Khen ngợi...) và gửi Email thông báo trực tiếp tới đúng phòng ban phụ trách. Tình huống sử dụng: Tự động hóa xử lý ticket CSKH, giám sát đánh giá thương mại điện tử."
+    }
+  },
+  "12": {
+    "title": {
+      "vi": "Trợ lý Viết bài Blog & Nội dung Chuẩn SEO"
+    },
+    "description": {
+      "vi": "Tự động nghiên cứu từ khóa, lập dàn ý và biên tập hoàn chỉnh bài viết Blog/Website chuẩn SEO chỉ từ một chủ đề hoặc yêu cầu ngắn gọn. Tình huống sử dụng: Sản xuất nội dung Content Marketing, bài viết giới thiệu sản phẩm, chuỗi bài blog thu hút lưu lượng truy cập tự nhiên (Organic Traffic)."
+    }
+  },
+  "13": {
+    "title": {
+      "vi": "Nhận diện & Dịch thuật Văn bản qua Hình ảnh"
+    },
+    "description": {
+      "vi": "Trích xuất văn bản từ hình ảnh chụp thực tế (hóa đơn, nhãn mác hàng hóa, thực đơn, biển báo, tài liệu in) và dịch thuật tức thì sang ngôn ngữ mong muốn bằng AI đa phương thức. Tình huống sử dụng: Dịch tài liệu scan, nhãn sản phẩm nhập khẩu, chứng từ thương mại quốc tế."
+    }
+  },
+  "14": {
+    "title": {
+      "vi": "Trợ lý Lập Lịch trình Công tác & Du lịch"
+    },
+    "description": {
+      "vi": "Ứng dụng phối hợp nhiều Agent chuyên trách (Điểm đến, Lưu trú, Ẩm thực, Ngân sách) kết hợp công cụ tìm kiếm để tự động thiết kế lịch trình công tác hoặc du lịch chi tiết theo ngày. Tình huống sử dụng: Lập kế hoạch chuyến công tác doanh nghiệp, thiết kế tour du lịch cá nhân hóa."
+    }
+  },
+  "16": {
+    "title": {
+      "vi": "Trợ lý Kết hợp Kho Tri thức & Tìm kiếm Web"
+    },
+    "description": {
+      "en": "A hybrid research assistant that combines private knowledge-base retrieval with live Internet search (Tavily/DuckDuckGo) to answer questions requiring both internal docs and up-to-date external facts. Use cases: Competitive intelligence, market news monitoring, and technical troubleshooting.",
+      "vi": "Trợ lý hội thoại lai (Hybrid RAG) kết hợp đồng thời dữ liệu từ Kho tri thức nội bộ (Retrieval) và công cụ tìm kiếm Internet thời gian thực để trả lời toàn diện. Tình huống sử dụng: Phân tích đối thủ cạnh tranh, cập nhật tin tức thị trường, tra cứu văn bản pháp lý mới nhất đối chiếu với quy định nội bộ."
+    }
+  },
+  "17": {
+    "title": {
+      "vi": "Chuyên gia Truy vấn Dữ liệu Tự nhiên (Text-to-SQL)"
+    },
+    "description": {
+      "en": "Turns plain-language business questions into accurate SQL queries, executes them against your relational database via ExeSQL, and summarizes the results in seconds. Use cases: Executive BI self-service, sales revenue reporting, inventory lookup, and operational KPI analysis.",
+      "vi": "Chuyển đổi câu hỏi nghiệp vụ bằng ngôn ngữ tự nhiên (ví dụ: 'Top 10 sản phẩm có doanh thu cao nhất quý trước?') thành câu lệnh SQL chuẩn xác, thực thi trực tiếp trên cơ sở dữ liệu qua khối ExeSQL và diễn giải kết quả tức thì. Tình huống sử dụng: Tra cứu báo cáo BI cho lãnh đạo, đối soát doanh số, kiểm tra tồn kho."
+    }
+  },
+  "20": {
+    "title": {
+      "vi": "Trợ lý Nghiên cứu Học thuật Tự phản biện (Reflective)"
+    },
+    "description": {
+      "vi": "Trợ lý nghiên cứu và tổng hợp học thuật ứng dụng cơ chế Tự phản biện (Self-Reflection): tự động lập kế hoạch truy vấn kho tri thức, suy luận đa chiều và tự kiểm chứng chéo để nâng cao chất lượng câu trả lời. Tình huống sử dụng: Hỏi-đáp chuyên sâu trên tập bài báo khoa học, thẩm định báo cáo chuyên ngành."
+    }
+  },
+  "22": {
+    "title": {
+      "vi": "Chuyên viên Chăm sóc Khách hàng Thông minh"
+    },
+    "description": {
+      "en": "An end-to-end e-commerce and enterprise customer service workflow that classifies user intent to compare product features, provide technical usage support, and coordinate home installation or warranty services.",
+      "vi": "Quy trình chăm sóc khách hàng đa kịch bản: tự động nhận diện ý định khách hàng để tư vấn so sánh tính năng sản phẩm, hướng dẫn xử lý sự cố kỹ thuật hoặc điều phối đặt lịch lắp đặt/bảo hành tận nơi. Tình huống sử dụng: Chatbot bán lẻ, thương mại điện tử, điện máy và dịch vụ viễn thông."
+    }
+  },
+  "26": {
+    "title": {
+      "vi": "Trợ lý Phân tích Tài chính & Thị trường Chứng khoán"
+    },
+    "description": {
+      "vi": "Hỗ trợ chuyên viên phân tích tài chính tự động thu thập thông tin doanh nghiệp niêm yết, tổng hợp các chỉ số tài chính từ Yahoo Finance / Web và kết hợp báo cáo phân tích trong kho tri thức nội bộ. Tình huống sử dụng: Lập báo cáo phân tích cổ phiếu, theo dõi biến động vĩ mô và đánh giá sức khỏe tài chính."
+    }
+  },
+  "27": {
+    "title": {
+      "vi": "Tác tử Tương tác Có Con người Phê duyệt (Human-in-the-Loop)"
+    },
+    "description": {
+      "vi": "Minh họa cơ chế Human-in-the-Loop sử dụng khối UserFillUp: trong quá trình workflow đang chạy, Agent có thể tạm dừng để yêu cầu người dùng xác nhận hoặc nhập bổ sung thông tin trước khi thực hiện bước tiếp theo. Tình huống sử dụng: Quy trình phê duyệt đơn hàng, thu thập thông tin biểu mẫu đa bước, rà soát báo cáo."
+    }
+  },
+  "37": {
+    "title": {
+      "vi": "Trợ lý Phân tích Dữ liệu & Trực quan hóa"
+    },
+    "description": {
+      "vi": "Trợ lý hướng dẫn khám phá và phân tích dữ liệu từng bước: tự động sinh mã xử lý dữ liệu, tạo biểu đồ trực quan hóa và giải thích cặn kẽ ý nghĩa thống kê đằng sau từng con số. Tình huống sử dụng: Phân tích bảng số liệu kinh doanh, kiểm định giả thuyết dữ liệu cho người mới bắt đầu hoặc chuyên viên nghiệp vụ."
+    }
+  },
+  "41": {
+    "title": {
+      "vi": "Trợ lý Soạn thảo Bài báo Khoa học CAJAL"
+    },
+    "description": {
+      "vi": "Tác tử hỗ trợ nghiên cứu và soạn thảo bài báo khoa học: tự động truy xuất bằng chứng thực nghiệm từ kho tri thức (Dataset) và biên soạn các chương mục học thuật chuẩn LaTeX kèm trích dẫn nguồn xác thực. Tình huống sử dụng: Viết tổng quan tài liệu (Literature Review), soạn bản thảo công bố khoa học, báo cáo R&D."
+    }
+  }
+}

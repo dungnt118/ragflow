@@ -1,0 +1,137 @@
+{
+  "ingestion_pipeline_audio.json": {
+    "title": {
+      "vi": "Âm thanh & Ghi âm (Audio)"
+    },
+    "description": {
+      "en": "This template transcribes audio files into searchable text using a Speech-to-Text (ASR) model. Use cases: Call-center customer recordings, meeting voice memos, interview recordings, lectures, and podcasts (.wav, .mp3, .aac, .flac, .ogg).",
+      "vi": "Chuyển đổi tệp âm thanh và giọng nói thành văn bản có thể tra cứu bằng mô hình nhận diện tiếng nói (ASR / Speech-to-Text). Tình huống sử dụng: Ghi âm cuộc gọi tổng đài CSKH (Call Center), băng ghi âm cuộc họp, phỏng vấn, bài giảng đào tạo và podcast (.wav, .mp3, .aac, .flac, .ogg)."
+    }
+  },
+  "ingestion_pipeline_book.json": {
+    "title": {
+      "vi": "Sách & Bản thảo dài (Book)"
+    },
+    "description": {
+      "en": "This template segments parsed files by hierarchical book structure (Part, Chapter, Section). Use cases: Textbooks, training curricula, long-form manuscripts, literary works, encyclopedias, and multi-hundred-page tender or project dossiers.",
+      "vi": "Phân đoạn theo cấu trúc phân cấp của sách (Phần - Chương - Mục - Tiểu mục), tự động loại bỏ mục lục thừa và giữ mạch logic giữa các chương dài. Tình huống sử dụng: Sách chuyên khảo, giáo trình đào tạo nội bộ, bản thảo dài, tác phẩm văn học hoặc hồ sơ dự án/hồ sơ thầu hàng trăm trang."
+    }
+  },
+  "ingestion_pipeline_email.json": {
+    "title": {
+      "vi": "Thư điện tử (Email)"
+    },
+    "description": {
+      "en": "This template parses email files by extracting structured headers (From, To, CC, Subject, Date), body content, and attachments. Use cases: Archiving customer support mailboxes, auditing commercial negotiation threads, and indexing legal/project correspondence (.eml, .msg).",
+      "vi": "Bóc tách có cấu trúc các trường thông tin thư điện tử (Người gửi, Người nhận, CC, Tiêu đề, Ngày gửi), nội dung chính và tệp đính kèm. Tình huống sử dụng: Lưu trữ và tra cứu hòm thư chăm sóc khách hàng, lịch sử đàm phán thương mại, đối soát thư từ dự án hoặc pháp lý (.eml, .msg)."
+    }
+  },
+  "ingestion_pipeline_enriched.json": {
+    "title": {
+      "vi": "Pipeline Nạp & Làm giàu Tri thức Nâng cao"
+    },
+    "description": {
+      "en": "This template uses an LLM Extractor to automatically generate summaries, keywords, hypothetical Q&A pairs, and structured metadata for each chunk before indexing. Use cases: High-precision enterprise knowledge bases, policy/regulation corpora, and technical documentation requiring multi-angle semantic retrieval.",
+      "vi": "Sử dụng khối Extractor kết hợp LLM để tự động sinh Tóm tắt, Từ khóa trọng tâm, Câu hỏi giả định (Q&A) và Metadata cho từng phân đoạn trước khi đánh chỉ mục. Tình huống sử dụng: Làm giàu Dataset doanh nghiệp đòi hỏi độ chính xác truy xuất cao, kho văn bản quy định nội bộ hoặc tài liệu kỹ thuật đa chiều."
+    }
+  },
+  "ingestion_pipeline_general.json": {
+    "title": {
+      "vi": "Đa năng (General)"
+    },
+    "description": {
+      "en": "This general-purpose template segments parsed files by token count and natural delimiters. Ideal for unstructured documents that lack a fixed layout. Use cases: meeting notes, general business reports, internal memos, wiki articles, and mixed-format knowledge bases (.pdf, .docx, .txt, .md).",
+      "vi": "Quy trình phân đoạn đa năng theo số lượng token kết hợp dấu ngắt câu tự nhiên. Tình huống sử dụng: Lý tưởng cho các tài liệu văn bản tự do không có cấu trúc chương mục cố định như biên bản cuộc họp, báo cáo tổng hợp, công văn, bài viết wiki hoặc kho tri thức hỗn hợp nhiều định dạng (.pdf, .docx, .txt, .md)."
+    }
+  },
+  "ingestion_pipeline_laws.json": {
+    "title": {
+      "vi": "Văn bản Pháp luật & Quy chế (Laws)"
+    },
+    "description": {
+      "en": "This template segments parsed files by legal provision hierarchy (Part, Chapter, Section, Article, Clause). Use cases: Statutes, decrees, circulars, commercial contracts, service-level agreements (SLAs), corporate governance rules, and compliance policies.",
+      "vi": "Phân tách chính xác theo hệ thống phân cấp pháp lý (Phần - Chương - Mục - Điều - Khoản - Điểm) để không làm sai lệch hiệu lực câu chữ khi trích dẫn. Tình huống sử dụng: Văn bản Luật, Nghị định, Thông tư, Hợp đồng kinh tế, Điều khoản dịch vụ (SLA), Nội quy lao động và Quy chế tuân thủ nội bộ."
+    }
+  },
+  "ingestion_pipeline_manual.json": {
+    "title": {
+      "vi": "Sổ tay Kỹ thuật (Manual)"
+    },
+    "description": {
+      "en": "This template segments parsed files by manual structure while preserving step-by-step operational procedures, tables, and diagrams. Use cases: Product user manuals, Standard Operating Procedures (SOPs), hardware installation guides, maintenance handbooks, and IT runbooks.",
+      "vi": "Phân đoạn theo cấu trúc phân cấp của sổ tay kỹ thuật, giữ trọn vẹn quy trình thao tác từng bước kèm bảng biểu và hình minh họa. Tình huống sử dụng: Tài liệu hướng dẫn sử dụng sản phẩm, quy trình vận hành chuẩn (SOP), cẩm nang lắp đặt - bảo trì thiết bị, tài liệu hướng dẫn quản trị hệ thống IT."
+    }
+  },
+  "ingestion_pipeline_one.json": {
+    "title": {
+      "vi": "Toàn văn Đơn nhất (One)"
+    },
+    "description": {
+      "en": "This template keeps the entire parsed file as one single chunk without splitting. Use cases: Short announcements, executive summaries, individual candidate resumes (CVs), single-page policies, or short documents where preserving 100% end-to-end context is critical.",
+      "vi": "Giữ trọn vẹn toàn bộ nội dung tệp thành một phân đoạn (chunk) duy nhất mà không cắt nhỏ. Tình huống sử dụng: Hồ sơ ứng viên (CV), thông báo nội bộ ngắn, tóm tắt điều hành (Executive Summary), phiếu yêu cầu hoặc văn bản ngắn cần bảo toàn 100% ngữ cảnh từ đầu đến cuối."
+    }
+  },
+  "ingestion_pipeline_outline.json": {
+    "title": {
+      "vi": "Phân đoạn theo Tiêu đề (Title Chunker)"
+    },
+    "description": {
+      "en": "This template slices parsed documents based on heading hierarchy (H1-H6 / numbered titles) and enriches chunks with LLM extraction. Use cases: Structured Markdown/Word documents, product manuals, legal contracts, research reports, and SOPs with clear section headers.",
+      "vi": "Cắt phân đoạn tài liệu dựa trên cấu trúc phân cấp tiêu đề (Heading H1-H6 hoặc đề mục đánh số) kết hợp làm giàu ngữ nghĩa bằng LLM. Tình huống sử dụng: Tài liệu Markdown/Word có cấu trúc đề mục rõ ràng như sổ tay sản phẩm, hợp đồng pháp lý, quy trình SOP và báo cáo nghiên cứu."
+    }
+  },
+  "ingestion_pipeline_paper.json": {
+    "title": {
+      "vi": "Bài báo Khoa học (Paper)"
+    },
+    "description": {
+      "en": "This template segments parsed files by academic paper structure (Abstract, Introduction, Methodology, Experiments, References) with multi-column PDF layout awareness. Use cases: Scientific papers, conference articles, R&D technical whitepapers, clinical studies, and theses.",
+      "vi": "Nhận diện bố cục bài báo học thuật (Tóm tắt, Giới thiệu, Phương pháp, Thực nghiệm, Tài liệu tham khảo) và xử lý thông minh PDF hai cột, công thức, biểu đồ. Tình huống sử dụng: Công bố khoa học, bài báo hội nghị, luận văn, báo cáo R&D chuyên sâu và sách trắng công nghệ (Whitepaper)."
+    }
+  },
+  "ingestion_pipeline_picture.json": {
+    "title": {
+      "vi": "Hình ảnh & Video (Picture)"
+    },
+    "description": {
+      "en": "This template extracts text from images via OCR and describes visual or video scenes using multimodal Vision LLMs. Use cases: Scanned invoices/receipts, architectural diagrams, infographics, UI screenshots, handwritten forms (.jpg, .png), and training videos (.mp4, .avi, .mkv).",
+      "vi": "Kết hợp nhận diện chữ quang học (OCR) và mô hình thị giác (Vision LLM) để trích xuất văn bản và mô tả chi tiết nội dung hình ảnh/video. Tình huống sử dụng: Ảnh chụp hóa đơn/chứng từ, sơ đồ kiến trúc kỹ thuật, infographic, biên bản viết tay (.jpg, .png, .gif) và video hướng dẫn (.mp4, .avi, .mkv)."
+    }
+  },
+  "ingestion_pipeline_presentation.json": {
+    "title": {
+      "vi": "Bài thuyết trình (Presentation)"
+    },
+    "description": {
+      "en": "This template segments parsed slide content page by page while keeping bullet points, speaker notes, and slide visuals grouped together. Use cases: PowerPoint (.pptx) and PDF decks, sales pitch decks, executive briefings, and training lecture slides.",
+      "vi": "Phân đoạn theo từng trang chiếu (Slide-by-Slide), giữ nguyên mối liên kết giữa tiêu đề slide, các ý gạch đầu dòng và biểu đồ minh họa trên cùng một trang. Tình huống sử dụng: Slide thuyết trình bán hàng (Pitch Deck), bài giảng đào tạo, báo cáo tổng kết quản trị (.pptx, .pdf)."
+    }
+  },
+  "ingestion_pipeline_qa.json": {
+    "title": {
+      "vi": "Hỏi & Đáp (Q&A)"
+    },
+    "description": {
+      "en": "This template segments parsed files by Question-and-Answer pairs so each question stays intact with its exact answer. Use cases: Customer support FAQs, call-center scripts, onboarding Q&A handbooks, interview transcripts, and troubleshooting guides.",
+      "vi": "Tự động nhận diện và tách tài liệu theo từng cặp Câu hỏi - Câu trả lời (Q&A) độc lập, giúp truy xuất chính xác câu trả lời mà không bị đứt gãy ngữ cảnh. Tình huống sử dụng: Bộ câu hỏi thường gặp (FAQ) chăm sóc khách hàng, kịch bản tư vấn telesales, cẩm nang hỏi đáp nhân sự mới, biên bản phỏng vấn (.docx, .xlsx, .csv, .pdf)."
+    }
+  },
+  "ingestion_pipeline_summary.json": {
+    "title": {
+      "vi": "Tạo Tóm tắt Phân đoạn (Chunk Summary)"
+    },
+    "description": {
+      "en": "This template uses an LLM to generate concise chunk summaries for building text and vector indexes. During retrieval, summaries boost semantic matching while original chunks are returned. Use cases: Long-winded reports, legal clauses, or dense technical passages where users ask high-level summary questions.",
+      "vi": "Sử dụng LLM để sinh bản tóm tắt súc tích cho từng phân đoạn văn bản nhằm tối ưu hóa chỉ mục tìm kiếm toàn văn và vector; khi truy xuất vẫn trả về đoạn văn bản gốc đầy đủ. Tình huống sử dụng: Báo cáo dài dòng, biên bản thảo luận hoặc tài liệu chuyên ngành dày đặc thuật ngữ khi người dùng thường đặt câu hỏi khái quát."
+    }
+  },
+  "ingestion_pipeline_table.json": {
+    "title": {
+      "vi": "Bảng biểu & Số liệu (Table)"
+    },
+    "description": {
+      "en": "This template extracts and segments tabular rows while preserving column headers for every chunk. Use cases: Excel/CSV spreadsheets, financial statements, product catalogs, price lists, inventory logs, and statistical reports.",
+      "vi": "Trích xuất và phân đoạn dữ liệu dạng bảng với cơ chế bảo toàn tiêu đề cột cho từng dòng dữ liệu giúp AI hiểu đúng ý nghĩa con số. Tình huống sử dụng: Bảng tính Excel/CSV, báo cáo tài chính, bảng báo giá, danh mục hàng hóa/vật tư, dữ liệu thống kê và nhật ký kiểm kê."
+    }
+  }
+}

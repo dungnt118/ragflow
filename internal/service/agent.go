@@ -46,6 +46,7 @@ import (
 	"ragflow/internal/compliance"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	"ragflow/internal/ext/locale"
 	extmcp "ragflow/internal/ext/mcp"
 	"ragflow/internal/ext/scope"
 	permissionresponse "ragflow/internal/permission/response"
@@ -502,7 +503,8 @@ func NewAgentServiceWithOptions(
 // agent_api.list_agent_template, which iterates CanvasTemplateService.get_all()
 // and serialises each row.
 func (s *AgentService) ListTemplates(ctx context.Context) ([]*entity.CanvasTemplate, error) {
-	return s.canvasTemplateDAO.GetAll(ctx, dao.DB)
+	templates, err := s.canvasTemplateDAO.GetAll(ctx, dao.DB)
+	return locale.ApplyAgentTemplates(templates), err
 }
 
 // AgentItem is one entry in the list response.

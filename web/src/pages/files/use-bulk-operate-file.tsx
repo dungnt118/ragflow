@@ -10,10 +10,9 @@ import { useHandleDeleteFile } from './use-delete-file';
 import { UseMoveDocumentShowType } from './use-move-file';
 import {
   confirmLargeDownloadIfNeeded,
-  isFolderType,
-  isKnowledgeBaseType,
   normalizeArchiveFilename,
-} from './util';
+} from '@/ext/files/archive-download';
+import { isFolderType, isKnowledgeBaseType } from './util';
 
 export function useBulkOperateFile({
   files,

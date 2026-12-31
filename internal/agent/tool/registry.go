@@ -42,14 +42,12 @@ var registry = map[string]Factory{
 	"arxiv":                      buildArxivTool,
 	"bgpt":                       buildBGPTTool,
 	"code_exec":                  noConfig("code_exec", func() einotool.BaseTool { return NewCodeExecTool() }),
-	"crawler":                    buildCrawlerTool,
+	"crawler":                    noConfig("crawler", func() einotool.BaseTool { return NewCrawlerTool() }),
 	"datacircle":                 buildDatacircleTool,
 	"dataset_navigation_by_tree": noConfig("dataset_navigation_by_tree", func() einotool.BaseTool { return NewDatasetNavigationByTree() }),
 	"hybrid_search":              noConfig("hybrid_search", func() einotool.BaseTool { return NewAgenticSearchTool(toolHybridSearch) }),
 	"vector_search":              noConfig("vector_search", func() einotool.BaseTool { return NewAgenticSearchTool(toolVectorSearch) }),
 	"bm25_search":                noConfig("bm25_search", func() einotool.BaseTool { return NewAgenticSearchTool(toolBM25Search) }),
-	"search_metadata":            buildCanvasMetadataSearchTool,
-	"navigate_structure":         buildCanvasNavigateStructureTool,
 	"wiki_query":                 noConfig("wiki_query", func() einotool.BaseTool { return NewWikiQueryTool() }),
 	"deepl":                      buildDeepLTool,
 	"duckduckgo":                 buildDuckDuckGoTool,
@@ -82,7 +80,7 @@ var registry = map[string]Factory{
 	"tavily_extract":             buildTavilyExtractTool,
 	"tushare":                    buildTushareTool,
 	"wencai":                     buildWencaiTool,
-	"web_crawler":                buildCrawlerTool,
+	"web_crawler":                noConfig("web_crawler", func() einotool.BaseTool { return NewCrawlerTool() }),
 	"wikipedia":                  buildWikipediaTool,
 	"wikipedia_search":           buildWikipediaTool,
 	"yahoo_finance":              buildYahooFinanceTool,
@@ -100,14 +98,12 @@ var canvasToolNames = map[string]string{
 	"codeexec":          "code_exec",
 	"googlescholar":     "google_scholar",
 	"keenablesearch":    "keenable",
-	"navigatestructure": "navigate_structure",
 	"perplexitysearch":  "perplexity",
 	"queritcontents":    "querit_contents",
 	"queritsearch":      "querit_search",
 	"search1apicrawl":   "search1api_crawl",
 	"search1apisearch":  "search1api",
 	"searchapisearch":   "searchapi",
-	"searchmetadata":    "search_metadata",
 	"sofyasearch":       "sofya",
 	"specstreamextract": "specstream_extract",
 	"specstreamsearch":  "specstream",
@@ -303,28 +299,6 @@ func buildBGPTTool(params map[string]any) (einotool.BaseTool, error) {
 		defaults.DaysBack = daysBack
 	}
 	return newBGPTTool(nil, defaults), nil
-}
-
-func buildCrawlerTool(params map[string]any) (einotool.BaseTool, error) {
-	cfg := CrawlerConfig{}
-	if v, ok := stringParam(params, "query"); ok {
-		cfg.Query = v
-	} else if v, ok := stringParam(params, "url"); ok {
-		cfg.Query = v
-	}
-	if v, ok := stringParam(params, "extract_type"); ok {
-		cfg.ExtractType = v
-	}
-	if v, ok := stringParam(params, "proxy"); ok {
-		cfg.Proxy = v
-	}
-	if v, ok := intParam(params, "max_depth"); ok {
-		cfg.MaxDepth = v
-	}
-	if v, ok := intParam(params, "max_pages"); ok {
-		cfg.MaxPages = v
-	}
-	return NewCrawlerToolWithConfig(nil, cfg), nil
 }
 
 func buildExeSQLTool(params map[string]any) (einotool.BaseTool, error) {

@@ -440,7 +440,10 @@ func oauth2TokenErrorDetail(body []byte) string {
 		}
 	}
 	text := strings.TrimSpace(string(body))
-	return truncateRunes(text, 200)
+	if len(text) > 200 {
+		text = text[:200]
+	}
+	return text
 }
 
 // apiURL builds the full Salesforce REST URL for a service-relative path from

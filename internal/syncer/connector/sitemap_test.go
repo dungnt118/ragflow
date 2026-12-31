@@ -94,6 +94,14 @@ func defaultSitemapFixture() sitemapFixture {
 	}
 }
 
+// completeSitemapFixture is defaultSitemapFixture without the child sitemap
+// that cannot be fetched, as prune refuses an incomplete listing.
+func completeSitemapFixture() sitemapFixture {
+	fixture := defaultSitemapFixture()
+	fixture["https://example.com/sitemap.xml"] = [2]string{"application/xml", strings.Replace(sitemapTestIndex, "  <sitemap><loc>https://example.com/sitemap-missing.xml</loc></sitemap>\n", "", 1)}
+	return fixture
+}
+
 func drainSitemapSession(t *testing.T, session SyncSession) ([]SyncBatch, []SourceDocument) {
 	t.Helper()
 	var (
@@ -308,7 +316,7 @@ func TestSitemapConnectorFollowPDFLinks(t *testing.T) {
 
 // TestSitemapConnectorOpenPrune verifies the slim snapshot, including discovered PDFs.
 func TestSitemapConnectorOpenPrune(t *testing.T) {
-	connector := newSitemapTestConnector(t, map[string]any{"batch_size": 10}, defaultSitemapFixture())
+	connector := newSitemapTestConnector(t, map[string]any{"batch_size": 10}, completeSitemapFixture())
 	session, err := connector.OpenPrune(t.Context(), PruneRequest{})
 	if err != nil {
 		t.Fatalf("OpenPrune failed: %v", err)
@@ -324,7 +332,7 @@ func TestSitemapConnectorOpenPrune(t *testing.T) {
 		t.Fatalf("prune EOF = %v", err)
 	}
 
-	withPDFs := newSitemapTestConnector(t, map[string]any{"batch_size": 10, "follow_pdf_links": true}, defaultSitemapFixture())
+	withPDFs := newSitemapTestConnector(t, map[string]any{"batch_size": 10, "follow_pdf_links": true}, completeSitemapFixture())
 	session, err = withPDFs.OpenPrune(t.Context(), PruneRequest{})
 	if err != nil {
 		t.Fatalf("OpenPrune failed: %v", err)
@@ -507,7 +515,7 @@ func TestSitemapConnectorListEntriesBoundsFetches(t *testing.T) {
 		return fixture.fetch(ctx, rawURL)
 	}
 
-	entries, err := connector.listEntries(t.Context())
+	entries, err := connector.listEntries(t.Context(), false)
 	if err != nil {
 		t.Fatalf("listEntries failed: %v", err)
 	}
@@ -535,7 +543,7 @@ func TestSitemapConnectorListEntriesBoundsFetches(t *testing.T) {
 		total++
 		return wide.fetch(ctx, rawURL)
 	}
-	entries, err = capped.listEntries(t.Context())
+	entries, err = capped.listEntries(t.Context(), false)
 	if err != nil {
 		t.Fatalf("listEntries (wide) failed: %v", err)
 	}
@@ -738,7 +746,7 @@ func TestSitemapConnectorURLExcludeFilter(t *testing.T) {
 		t.Fatalf("expected url_exclude_filter regex error, got %v", err)
 	}
 
-	excludeOnly := newSitemapTestConnector(t, map[string]any{"url_exclude_filter": "/(old|new|brochure\\.pdf)$"}, defaultSitemapFixture())
+	excludeOnly := newSitemapTestConnector(t, map[string]any{"url_exclude_filter": "/(old|new|brochure\\.pdf)$"}, completeSitemapFixture())
 	wantExcludeOnly := []string{"https://example.com/future", "https://example.com/undated"}
 	if got := sitemapSyncURLs(t, excludeOnly); !slices.Equal(got, wantExcludeOnly) {
 		t.Fatalf("exclude-only synced URLs = %v, want %v", got, wantExcludeOnly)
@@ -750,7 +758,7 @@ func TestSitemapConnectorURLExcludeFilter(t *testing.T) {
 	both := newSitemapTestConnector(t, map[string]any{
 		"url_filter":         "/(old|new)$",
 		"url_exclude_filter": "/old$",
-	}, defaultSitemapFixture())
+	}, completeSitemapFixture())
 	if !both.urlMatches("https://example.com/new") || both.urlMatches("https://example.com/old") || both.urlMatches("https://example.com/undated") {
 		t.Fatal("include and exclude filters must intersect")
 	}
@@ -762,7 +770,7 @@ func TestSitemapConnectorURLExcludeFilter(t *testing.T) {
 		t.Fatalf("intersection prune IDs = %v", got)
 	}
 
-	none := newSitemapTestConnector(t, map[string]any{"url_exclude_filter": "example\\.com"}, defaultSitemapFixture())
+	none := newSitemapTestConnector(t, map[string]any{"url_exclude_filter": "example\\.com"}, completeSitemapFixture())
 	if err := none.Validate(t.Context()); err == nil {
 		t.Fatal("expected Validate to fail when every URL is excluded")
 	}
@@ -791,7 +799,7 @@ func TestSitemapConnectorURLExcludeFilterPDFLinks(t *testing.T) {
 			for key, value := range tc.config {
 				config[key] = value
 			}
-			connector := newSitemapTestConnector(t, config, defaultSitemapFixture())
+			connector := newSitemapTestConnector(t, config, completeSitemapFixture())
 			want := slices.Concat(pages, tc.pdfs)
 			slices.Sort(want)
 			if got := sitemapSyncURLs(t, connector); !slices.Equal(got, want) {

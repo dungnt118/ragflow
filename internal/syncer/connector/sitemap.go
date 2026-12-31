@@ -23,11 +23,13 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -145,7 +147,7 @@ func (c *SitemapConnector) Validate(ctx context.Context) error {
 		return fmt.Errorf("batch_size must be a positive integer")
 	}
 
-	entries, err := c.listEntries(ctx)
+	entries, err := c.listEntries(ctx, false)
 	if err != nil {
 		return err
 	}
@@ -171,7 +173,7 @@ func (c *SitemapConnector) ValidateConnectorSetting(ctx context.Context, request
 // content fingerprint, so unchanged pages are skipped by the runner before
 // being re-indexed even when the sitemap exposes no usable <lastmod>.
 func (c *SitemapConnector) OpenSync(ctx context.Context, request SyncRequest) (SyncSession, error) {
-	entries, err := c.listEntries(ctx)
+	entries, err := c.listEntries(ctx, false)
 	if err != nil {
 		return nil, err
 	}
@@ -211,10 +213,18 @@ func (c *SitemapConnector) OpenSync(ctx context.Context, request SyncRequest) (S
 // When PDF link discovery or HTML page link discovery is enabled the HTML pages
 // are fetched so that the discovered links are part of the retained set;
 // otherwise they would be pruned as stale right after being indexed.
+//
+// The retained set decides which indexed documents are deleted, so a listing
+// that may be missing pages is an error instead of a best-effort result.
 func (c *SitemapConnector) OpenPrune(ctx context.Context, request PruneRequest) (PruneSession, error) {
-	entries, err := c.listEntries(ctx)
+	entries, err := c.listEntries(ctx, true)
 	if err != nil {
 		return nil, err
+	}
+	// A filter edit or a changed listing must not turn into a snapshot that
+	// retains nothing. A sitemap without any URL is still a valid snapshot.
+	if len(entries) > 0 && !slices.ContainsFunc(entries, func(entry sitemapEntry) bool { return c.urlMatches(entry.loc) }) {
+		return nil, errors.New("sitemap contains no URLs matching the filter")
 	}
 
 	documents := make([]SlimDocument, 0, len(entries))
@@ -235,11 +245,15 @@ func (c *SitemapConnector) OpenPrune(ctx context.Context, request PruneRequest) 
 			if !c.urlMatches(entry.loc) {
 				continue
 			}
+			if !c.followPDFLinks && entry.depth >= c.maxPageDepth {
+				continue // Its links would not be followed.
+			}
 			body, contentType, err := c.fetch(ctx, entry.loc)
 			if err != nil {
-				common.Warn("sitemap prune: failed to fetch page for link discovery",
-					zap.String("url", entry.loc), zap.Error(err))
-				continue
+				if sitemapPageLinksToNothing(err, entry.depth > 0) {
+					continue
+				}
+				return nil, fmt.Errorf("sitemap prune snapshot is incomplete: failed to fetch %s for link discovery: %w", entry.loc, err)
 			}
 			if isPDFResponse(contentType, body) {
 				continue
@@ -278,7 +292,11 @@ func (c *SitemapConnector) OpenPrune(ctx context.Context, request PruneRequest) 
 // itself or an ancestor is skipped) and the walk stops after maxSitemapFetches
 // sitemap documents, so one connector configuration cannot trigger unbounded
 // egress.
-func (c *SitemapConnector) listEntries(ctx context.Context) ([]sitemapEntry, error) {
+//
+// By default a nested sitemap that cannot be read is logged and skipped. With
+// complete set, any gap in the listing is an error, because prune would delete
+// the documents of the pages it missed.
+func (c *SitemapConnector) listEntries(ctx context.Context, complete bool) ([]sitemapEntry, error) {
 	var (
 		entries []sitemapEntry
 		seen    = make(map[string]struct{})
@@ -288,6 +306,9 @@ func (c *SitemapConnector) listEntries(ctx context.Context) ([]sitemapEntry, err
 	var walk func(sitemapURL string, depth int) error
 	walk = func(sitemapURL string, depth int) error {
 		if depth > maxSitemapDepth {
+			if complete {
+				return fmt.Errorf("sitemap listing is incomplete: %s exceeds the maximum depth of %d", sitemapURL, maxSitemapDepth)
+			}
 			common.Warn("sitemap: max depth reached, stopping", zap.String("url", sitemapURL))
 			return nil
 		}
@@ -297,12 +318,15 @@ func (c *SitemapConnector) listEntries(ctx context.Context) ([]sitemapEntry, err
 		}
 		visited[sitemapURL] = struct{}{}
 		if fetched >= maxSitemapFetches {
+			if complete {
+				return fmt.Errorf("sitemap listing is incomplete: more than %d nested sitemaps", maxSitemapFetches)
+			}
 			common.Warn("sitemap: maximum number of sitemap fetches reached, stopping",
 				zap.String("url", sitemapURL), zap.Int("max", maxSitemapFetches))
 			return nil
 		}
 		if err := validateSitemapURL(sitemapURL); err != nil {
-			if depth == 0 {
+			if depth == 0 || complete {
 				return err
 			}
 			common.Warn("sitemap: skipping invalid nested sitemap URL",
@@ -311,7 +335,7 @@ func (c *SitemapConnector) listEntries(ctx context.Context) ([]sitemapEntry, err
 		}
 		body, _, err := c.fetch(ctx, sitemapURL)
 		if err != nil {
-			if depth == 0 {
+			if depth == 0 || complete {
 				return fmt.Errorf("failed to fetch sitemap %s: %w", sitemapURL, err)
 			}
 			common.Warn("sitemap: failed to fetch nested sitemap",
@@ -323,6 +347,9 @@ func (c *SitemapConnector) listEntries(ctx context.Context) ([]sitemapEntry, err
 		document, err := parseSitemapXML(body)
 		if err != nil {
 			return fmt.Errorf("failed to parse sitemap XML from %s: %w", sitemapURL, err)
+		}
+		if complete && document.blankLocs > 0 {
+			return fmt.Errorf("sitemap listing is incomplete: %s has %d entries without a location", sitemapURL, document.blankLocs)
 		}
 		if document.isIndex {
 			for _, child := range document.sitemaps {
@@ -522,7 +549,7 @@ func (c *SitemapConnector) fetchRemote(ctx context.Context, rawURL string) ([]by
 
 		if resp.StatusCode >= 400 {
 			resp.Body.Close()
-			return nil, "", fmt.Errorf("remote URL returned HTTP %d", resp.StatusCode)
+			return nil, "", &sitemapStatusError{status: resp.StatusCode}
 		}
 		data, readErr := io.ReadAll(io.LimitReader(resp.Body, maxSitemapFileSize+1))
 		contentType := strings.ToLower(resp.Header.Get("Content-Type"))
@@ -531,7 +558,7 @@ func (c *SitemapConnector) fetchRemote(ctx context.Context, rawURL string) ([]by
 			return nil, "", fmt.Errorf("failed to read remote content: %w", readErr)
 		}
 		if int64(len(data)) > maxSitemapFileSize {
-			return nil, "", fmt.Errorf("remote file exceeds the maximum allowed size of %d bytes", maxSitemapFileSize)
+			return nil, "", errSitemapFileTooLarge
 		}
 		return data, contentType, nil
 	}
@@ -714,6 +741,8 @@ type sitemapDocument struct {
 	isIndex  bool
 	sitemaps []string
 	entries  []sitemapEntry
+	// blankLocs counts items without a location, which are left out.
+	blankLocs int
 }
 
 type sitemapXMLRoot struct {
@@ -772,12 +801,15 @@ func parseSitemapXML(data []byte) (*sitemapDocument, error) {
 		for _, item := range root.Sitemaps {
 			if loc := strings.TrimSpace(item.Loc); loc != "" {
 				document.sitemaps = append(document.sitemaps, loc)
+			} else {
+				document.blankLocs++
 			}
 		}
 	case "urlset":
 		for _, item := range root.URLs {
 			loc := strings.TrimSpace(item.Loc)
 			if loc == "" {
+				document.blankLocs++
 				continue
 			}
 			lastmod, dateOnly := parseSitemapLastmod(item.Lastmod)

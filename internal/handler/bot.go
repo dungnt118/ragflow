@@ -29,6 +29,7 @@ import (
 	"ragflow/internal/agent/canvas"
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	"ragflow/internal/ext/gateway"
 	"ragflow/internal/permission"
 	"ragflow/internal/service"
 )
@@ -486,6 +487,9 @@ func enforceWidgetOrigin(c *gin.Context, cfg *entity.WidgetAuthConfig) bool {
 	rawOrigin := strings.TrimSpace(c.GetHeader("Origin"))
 	if rawOrigin == "" {
 		rawOrigin = strings.TrimSpace(c.GetHeader("Referer"))
+	}
+	if parent := gateway.WidgetFrameParentOrigin(c.Request); parent != "" {
+		rawOrigin = parent
 	}
 	allowed, reason := entity.IsOriginAllowed(cfg, rawOrigin)
 	if allowed {

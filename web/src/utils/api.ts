@@ -21,6 +21,9 @@ export { restAPIv1, webAPI };
 
 import merge from 'lodash/merge';
 import apiPrivate from '@/ee/utils/api-private';
+import { installWidgetParentOriginHeader } from '@/ext/widget-parent-origin';
+
+installWidgetParentOriginHeader();
 
 const apiEndpoints = {
   // user

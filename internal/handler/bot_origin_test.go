@@ -446,3 +446,74 @@ func TestBotService_WidgetAuthConfigAndChatPromptValidation_SQLite(t *testing.T)
 		t.Fatalf("unrelated PatchChat must preserve widget_auth_config, got %+v", preservedCfg)
 	}
 }
+
+func TestBotHandler_SameOriginWidgetParentOrigin(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	const parent = "http://mulberrylane.sandbox.demego.vn:3000"
+	const self = "http://localhost:3060"
+	const frame = self + "/chats/widget?shared_id=a1&from=agent"
+
+	stub := &originParityStubBotService{cfg: &entity.WidgetAuthConfig{
+		StrictOriginCheck:    true,
+		AllowedParentOrigins: []string{parent},
+	}}
+	stub.agentbotCompleteFn = func(ctx context.Context, agentID string, req service.AgentbotCompletionRequest) (<-chan canvas.RunEvent, common.ErrorCode, error) {
+		ch := make(chan canvas.RunEvent, 1)
+		ch <- canvas.RunEvent{Type: "done"}
+		close(ch)
+		return ch, common.CodeSuccess, nil
+	}
+	h := &BotHandler{botService: stub}
+	eng := gin.New()
+	eng.Use(func(c *gin.Context) {
+		c.Set("user", &entity.User{ID: "u1"})
+		c.Next()
+	})
+	eng.GET("/api/v1/agentbots/:agent_id/inputs", h.AgentbotInputs)
+	eng.POST("/api/v1/agentbots/:agent_id/completions", h.AgentbotCompletion)
+
+	cases := []struct {
+		name    string
+		headers map[string]string
+		want    int
+	}{
+		{"iframe with allowed parent", map[string]string{"Referer": frame, "X-Widget-Parent-Origin": parent}, http.StatusOK},
+		{"iframe POST with own Origin", map[string]string{"Origin": self, "Referer": frame, "X-Widget-Parent-Origin": parent}, http.StatusOK},
+		{"iframe behind proxy", map[string]string{"Referer": "https://faq.example.com/agent/share?x=1", "X-Forwarded-Host": "faq.example.com", "X-Widget-Parent-Origin": parent}, http.StatusOK},
+		{"iframe without parent header", map[string]string{"Referer": frame}, http.StatusForbidden},
+		{"iframe with evil parent", map[string]string{"Referer": frame, "X-Widget-Parent-Origin": "https://evil.example.com"}, http.StatusForbidden},
+		{"same host but not a widget page", map[string]string{"Referer": self + "/agent/a1", "X-Widget-Parent-Origin": parent}, http.StatusForbidden},
+		{"cross-origin with parent header", map[string]string{"Origin": "https://evil.example.com", "Referer": frame, "X-Widget-Parent-Origin": parent}, http.StatusForbidden},
+		{"foreign referer with parent header", map[string]string{"Referer": "https://evil.example.com/chats/widget", "X-Widget-Parent-Origin": parent}, http.StatusForbidden},
+		{"browser reports cross-site", map[string]string{"Referer": frame, "Sec-Fetch-Site": "cross-site", "X-Widget-Parent-Origin": parent}, http.StatusForbidden},
+		{"direct allowed origin", map[string]string{"Origin": parent}, http.StatusOK},
+		{"direct evil origin", map[string]string{"Origin": "https://evil.example.com"}, http.StatusForbidden},
+		{"direct missing origin with parent header", map[string]string{"X-Widget-Parent-Origin": parent}, http.StatusForbidden},
+	}
+	for _, ep := range []struct{ method, path, body string }{
+		{http.MethodGet, "/api/v1/agentbots/a1/inputs", ""},
+		{http.MethodPost, "/api/v1/agentbots/a1/completions", `{"question":"hi"}`},
+	} {
+		for _, tc := range cases {
+			t.Run(ep.method+" "+tc.name, func(t *testing.T) {
+				req := httptest.NewRequest(ep.method, ep.path, strings.NewReader(ep.body))
+				req.Host = "localhost:3060"
+				if ep.body != "" {
+					req.Header.Set("Content-Type", "application/json")
+				}
+				for k, v := range tc.headers {
+					req.Header.Set(k, v)
+				}
+				w := httptest.NewRecorder()
+				eng.ServeHTTP(w, req)
+				if w.Code != tc.want {
+					t.Fatalf("status=%d, want %d; body=%s", w.Code, tc.want, w.Body.String())
+				}
+				if tc.want == http.StatusForbidden && !strings.Contains(w.Body.String(), `"code":108`) {
+					t.Fatalf("want code 108, body=%s", w.Body.String())
+				}
+			})
+		}
+	}
+}

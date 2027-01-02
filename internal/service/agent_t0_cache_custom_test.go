@@ -342,7 +342,10 @@ func TestRunAgent_T0CacheFAQHitInvalidationAndMCPBypass(t *testing.T) {
 			"Message:reply": map[string]any{
 				"obj": map[string]any{
 					"component_name": "Message",
-					"params":         map[string]any{"content": []any{"{Agent:worker@content}"}},
+					"params": map[string]any{
+						"content":       []any{"{Agent:worker@content}"},
+						"output_format": "markdown",
+					},
 				},
 				"upstream":   []any{"Agent:worker"},
 				"downstream": []any{},

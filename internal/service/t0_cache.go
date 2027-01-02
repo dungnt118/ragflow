@@ -58,10 +58,11 @@ type T0CacheKeyInput struct {
 
 // T0CacheEntry is the serialized response stored in T0 Kvrocks cache.
 type T0CacheEntry struct {
-	Answer    string                 `json:"answer"`
-	Reference map[string]interface{} `json:"reference,omitempty"`
-	CreatedAt float64                `json:"created_at"`
-	CachedAt  int64                  `json:"cached_at"`
+	Answer     string                 `json:"answer"`
+	Reference  map[string]interface{} `json:"reference,omitempty"`
+	Attachment map[string]interface{} `json:"attachment,omitempty"`
+	CreatedAt  float64                `json:"created_at"`
+	CachedAt   int64                  `json:"cached_at"`
 }
 
 // T0CacheStats reports cache configuration and hit/miss counters for a tenant.

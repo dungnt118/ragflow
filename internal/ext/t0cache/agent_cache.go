@@ -545,7 +545,7 @@ func hashDSL(dsl map[string]any) string {
 	filtered := make(map[string]any, len(dsl))
 	for k, v := range dsl {
 		switch k {
-		case "history", "memory", "path":
+		case "history", "memory", "path", "messages", "retrieval":
 			continue
 		case "globals":
 			if gm, ok := v.(map[string]any); ok {

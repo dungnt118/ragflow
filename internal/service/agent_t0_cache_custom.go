@@ -114,7 +114,7 @@ func (s *AgentService) prepareAgentT0Cache(
 	}
 
 	// Cache HIT: serve immediately with 0 LLM calls and 0 LLM tokens.
-	appendAssistantHistory(state, partialAssistantOutput(cached.Answer, nil, nil))
+	appendAssistantHistory(state, partialAssistantOutput(cached.Answer, nil, cached.Attachment))
 	if persistErr := s.persistAgentRunSession(ctx, canvasID, sessionID, messageID, userInput, cached.Answer, "", cached.Reference, dsl, state, true); persistErr != nil {
 		s.markAgentSessionFailed(ctx, canvasID, sessionID, "persist session: "+persistErr.Error())
 		s.markRunFailed(ctx, runID, "persist session: "+persistErr.Error())
@@ -123,14 +123,15 @@ func (s *AgentService) prepareAgentT0Cache(
 
 	emitAgentMessageEvents(emit, cached.Answer, "", cached.Reference)
 	meData, _ := json.Marshal(canvas.MessageEndEvent{
-		Reference: cached.Reference,
+		Attachment: cached.Attachment,
+		Reference:  cached.Reference,
 	})
 	emit("message_end", string(meData))
 
 	now := float64(time.Now().UnixNano()) / 1e9
 	wfPayload := map[string]interface{}{
 		"inputs":       map[string]any{"query": userInput},
-		"outputs":      cached.Answer,
+		"outputs":      workflowOutputs(cached.Answer, nil, cached.Attachment),
 		"elapsed_time": now - startedAt,
 		"created_at":   now,
 		"t0_cache_hit": true,
@@ -176,15 +177,16 @@ func (s *AgentService) storeAgentT0Cache(
 		Answer:           answer,
 		Reference:        reference,
 		StateSnapshot:    snapshot,
-		HasDownloadOrAtt: !emptyDownloadValue(downloads) || !emptyAttachmentValue(attachment),
+		HasDownloadOrAtt: !emptyDownloadValue(downloads),
 	}
 	if !extt0.ShouldStore(cand) {
 		return
 	}
 	DefaultT0Cache().Set(ctx, runState.key, T0CacheEntry{
-		Answer:    answer,
-		Reference: reference,
-		CreatedAt: float64(time.Now().UnixNano()) / 1e9,
-		CachedAt:  time.Now().Unix(),
+		Answer:     answer,
+		Reference:  reference,
+		Attachment: attachment,
+		CreatedAt:  float64(time.Now().UnixNano()) / 1e9,
+		CachedAt:   time.Now().Unix(),
 	}, 0)
 }

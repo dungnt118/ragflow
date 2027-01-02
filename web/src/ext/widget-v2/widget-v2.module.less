@@ -1,0 +1,126 @@
+/*
+ *  Copyright 2026 The InfiniFlow Authors. All Rights Reserved.
+ *
+ *  Licensed under the Apache License, Version 2.0 (the "License");
+ *  you may not use this file except in compliance with the License.
+ *  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *  Unless required by applicable law or agreed to in writing, software
+ *  distributed under the License is distributed on an "AS IS" BASIS,
+ *  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *  See the License for the specific language governing permissions and
+ *  limitations under the License.
+ */
+
+.widgetV2Root {
+  overflow-x: hidden;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.referenceIcon {
+  cursor: help;
+  vertical-align: -0.125em;
+  margin-inline: 2px;
+}
+
+.citationContent {
+  p,
+  div,
+  span,
+  button {
+    word-break: break-word;
+    overflow-wrap: break-word;
+    white-space: normal;
+  }
+}
+
+.markdownBody {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+
+  p,
+  div,
+  ul,
+  ol,
+  blockquote {
+    line-height: 1.55;
+  }
+
+  ul,
+  ol {
+    padding-inline-start: 1.25rem;
+  }
+
+  pre {
+    max-width: 100%;
+    overflow-x: auto;
+    border-radius: 8px;
+  }
+
+  table {
+    border-collapse: collapse;
+    font-size: 12px;
+    width: max-content;
+    min-width: 100%;
+  }
+
+  th,
+  td {
+    border: 1px solid var(--border-default);
+    padding: 6px 8px;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  :global(details.think),
+  :global(details.retrieving) {
+    padding-inline-start: 8px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    color: rgb(var(--text-secondary));
+
+    summary {
+      cursor: pointer;
+      font-weight: 500;
+      user-select: none;
+    }
+  }
+
+  :global(details.think) {
+    border-inline-start: 2px solid var(--border-default);
+  }
+
+  :global(details.retrieving) {
+    border-inline-start: 2px solid var(--border-button);
+  }
+
+  svg {
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+.mermaidViewport {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.carouselTrack {
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+.carouselSlide {
+  scroll-snap-align: center;
+}

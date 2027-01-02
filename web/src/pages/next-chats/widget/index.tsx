@@ -1,4 +1,4 @@
-import FloatingChatWidget from '@/components/floating-chat-widget';
+import { WidgetV2Entry } from '@/ext/widget-v2';
 
 const ChatWidget = () => {
   return (
@@ -19,7 +19,7 @@ const ChatWidget = () => {
           background: transparent !important;
         }
       `}</style>
-      <FloatingChatWidget />
+      <WidgetV2Entry />
     </div>
   );
 };

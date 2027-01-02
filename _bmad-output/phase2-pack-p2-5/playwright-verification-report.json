@@ -1,0 +1,106 @@
+{
+  "strict_origin_check": {
+    "evil": 403,
+    "sandbox": 200
+  },
+  "screenshots": [
+    "01-desktop-1440-live-mulberrylane.png",
+    "02-desktop-1440-mermaid-carousel.png",
+    "03-desktop-1440-video206-draft.png",
+    "04-desktop-1440-atlas-lightbox.png",
+    "05-mobile-390-widget-v2.png",
+    "06-mobile-390-rich-cards.png"
+  ],
+  "live_e2e": {
+    "iframe_loaded": true,
+    "postmessage_events": [
+      "WIDGET_UNREAD_COUNT",
+      "WIDGET_READY",
+      "RAGFLOW_WIDGET_AUTH_READY",
+      "WIDGET_UNREAD_COUNT",
+      "RAGFLOW_WIDGET_AUTH_ACK"
+    ],
+    "host_context_banner": "Đang xem: Hóa đơn & công nợ Mulberry Lane",
+    "stop_button_seen_during_stream": true,
+    "jwt_in_url": false,
+    "jwt_in_localstorage": false,
+    "desktop_metrics": {
+      "htmlScrollWidth": 408,
+      "htmlClientWidth": 408,
+      "bodyScrollWidth": 408,
+      "shellScrollWidth": 408,
+      "shellClientWidth": 408,
+      "msgScrollWidth": 408,
+      "msgClientWidth": 408,
+      "textareaFontSize": "16px",
+      "localStorageKeys": [
+        "lng",
+        "ragflow-ui-theme"
+      ],
+      "buttons": {
+        "widget-v2-reset-btn": {
+          "width": 44,
+          "height": 44
+        },
+        "widget-v2-upload-btn": {
+          "width": 44,
+          "height": 44
+        },
+        "widget-v2-send-btn": {
+          "width": 44,
+          "height": 44
+        }
+      },
+      "hasHorizontalOverflow": false
+    },
+    "reset_clicked": true
+  },
+  "desktop_rich": {
+    "mermaid_svg_rendered": true,
+    "mermaid_zoom_tested": "100% -> 125% -> 100%",
+    "atlas_carousel_rendered": true,
+    "atlas_lightbox_opened": true,
+    "atlas_lightbox_portaled_above_header": true,
+    "atlas_video_card_rendered": true,
+    "atlas_video_ready_state": 4,
+    "draft_confirm_postmessage": {
+      "draftId": "drf_ml_pilot_001",
+      "regcode": "MULBERRYLANE",
+      "requestId": "d069e183-59dc-4f48-9280-4a8636efc06e"
+    },
+    "draft_confirm_ui_status": "Đã xác nhận thành công"
+  },
+  "mobile_390_metrics": {
+    "htmlScrollWidth": 372,
+    "htmlClientWidth": 372,
+    "bodyScrollWidth": 372,
+    "shellScrollWidth": 372,
+    "shellClientWidth": 372,
+    "msgScrollWidth": 372,
+    "msgClientWidth": 372,
+    "textareaFontSize": "16px",
+    "localStorageKeys": [
+      "lng",
+      "ragflow-ui-theme"
+    ],
+    "buttons": {
+      "widget-v2-reset-btn": {
+        "width": 44,
+        "height": 44
+      },
+      "widget-v2-upload-btn": {
+        "width": 44,
+        "height": 44
+      },
+      "widget-v2-send-btn": {
+        "width": 44,
+        "height": 44
+      },
+      "draft-confirm-btn-drf_ml_pilot_001": {
+        "width": 275,
+        "height": 44
+      }
+    },
+    "hasHorizontalOverflow": false
+  }
+}

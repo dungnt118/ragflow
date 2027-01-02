@@ -26,6 +26,7 @@ import (
 
 	"ragflow/internal/common"
 	"ragflow/internal/entity"
+	extt0 "ragflow/internal/ext/t0cache"
 	taskpkg "ragflow/internal/ingestion/task"
 	"ragflow/internal/service/chunkversion"
 	"ragflow/internal/service/datasetversion"
@@ -102,6 +103,7 @@ func (u *docStateUpdater) apply(ctx context.Context, r *taskpkg.PipelineResult) 
 	if err := u.docSvc.ApplyDocCounts(ctx, r.DocID, r.KbID, r.ChunkCount, r.TokenConsumption, r.Duration); err != nil {
 		common.Warn(fmt.Sprintf("failed to apply doc counts: %v", err))
 	}
+	extt0.BumpKBRevision(ctx, r.KbID)
 	// The diff uses every row the run wrote, not just the source chunks: the
 	// parent rows and compiled products carry the same document and are
 	// written into the engine by the same run, so treating them as "not kept"

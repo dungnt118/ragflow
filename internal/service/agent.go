@@ -2785,6 +2785,10 @@ func (s *AgentService) buildRunFunc(canvasID string, versionRow *entity.UserCanv
 			_ = s.runTracker.Start(ctx2, runID, canvasID,
 				tenantIDFromRoot(root), "")
 		}
+		ctx2, t0State, t0Hit, t0Err := s.prepareAgentT0Cache(ctx2, canvasID, sessionID, messageID, runID, versionRow, dsl, root, userInput, state, isResume && resumeID != "", len(c.History), startedAt, emit)
+		if t0Hit {
+			return state, t0Err
+		}
 
 		// Compile.
 		var cc *canvas.CompiledCanvas
@@ -2969,6 +2973,7 @@ func (s *AgentService) buildRunFunc(canvasID string, versionRow *entity.UserCanv
 				fmt.Errorf("persist agent session: %w: %w", persistErr, ErrAgentStorageError),
 			)
 		}
+		s.storeAgentT0Cache(ctx2, t0State, answer, referencePayload, state, downloads, attachment)
 		if !messageEventsEmitted && shouldEmitMessage {
 			emitAgentMessageEvents(emit, answer, thinking, referencePayload)
 		}

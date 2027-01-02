@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	extt0 "ragflow/internal/ext/t0cache"
 	mcpclient "ragflow/internal/mcp/client"
 )
 
@@ -59,6 +60,7 @@ func EmitAuthSignal(ctx context.Context, event, errorCode, toolName string) {
 	if event != EventAuthExpired && event != EventAuthCleared {
 		return
 	}
+	extt0.MarkAuthSignal(ctx)
 	emit, ok := ctx.Value(authSignalEmitterKey{}).(AuthSignalEmitter)
 	if !ok || emit == nil {
 		return

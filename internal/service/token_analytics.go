@@ -32,6 +32,7 @@ import (
 	"ragflow/internal/common"
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
+	exttelemetry "ragflow/internal/ext/telemetry"
 	"ragflow/internal/tokenizer"
 )
 
@@ -355,6 +356,7 @@ func (s *TokenAnalyticsService) RecordUsageSync(ctx context.Context, db *gorm.DB
 		outTokens = totalTokens
 	}
 
+	providerName, modelName = exttelemetry.ResolveProviderAndModel(ctx, db, tenantID, usage.InstanceID, providerName, modelName, modelType)
 	inPrice, outPrice := s.usageDAO.ResolveUnitPrice(ctx, db, tenantID, providerName, modelName, modelType)
 	inCost, outCost, totalCost := dao.CalculateCostUSD(inTokens, outTokens, inPrice, outPrice)
 

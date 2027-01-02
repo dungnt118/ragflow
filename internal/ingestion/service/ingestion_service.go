@@ -311,6 +311,7 @@ func (e *Ingestor) start() error {
 		if err := e.recoverStoppingTasks(e.ctx); err != nil {
 			common.Warn(fmt.Sprintf("recover STOPPING ingestion tasks at startup: %v", err))
 		}
+		e.recoverStaleRunningTasksBestEffort(e.ctx, true)
 	}
 
 	// Start the task workers, memory reconciler, and dataset compile consumer as
@@ -428,7 +429,7 @@ func (e *Ingestor) reconcileStaleTasks(ctx context.Context) error {
 	}
 	beforeMillis := time.Now().Add(-staleAge).UnixMilli()
 	_, err = e.ingestionTaskSvc.RepublishStaleScheduledTasks(ctx, beforeMillis, batchSize, nil)
-	return err
+	return errors.Join(err, e.recoverStaleRunningTasks(ctx, false))
 }
 
 // brokerIdle reports whether the broker holds no undelivered and no

@@ -32,6 +32,7 @@ import (
 	"ragflow/internal/dao"
 	"ragflow/internal/entity"
 	extschema "ragflow/internal/ext/schema"
+	extt0 "ragflow/internal/ext/t0cache"
 	"ragflow/internal/permission"
 	"ragflow/internal/service"
 	docsvc "ragflow/internal/service/document"
@@ -238,6 +239,7 @@ func (s *Service) Upsert(ctx context.Context, in UpsertExternalDocumentInput) (*
 		if orphanDocID != "" {
 			s.cleanupOrphanDocument(ctx, db, norm.datasetID, orphanDocID)
 		}
+		extt0.BumpKBRevision(ctx, norm.datasetID)
 		return &UpsertExternalDocumentResponse{
 			Status:           StatusUpdated,
 			DatasetID:        norm.datasetID,
@@ -286,6 +288,7 @@ func (s *Service) Upsert(ctx context.Context, in UpsertExternalDocumentInput) (*
 	if orphanDocID != "" {
 		s.cleanupOrphanDocument(ctx, db, norm.datasetID, orphanDocID)
 	}
+	extt0.BumpKBRevision(ctx, norm.datasetID)
 
 	status := StatusUpdated
 	if writeRes.Created {
@@ -430,6 +433,7 @@ func (s *Service) Delete(ctx context.Context, in DeleteExternalDocumentInput) (*
 		}, nil
 	}
 
+	extt0.BumpKBRevision(ctx, norm.datasetID)
 	return &DeleteExternalDocumentResponse{
 		Status:          StatusDeleted,
 		DatasetID:       norm.datasetID,

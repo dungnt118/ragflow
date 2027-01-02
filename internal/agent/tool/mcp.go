@@ -30,6 +30,7 @@ import (
 	"time"
 
 	extmcp "ragflow/internal/ext/mcp"
+	extt0 "ragflow/internal/ext/t0cache"
 	mcpclient "ragflow/internal/mcp/client"
 
 	"github.com/cloudwego/eino/components/tool"
@@ -157,6 +158,7 @@ func (m *MCPToolAdapter) Info(_ context.Context) (*schema.ToolInfo, error) {
 // Legacy adapters (no URL) keep the "not yet wired" sentinel
 // so existing tests that pin the error message don't break.
 func (m *MCPToolAdapter) InvokableRun(ctx context.Context, argumentsInJSON string, _ ...tool.Option) (string, error) {
+	extt0.MarkMCPToolCalled(ctx, m.mcpTool.Name)
 	if m.serverURL == "" {
 		return "", fmt.Errorf("mcp tool %q: tools/call not yet implemented in mcpclient; arguments were: %s",
 			m.mcpTool.Name, argumentsInJSON)

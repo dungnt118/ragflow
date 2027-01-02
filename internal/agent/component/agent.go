@@ -55,6 +55,8 @@ import (
 	agenttool "ragflow/internal/agent/tool"
 	"ragflow/internal/common"
 	"ragflow/internal/entity/models"
+	extagentguard "ragflow/internal/ext/agentguard"
+	exttelemetry "ragflow/internal/ext/telemetry"
 	"ragflow/internal/utility/modelcontext"
 
 	"go.uber.org/zap"
@@ -253,6 +255,7 @@ func runEinoReActAgent(ctx context.Context, p AgentParam) (*schema.Message, erro
 		})
 	}
 
+	toolCallingModel, tools = extagentguard.WrapReActLoop(toolCallingModel, tools, p.UserPrompt, maxSteps/2)
 	agent, err := react.NewAgent(ctx, &react.AgentConfig{
 		ToolCallingModel: toolCallingModel,
 		ToolsConfig: compose.ToolsNodeConfig{
@@ -1705,8 +1708,7 @@ func buildAgentChatModel(ctx context.Context, p AgentParam) (*models.EinoChatMod
 	}
 	apiKey := p.APIKey
 	cfg := &models.APIConfig{ApiKey: &apiKey}
-	cm := models.NewChatModel(d, &modelID, cfg)
-	cm.ModelID = p.memberModelID
+	cm := models.NewChatModelWithInfo(d, &modelID, cfg, exttelemetry.BuildChatModelInfo(driver, modelID, p.tenantID), p.memberModelID)
 	chatCfg := &models.ChatConfig{
 		TopP:        p.TopP,
 		MaxTokens:   p.MaxTokens,
@@ -1727,8 +1729,7 @@ func buildAgentChatModel(ctx context.Context, p AgentParam) (*models.EinoChatMod
 				}
 				bk := cand.APIKey
 				bName := cand.ModelName
-				bcm := models.NewChatModel(bd, &bName, &models.APIConfig{ApiKey: &bk})
-				bcm.ModelID = cand.ModelID
+				bcm := models.NewChatModelWithInfo(bd, &bName, &models.APIConfig{ApiKey: &bk}, exttelemetry.BuildChatModelInfo(cand.Driver, bName, p.tenantID), cand.ModelID)
 				label := bName + " (" + cand.Driver + ")"
 				if cand.Tripped {
 					backupTripped = append(backupTripped, bcm)

@@ -47,6 +47,7 @@ import (
 	"ragflow/internal/agent/runtime"
 	"ragflow/internal/common"
 	"ragflow/internal/entity/models"
+	exttelemetry "ragflow/internal/ext/telemetry"
 	"ragflow/internal/utility/modelcontext"
 
 	"go.uber.org/zap"
@@ -231,7 +232,7 @@ func (e *einoChatInvoker) Invoke(ctx context.Context, db *gorm.DB, req ChatInvok
 	}
 	apiKey := req.APIKey
 	cfg := &models.APIConfig{ApiKey: &apiKey}
-	cm := models.NewChatModel(d, &modelName, cfg)
+	cm := models.NewChatModelWithInfo(d, &modelName, cfg, exttelemetry.BuildChatModelInfo(driver, modelName, ""), "")
 
 	chatCfg := &models.ChatConfig{
 		Temperature: req.Temperature,
@@ -392,7 +393,7 @@ func (e *einoChatInvoker) Stream(ctx context.Context, _ *gorm.DB, req ChatInvoke
 		return nil, fmt.Errorf("component: LLM: resolve driver %q: %w", driver, err)
 	}
 	apiKey := req.APIKey
-	cm := models.NewChatModel(d, &bareModel, &models.APIConfig{ApiKey: &apiKey})
+	cm := models.NewChatModelWithInfo(d, &bareModel, &models.APIConfig{ApiKey: &apiKey}, exttelemetry.BuildChatModelInfo(driver, bareModel, ""), "")
 	chatCfg := &models.ChatConfig{Temperature: req.Temperature, TopP: req.TopP, MaxTokens: req.MaxTokens}
 	chatCfg.Thinking = new(req.Thinking == "enabled")
 

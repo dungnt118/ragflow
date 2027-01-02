@@ -29,7 +29,12 @@ import {
   isSafeHttpUrl,
   isSafeImageSrc,
 } from '@/ext/widget-v2/utils/media-classifier';
-import { parseWidgetThemeConfig } from '@/ext/widget-v2/utils/theme';
+import {
+  buildWidgetThemeCssVars,
+  hexToRgbTriplet,
+  isDarkHexColor,
+  parseWidgetThemeConfig,
+} from '@/ext/widget-v2/utils/theme';
 import { buildToolNarrationSteps } from '@/ext/widget-v2/utils/tool-narration';
 
 describe('Widget v2 pure utilities & parsers', () => {
@@ -253,6 +258,30 @@ describe('Widget v2 pure utilities & parsers', () => {
       expect(theme.widgetAccentColor).toBe('#1677ff');
       expect(theme.widgetFooterLink).toBeUndefined();
       expect(theme.enableStreaming).toBe(false);
+    });
+
+    it('derives scoped RGB triplets and light/dark contrast tokens from widget background', () => {
+      expect(isDarkHexColor('#ffffff')).toBe(false);
+      expect(isDarkHexColor('#0f172a')).toBe(true);
+      expect(hexToRgbTriplet('#111827')).toBe('17 24 39');
+      expect(hexToRgbTriplet('#2563eb')).toBe('37 99 235');
+
+      const lightTheme = parseWidgetThemeConfig(
+        '?widget_background_color=%23ffffff&widget_text_color=%23111827&widget_accent_color=%232563eb',
+      );
+      const vars = buildWidgetThemeCssVars(lightTheme);
+      expect(vars['--bg-base']).toBe('#ffffff');
+      expect(vars['--bg-card']).toBe('#f8fafc');
+      expect(vars['--text-primary']).toBe('17 24 39');
+      expect(vars['--accent-primary']).toBe('37 99 235');
+      expect(vars['--border-default']).toBe('#e2e8f0');
+
+      const darkTheme = parseWidgetThemeConfig(
+        '?widget_background_color=%230f172a&widget_text_color=%23f8fafc',
+      );
+      const darkVars = buildWidgetThemeCssVars(darkTheme);
+      expect(darkVars['--bg-card']).toBe('#1e293b');
+      expect(darkVars['--text-primary']).toBe('248 250 252');
     });
   });
 });

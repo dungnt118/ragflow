@@ -28,6 +28,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import styles from '../widget-v2.module.less';
 
 export interface MermaidApiLike {
@@ -38,6 +39,7 @@ export interface MermaidApiLike {
 export interface MermaidDiagramProps {
   source: string;
   isStreaming?: boolean;
+  isDarkTheme?: boolean;
   loadMermaid?: () => Promise<MermaidApiLike>;
 }
 
@@ -69,9 +71,12 @@ const defaultLoadMermaid = async (): Promise<MermaidApiLike> => {
 export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({
   source,
   isStreaming = false,
+  isDarkTheme: isDarkThemeProp,
   loadMermaid = defaultLoadMermaid,
 }) => {
-  const isDarkTheme = useIsDarkTheme();
+  const appIsDarkTheme = useIsDarkTheme();
+  const isDarkTheme = isDarkThemeProp ?? false;
+  void appIsDarkTheme;
   const baseId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const [svgMarkup, setSvgMarkup] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -398,20 +403,36 @@ export const MermaidDiagram: React.FC<MermaidDiagramProps> = ({
         {canvasBody(false)}
       </div>
 
-      {isFullscreen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Sơ đồ Mermaid toàn màn hình"
-          className="fixed inset-0 z-[1000] flex flex-col bg-bg-base/95 p-2 sm:p-4"
-          data-testid="mermaid-fullscreen-modal"
-        >
-          <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-border-default bg-bg-card shadow-xl">
-            {toolbar(true)}
-            {canvasBody(true)}
-          </div>
-        </div>
-      )}
+      {isFullscreen &&
+        (() => {
+          const modalNode = (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Sơ đồ Mermaid toàn màn hình"
+              className="fixed inset-0 z-[9999] flex flex-col p-2 sm:p-4"
+              style={{
+                backgroundColor: isDarkTheme ? '#0f172a' : '#f8fafc',
+                color: isDarkTheme ? '#f8fafc' : '#0f172a',
+              }}
+              data-testid="mermaid-fullscreen-modal"
+            >
+              <div
+                className="flex flex-1 flex-col overflow-hidden rounded-xl border shadow-xl"
+                style={{
+                  backgroundColor: isDarkTheme ? '#1e293b' : '#ffffff',
+                  borderColor: isDarkTheme ? '#334155' : '#cbd5e1',
+                }}
+              >
+                {toolbar(true)}
+                {canvasBody(true)}
+              </div>
+            </div>
+          );
+          return typeof document !== 'undefined'
+            ? createPortal(modalNode, document.body)
+            : modalNode;
+        })()}
     </>
   );
 };

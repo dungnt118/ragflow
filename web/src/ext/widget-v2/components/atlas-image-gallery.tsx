@@ -27,6 +27,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { GalleryImageItem } from '../types';
 import styles from '../widget-v2.module.less';
 
@@ -302,20 +303,30 @@ export const AtlasImageLightbox: React.FC<AtlasImageLightboxProps> = ({
 
   const currentItem = images[Math.min(activeIndex, images.length - 1)];
 
-  return (
+  const lightboxNode = (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Xem ảnh phóng to"
-      className="fixed inset-0 z-[1100] flex flex-col bg-bg-base/95 text-text-primary"
+      className="fixed inset-0 z-[9999] flex flex-col"
+      style={{
+        backgroundColor: 'rgba(15, 23, 42, 0.96)',
+        color: '#ffffff',
+      }}
       data-testid="atlas-image-lightbox"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-default bg-bg-card px-2 py-1">
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 px-2 py-1"
+        style={{
+          backgroundColor: 'rgba(15, 23, 42, 0.98)',
+          borderBottom: '1px solid rgba(255, 255, 255, 0.14)',
+        }}
+      >
         <div className="min-w-0 flex-1 px-1">
-          <p className="truncate text-sm font-medium text-text-primary">
+          <p className="truncate text-sm font-medium text-white">
             {currentItem.alt}
           </p>
-          <p className="text-xs text-text-secondary">
+          <p className="text-xs text-white/75">
             {activeIndex + 1} / {images.length} · {Math.round(zoom * 100)}%
           </p>
         </div>
@@ -324,7 +335,7 @@ export const AtlasImageLightbox: React.FC<AtlasImageLightboxProps> = ({
             type="button"
             onClick={handleZoomOut}
             aria-label="Thu nhỏ ảnh"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-text-secondary hover:bg-bg-base hover:text-text-primary"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white hover:bg-white/15"
           >
             <ZoomOut className="size-4" />
           </button>
@@ -332,7 +343,7 @@ export const AtlasImageLightbox: React.FC<AtlasImageLightboxProps> = ({
             type="button"
             onClick={handleZoomIn}
             aria-label="Phóng to ảnh"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-text-secondary hover:bg-bg-base hover:text-text-primary"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white hover:bg-white/15"
           >
             <ZoomIn className="size-4" />
           </button>
@@ -340,7 +351,7 @@ export const AtlasImageLightbox: React.FC<AtlasImageLightboxProps> = ({
             type="button"
             onClick={handleResetZoom}
             aria-label="Đặt lại kích thước ảnh"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-text-secondary hover:bg-bg-base hover:text-text-primary"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white hover:bg-white/15"
           >
             <RotateCcw className="size-4" />
           </button>
@@ -350,7 +361,7 @@ export const AtlasImageLightbox: React.FC<AtlasImageLightboxProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Mở ảnh ở tab mới"
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-text-secondary hover:bg-bg-base hover:text-text-primary"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white hover:bg-white/15"
             >
               <ExternalLink className="size-4" />
             </a>
@@ -359,7 +370,7 @@ export const AtlasImageLightbox: React.FC<AtlasImageLightboxProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Đóng hộp phóng to ảnh"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-text-secondary hover:bg-bg-base hover:text-text-primary"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-white hover:bg-white/15"
             data-testid="lightbox-close-btn"
           >
             <X className="size-5" />
@@ -373,7 +384,11 @@ export const AtlasImageLightbox: React.FC<AtlasImageLightboxProps> = ({
             type="button"
             onClick={handlePrev}
             aria-label="Ảnh trước"
-            className="absolute left-2 top-1/2 z-10 inline-flex min-h-[44px] min-w-[44px] -translate-y-1/2 items-center justify-center rounded-full border border-border-default bg-bg-card/90 text-text-primary shadow-md hover:bg-bg-card"
+            className="absolute left-2 top-1/2 z-10 inline-flex min-h-[44px] min-w-[44px] -translate-y-1/2 items-center justify-center rounded-full text-white shadow-md hover:bg-white/20"
+            style={{
+              backgroundColor: 'rgba(15, 23, 42, 0.78)',
+              border: '1px solid rgba(255, 255, 255, 0.2)',
+            }}
             data-testid="lightbox-prev-btn"
           >
             <ChevronLeft className="size-5" />
@@ -394,7 +409,11 @@ export const AtlasImageLightbox: React.FC<AtlasImageLightboxProps> = ({
             type="button"
             onClick={handleNext}
             aria-label="Ảnh tiếp theo"
-            className="absolute right-2 top-1/2 z-10 inline-flex min-h-[44px] min-w-[44px] -translate-y-1/2 items-center justify-center rounded-full border border-border-default bg-bg-card/90 text-text-primary shadow-md hover:bg-bg-card"
+            className="absolute right-2 top-1/2 z-10 inline-flex min-h-[44px] min-w-[44px] -translate-y-1/2 items-center justify-center rounded-full text-white shadow-md hover:bg-white/20"
+            style={{
+              backgroundColor: 'rgba(15, 23, 42, 0.78)',
+              border: '1px solid rgba(255, 255, 255, 0.2)',
+            }}
             data-testid="lightbox-next-btn"
           >
             <ChevronRight className="size-5" />
@@ -403,4 +422,8 @@ export const AtlasImageLightbox: React.FC<AtlasImageLightboxProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(lightboxNode, document.body)
+    : lightboxNode;
 };

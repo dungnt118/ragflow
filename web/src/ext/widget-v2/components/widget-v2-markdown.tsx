@@ -93,6 +93,7 @@ export interface WidgetV2MarkdownProps {
   content: string;
   loading: boolean;
   reference: IReference;
+  isDarkTheme?: boolean;
   clickDocumentButton?: (documentId: string, chunk: IReferenceChunk) => void;
   draftStates: Record<string, DraftConfirmState>;
   onConfirmDraft: (draftId: string, regcode?: string) => void;
@@ -125,6 +126,7 @@ export const WidgetV2Markdown: React.FC<WidgetV2MarkdownProps> = ({
   content,
   loading,
   reference,
+  isDarkTheme: isDarkThemeProp,
   clickDocumentButton,
   draftStates,
   onConfirmDraft,
@@ -133,7 +135,9 @@ export const WidgetV2Markdown: React.FC<WidgetV2MarkdownProps> = ({
   const { setDocumentIds, data: fileThumbnails } =
     useFetchDocumentThumbnailsByIds();
   const getDocumentUrl = useGetDocumentUrl();
-  const isDarkTheme = useIsDarkTheme();
+  const appIsDarkTheme = useIsDarkTheme();
+  const isDarkTheme = isDarkThemeProp ?? false;
+  void appIsDarkTheme;
 
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
@@ -533,7 +537,13 @@ export const WidgetV2Markdown: React.FC<WidgetV2MarkdownProps> = ({
           const rawCode = String(children).replace(/\n$/, '');
 
           if (lang === 'mermaid') {
-            return <MermaidDiagram source={rawCode} isStreaming={loading} />;
+            return (
+              <MermaidDiagram
+                source={rawCode}
+                isStreaming={loading}
+                isDarkTheme={isDarkTheme}
+              />
+            );
           }
 
           if (match) {

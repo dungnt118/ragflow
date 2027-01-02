@@ -63,6 +63,82 @@ export function darkenHexColor(hexColor: string, amount = 0.14): string {
     .join('')}`;
 }
 
+function parseHexChannels(hexColor: string): [number, number, number] {
+  const normalizedHex = hexColor.replace('#', '').trim();
+  const expandedHex =
+    normalizedHex.length === 3
+      ? normalizedHex
+          .split('')
+          .map((char) => `${char}${char}`)
+          .join('')
+      : normalizedHex;
+  if (!/^[0-9a-f]{6}$/i.test(expandedHex)) {
+    return [255, 255, 255];
+  }
+  return [
+    parseInt(expandedHex.slice(0, 2), 16),
+    parseInt(expandedHex.slice(2, 4), 16),
+    parseInt(expandedHex.slice(4, 6), 16),
+  ];
+}
+
+/**
+ * Converts a hex color into a space-separated RGB triplet for Tailwind tokens
+ * declared as `rgb(var(--token) / <alpha-value>)`.
+ */
+export function hexToRgbTriplet(hexColor: string): string {
+  const [r, g, b] = parseHexChannels(hexColor);
+  return `${r} ${g} ${b}`;
+}
+
+/**
+ * Reports whether a hex background color is dark (relative luminance < 0.5).
+ */
+export function isDarkHexColor(hexColor: string): boolean {
+  const [r, g, b] = parseHexChannels(hexColor);
+  const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  return luminance < 0.5;
+}
+
+/**
+ * Builds self-contained CSS custom properties matching the widget's own surface
+ * so embedded iframes never inherit the host app's global dark theme tokens
+ * onto a white widget canvas.
+ */
+export function buildWidgetThemeCssVars(
+  theme: WidgetThemeConfig,
+): Record<string, string> {
+  const isDark = isDarkHexColor(theme.widgetBackgroundColor);
+  const textTriplet = hexToRgbTriplet(theme.widgetTextColor);
+  const bgTriplet = hexToRgbTriplet(theme.widgetBackgroundColor);
+  const accentTriplet = hexToRgbTriplet(theme.widgetAccentColor);
+
+  return {
+    '--wv2-accent': theme.widgetAccentColor,
+    '--wv2-bg': theme.widgetBackgroundColor,
+    '--wv2-text': theme.widgetTextColor,
+    '--wv2-header-text': theme.widgetHeaderTextColor,
+    '--wv2-footer-text': theme.widgetFooterTextColor,
+    '--bg-base': theme.widgetBackgroundColor,
+    '--bg-card': isDark ? '#1e293b' : '#f8fafc',
+    '--bg-component': isDark ? '#334155' : '#f1f5f9',
+    '--bg-input': theme.widgetBackgroundColor,
+    '--bg-canvas': bgTriplet,
+    '--bg-list': isDark ? '30 41 59' : '248 250 252',
+    '--text-primary': textTriplet,
+    '--text-secondary': isDark ? '148 163 184' : '71 85 105',
+    '--text-disabled': isDark ? '#64748b' : '#94a3b8',
+    '--border-default': isDark ? '#334155' : '#e2e8f0',
+    '--border-button': isDark ? '#475569' : '#cbd5e1',
+    '--border-accent': theme.widgetAccentColor,
+    '--accent-primary': accentTriplet,
+    '--state-success': isDark ? '52 211 153' : '5 150 105',
+    '--state-warning': isDark ? '251 191 36' : '217 119 6',
+    '--state-error': isDark ? '248 113 113' : '220 38 38',
+    color: theme.widgetTextColor,
+  };
+}
+
 /**
  * Validates a widget footer link and only allows HTTP(S) destinations.
  */

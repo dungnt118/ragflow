@@ -71,7 +71,11 @@ import {
   formatQueryWithHostContext,
   parseHostContextFromUserMessage,
 } from '../utils/host-context';
-import { parseWidgetThemeConfig } from '../utils/theme';
+import {
+  buildWidgetThemeCssVars,
+  isDarkHexColor,
+  parseWidgetThemeConfig,
+} from '../utils/theme';
 import { buildToolNarrationSteps } from '../utils/tool-narration';
 import styles from '../widget-v2.module.less';
 import { HostContextBanner } from './host-context-banner';
@@ -639,18 +643,9 @@ const WidgetV2View: React.FC<WidgetV2ViewProps> = ({
     theme.widgetTitle || infoData?.title || t('chat.chatSupport');
   const displaySubtitle = theme.widgetSubtitle || t('chat.replyInstantly');
 
+  const isDarkWidget = isDarkHexColor(theme.widgetBackgroundColor);
   const cssVars = useMemo(
-    () =>
-      ({
-        '--wv2-accent': theme.widgetAccentColor,
-        '--wv2-bg': theme.widgetBackgroundColor,
-        '--wv2-text': theme.widgetTextColor,
-        '--wv2-header-text': theme.widgetHeaderTextColor,
-        '--wv2-footer-text': theme.widgetFooterTextColor,
-        '--bg-input': `color-mix(in srgb, ${theme.widgetTextColor} 5%, transparent)`,
-        '--border-button': `color-mix(in srgb, ${theme.widgetTextColor} 20%, transparent)`,
-        color: theme.widgetTextColor,
-      }) as React.CSSProperties,
+    () => buildWidgetThemeCssVars(theme) as React.CSSProperties,
     [theme],
   );
 
@@ -827,9 +822,10 @@ const WidgetV2View: React.FC<WidgetV2ViewProps> = ({
     return (
       <div key={message.id || index} className="flex justify-start">
         <div
-          className="min-w-0 w-full max-w-[95%] break-words rounded-2xl rounded-bl-md px-3.5 py-2.5"
+          className="w-full min-w-0 max-w-[95%] break-words rounded-2xl rounded-bl-md px-3.5 py-2.5"
           style={{
-            backgroundColor: 'rgba(148, 163, 184, 0.14)',
+            backgroundColor: isDarkWidget ? 'rgba(30, 41, 59, 0.9)' : '#f8fafc',
+            border: isDarkWidget ? '1px solid #334155' : '1px solid #e2e8f0',
             color: theme.widgetTextColor,
           }}
         >
@@ -842,6 +838,7 @@ const WidgetV2View: React.FC<WidgetV2ViewProps> = ({
           <WidgetV2Markdown
             loading={isStreamingCurrent}
             content={message.content || ''}
+            isDarkTheme={isDarkWidget}
             reference={
               findReferenceByMessageId?.(message.id) ||
               message.reference || {
